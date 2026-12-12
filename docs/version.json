@@ -1,0 +1,15 @@
+{
+  "latest_version": "1.1.0",
+  "latest_build_number": 6,
+  "release_date": "2026-12-12",
+  "force_update": false,
+  "changelog": [
+    "Rilis perdana Simple Financial Planner (by daysheet.id)",
+    "Offline-first SQLite dengan saldo berjalan realtime & kartu rekening bertumpuk",
+    "Scan Struk Belanja 100% Offline (Google ML Kit OCR) + split item Needs/Wants",
+    "Saving Target multi payment method, pindah saldo antar kartu & withdraw fleksibel",
+    "Rekening Koran bulanan formal PDF hitam-putih dengan Terbilang, Export Excel, serta Backup & Restore SQLite"
+  ],
+  "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
+  "ios_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest"
+}

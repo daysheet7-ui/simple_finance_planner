@@ -1,0 +1,1944 @@
+import 'package:drift/drift.dart';
+
+import '../../core/utils/formatters.dart';
+import '../database/app_database.dart';
+import '../models/finance_models.dart';
+
+class FinanceValidationException implements Exception {
+  const FinanceValidationException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class FinanceRepository {
+  FinanceRepository(this.db);
+
+  final AppDatabase db;
+
+  // ===========================================================================
+  // PAYMENT METHODS
+  // ===========================================================================
+
+  Future<List<PaymentMethod>> getPaymentMethods({bool includeInactive = false}) {
+    final query = db.select(db.paymentMethods);
+    if (!includeInactive) {
+      query.where((t) => t.isActive.equals(true));
+    }
+    query.orderBy([(t) => OrderingTerm.asc(t.id)]);
+    return query.get();
+  }
+
+  Future<int> createPaymentMethod({
+    required String name,
+    required int initialBalance,
+    required DateTime initialBalanceDate,
+    String iconName = 'wallet',
+    int colorHex = 0xFF0F766E,
+    String cardStyle = 'blu_wave',
+    String cardType = 'Debit',
+    String? customImagePath,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const FinanceValidationException('Nama payment method wajib diisi.');
+    }
+    return db.into(db.paymentMethods).insert(
+          PaymentMethodsCompanion.insert(
+            name: trimmed,
+            initialBalance: Value(initialBalance),
+            initialBalanceDate: Formatters.isoDate(initialBalanceDate),
+            iconName: Value(iconName),
+            colorHex: Value(colorHex),
+            cardStyle: Value(cardStyle),
+            cardType: Value(cardType.trim().isEmpty ? 'Debit' : cardType.trim()),
+            customImagePath: Value(customImagePath),
+          ),
+        );
+  }
+
+  Future<void> updatePaymentMethod({
+    required int id,
+    required String name,
+    required int initialBalance,
+    required DateTime initialBalanceDate,
+    required String iconName,
+    required int colorHex,
+    String? cardStyle,
+    String? cardType,
+    String? customImagePath,
+    bool clearCustomImage = false,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const FinanceValidationException('Nama payment method wajib diisi.');
+    }
+    await (db.update(db.paymentMethods)..where((t) => t.id.equals(id))).write(
+      PaymentMethodsCompanion(
+        name: Value(trimmed),
+        initialBalance: Value(initialBalance),
+        initialBalanceDate: Value(Formatters.isoDate(initialBalanceDate)),
+        iconName: Value(iconName),
+        colorHex: Value(colorHex),
+        cardStyle: cardStyle != null ? Value(cardStyle) : const Value.absent(),
+        cardType: cardType != null
+            ? Value(cardType.trim().isEmpty ? 'Debit' : cardType.trim())
+            : const Value.absent(),
+        customImagePath: clearCustomImage
+            ? const Value(null)
+            : (customImagePath != null
+                ? Value(customImagePath)
+                : const Value.absent()),
+      ),
+    );
+  }
+
+  Future<void> deleteOrArchivePaymentMethod(int id) async {
+    final txCount = await (db.select(db.transactions)
+          ..where((t) => t.paymentMethodId.equals(id)))
+        .get();
+    final savingCount = await (db.select(db.savingEntries)
+          ..where((t) =>
+              t.paymentMethodId.equals(id) |
+              t.destinationPaymentMethodId.equals(id)))
+        .get();
+
+    if (txCount.isEmpty && savingCount.isEmpty) {
+      await (db.delete(db.paymentMethods)..where((t) => t.id.equals(id))).go();
+    } else {
+      await (db.update(db.paymentMethods)..where((t) => t.id.equals(id)))
+          .write(const PaymentMethodsCompanion(isActive: Value(false)));
+    }
+  }
+
+  // ===========================================================================
+  // CATEGORIES (INCOME, NEEDS, WANTS)
+  // ===========================================================================
+
+  Future<List<Category>> getCategories({
+    String? type,
+    String? expenseSubType,
+    bool includeInactive = false,
+  }) {
+    final query = db.select(db.categories);
+    if (!includeInactive) {
+      query.where((t) => t.isActive.equals(true));
+    }
+    if (type != null) {
+      query.where((t) => t.type.equals(type));
+    }
+    if (expenseSubType != null) {
+      query.where((t) => t.expenseSubType.equals(expenseSubType));
+    }
+    query.orderBy([(t) => OrderingTerm.asc(t.name)]);
+    return query.get();
+  }
+
+  Future<int> createCategory({
+    required String name,
+    required String type,
+    String? expenseSubType,
+    String iconName = 'category',
+    int colorHex = 0xFF2563EB,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const FinanceValidationException('Nama kategori wajib diisi.');
+    }
+    if (type == 'expense' &&
+        expenseSubType != 'needs' &&
+        expenseSubType != 'wants') {
+      throw const FinanceValidationException(
+          'Sub kategori expense harus Needs atau Wants.');
+    }
+    return db.into(db.categories).insert(
+          CategoriesCompanion.insert(
+            name: trimmed,
+            type: type,
+            expenseSubType: Value(type == 'expense' ? expenseSubType : null),
+            iconName: Value(iconName),
+            colorHex: Value(colorHex),
+          ),
+        );
+  }
+
+  Future<void> updateCategory({
+    required int id,
+    required String name,
+    required String iconName,
+    required int colorHex,
+    String? expenseSubType,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const FinanceValidationException('Nama kategori wajib diisi.');
+    }
+    await (db.update(db.categories)..where((t) => t.id.equals(id))).write(
+      CategoriesCompanion(
+        name: Value(trimmed),
+        iconName: Value(iconName),
+        colorHex: Value(colorHex),
+        expenseSubType: expenseSubType != null
+            ? Value(expenseSubType)
+            : const Value.absent(),
+      ),
+    );
+  }
+
+  Future<void> deleteOrArchiveCategory(int id) async {
+    final txUsed = await (db.select(db.transactions)
+          ..where((t) => t.categoryId.equals(id)))
+        .get();
+    final budgetAllocUsed = await (db.select(db.budgetAllocations)
+          ..where((t) => t.categoryId.equals(id)))
+        .get();
+    final budgetIncUsed = await (db.select(db.budgetIncomeCategories)
+          ..where((t) => t.categoryId.equals(id)))
+        .get();
+
+    if (txUsed.isEmpty && budgetAllocUsed.isEmpty && budgetIncUsed.isEmpty) {
+      await (db.delete(db.categories)..where((t) => t.id.equals(id))).go();
+    } else {
+      await (db.update(db.categories)..where((t) => t.id.equals(id)))
+          .write(const CategoriesCompanion(isActive: Value(false)));
+    }
+  }
+
+  // ===========================================================================
+  // SAVING GOALS & ENTRIES
+  // ===========================================================================
+
+  Future<List<SavingGoal>> getSavingGoals({bool includeInactive = false}) {
+    final query = db.select(db.savingGoals);
+    if (!includeInactive) {
+      query.where((t) => t.isActive.equals(true));
+    }
+    query.orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
+    return query.get();
+  }
+
+  Future<int> createSavingGoal({
+    required String name,
+    required int targetAmount,
+    String? notes,
+    int colorHex = 0xFF7C3AED,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const FinanceValidationException('Nama target saving wajib diisi.');
+    }
+    if (targetAmount <= 0) {
+      throw const FinanceValidationException('Nominal target harus lebih dari 0.');
+    }
+    return db.into(db.savingGoals).insert(
+          SavingGoalsCompanion.insert(
+            name: trimmed,
+            targetAmount: targetAmount,
+            notes: Value(notes?.trim().isEmpty == true ? null : notes?.trim()),
+            colorHex: Value(colorHex),
+          ),
+        );
+  }
+
+  Future<void> updateSavingGoal({
+    required int id,
+    required String name,
+    required int targetAmount,
+    String? notes,
+    required int colorHex,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const FinanceValidationException('Nama target saving wajib diisi.');
+    }
+    if (targetAmount <= 0) {
+      throw const FinanceValidationException('Nominal target harus lebih dari 0.');
+    }
+    await (db.update(db.savingGoals)..where((t) => t.id.equals(id))).write(
+      SavingGoalsCompanion(
+        name: Value(trimmed),
+        targetAmount: Value(targetAmount),
+        notes: Value(notes?.trim().isEmpty == true ? null : notes?.trim()),
+        colorHex: Value(colorHex),
+      ),
+    );
+  }
+
+  Future<void> deleteOrArchiveSavingGoal(int id) async {
+    final entries = await (db.select(db.savingEntries)
+          ..where((t) => t.savingGoalId.equals(id)))
+        .get();
+    final usedTx = await (db.select(db.transactions)
+          ..where((t) => t.savingGoalId.equals(id)))
+        .get();
+
+    if (entries.isEmpty && usedTx.isEmpty) {
+      await (db.delete(db.savingGoals)..where((t) => t.id.equals(id))).go();
+    } else {
+      await (db.update(db.savingGoals)..where((t) => t.id.equals(id)))
+          .write(const SavingGoalsCompanion(isActive: Value(false)));
+    }
+  }
+
+  /// Menghitung saldo saving tersedia untuk target [savingGoalId] di [paymentMethodId].
+  Future<int> getAvailableSavingForGoalInMethod({
+    required int paymentMethodId,
+    required int savingGoalId,
+    int? excludeTransactionId,
+    int? excludeSavingEntryId,
+  }) async {
+    final entries = await (db.select(db.savingEntries)
+          ..where((t) =>
+              t.savingGoalId.equals(savingGoalId) &
+              (t.paymentMethodId.equals(paymentMethodId) |
+                  t.destinationPaymentMethodId.equals(paymentMethodId))))
+        .get();
+
+    var netEntries = 0;
+    for (final e in entries) {
+      if (e.id == excludeSavingEntryId) continue;
+      if (e.entryType == 'transfer') {
+        if (e.paymentMethodId == paymentMethodId) {
+          netEntries -= e.amount;
+        }
+        if (e.destinationPaymentMethodId == paymentMethodId) {
+          netEntries += e.amount;
+        }
+      } else if (e.paymentMethodId == paymentMethodId) {
+        if (e.entryType == 'withdraw') {
+          netEntries -= e.amount;
+        } else {
+          netEntries += e.amount;
+        }
+      }
+    }
+
+    final expenses = await (db.select(db.transactions)
+          ..where((t) =>
+              t.type.equals('expense') &
+              t.paymentMethodId.equals(paymentMethodId) &
+              t.savingGoalId.equals(savingGoalId)))
+        .get();
+
+    final used = expenses
+        .where((tx) => tx.id != excludeTransactionId)
+        .fold<int>(0, (sum, tx) => sum + tx.amount);
+
+    return netEntries - used;
+  }
+
+  /// Mengembalikan daftar target saving yang memiliki saldo > 0 pada payment method tertentu.
+  Future<List<SavingGoalAllocationInMethod>> getAvailableSavingGoalsForMethod(
+    int paymentMethodId, {
+    int? excludeTransactionId,
+  }) async {
+    final goals = await getSavingGoals(includeInactive: true);
+    final results = <SavingGoalAllocationInMethod>[];
+    for (final goal in goals) {
+      final avail = await getAvailableSavingForGoalInMethod(
+        paymentMethodId: paymentMethodId,
+        savingGoalId: goal.id,
+        excludeTransactionId: excludeTransactionId,
+      );
+      if (avail > 0) {
+        results.add(SavingGoalAllocationInMethod(goal: goal, amount: avail));
+      }
+    }
+    return results;
+  }
+
+  Future<int> addSavingEntry({
+    required DateTime date,
+    String? description,
+    required int savingGoalId,
+    required int amount,
+    required int paymentMethodId,
+    String entryType = 'deposit',
+  }) async {
+    if (amount <= 0) {
+      throw const FinanceValidationException('Nominal saving harus lebih dari 0.');
+    }
+    if (entryType == 'withdraw') {
+      await addSavingWithdraws(
+        date: date,
+        description: description,
+        savingGoalId: savingGoalId,
+        splits: [
+          SavingWithdrawSplitInput(
+            paymentMethodId: paymentMethodId,
+            amount: amount,
+          ),
+        ],
+      );
+      return 0;
+    }
+    final cleanDesc = description?.trim() ?? '';
+    return db.into(db.savingEntries).insert(
+          SavingEntriesCompanion.insert(
+            date: Formatters.isoDate(date),
+            description: cleanDesc.isEmpty ? 'Setoran Saving' : cleanDesc,
+            savingGoalId: savingGoalId,
+            amount: amount,
+            paymentMethodId: paymentMethodId,
+            entryType: const Value('deposit'),
+          ),
+        );
+  }
+
+  /// Withdraw saving dari 1 atau beberapa payment method sekaligus secara atomik.
+  /// - Mode 1 ([deductsRealBalance] = true): uang keluar (potong saldo real & saldo saving,
+  ///   otomatis masuk pengeluaran dari saving tanpa perlu Needs/Wants).
+  /// - Mode 2 ([deductsRealBalance] = false): kembalikan/pindahkan ke saldo bebas.
+  ///   Jika [destinationPaymentMethodId] == null (atau sama dg sumber), dana kembali ke saldo bebas
+  ///   pada payment method asal. Jika berbeda, saldo real dipindahkan dari sumber ke tujuan (transfer).
+  Future<void> addSavingWithdraws({
+    required DateTime date,
+    String? description,
+    required int savingGoalId,
+    required List<SavingWithdrawSplitInput> splits,
+    bool deductsRealBalance = true,
+    int? destinationPaymentMethodId,
+  }) async {
+    if (splits.isEmpty) {
+      throw const FinanceValidationException(
+          'Pilih minimal 1 payment method untuk withdraw.');
+    }
+
+    // Gabungkan jika ada paymentMethodId yang sama
+    final merged = <int, int>{};
+    for (final s in splits) {
+      if (s.amount <= 0) {
+        throw const FinanceValidationException(
+            'Nominal withdraw harus lebih dari 0.');
+      }
+      merged[s.paymentMethodId] = (merged[s.paymentMethodId] ?? 0) + s.amount;
+    }
+
+    final goal = await (db.select(db.savingGoals)
+          ..where((t) => t.id.equals(savingGoalId)))
+        .getSingle();
+
+    final methods = {
+      for (final m in await getPaymentMethods(includeInactive: true)) m.id: m,
+    };
+
+    // Validasi kecukupan saldo saving di tiap payment method sebelum menyimpan
+    for (final kv in merged.entries) {
+      final avail = await getAvailableSavingForGoalInMethod(
+        paymentMethodId: kv.key,
+        savingGoalId: savingGoalId,
+      );
+      if (kv.value > avail) {
+        final pmName = methods[kv.key]?.name ?? 'Payment Method';
+        throw FinanceValidationException(
+          'Saldo saving "${goal.name}" di $pmName hanya tersedia ${Formatters.rupiah(avail)}.',
+        );
+      }
+    }
+
+    final cleanDesc = description?.trim() ?? '';
+    final destName = destinationPaymentMethodId != null
+        ? methods[destinationPaymentMethodId]?.name
+        : null;
+    final defaultDesc = deductsRealBalance
+        ? 'Withdraw Saving'
+        : (destName != null
+            ? 'Pindah Saving ke $destName'
+            : 'Kembalikan ke Saldo Bebas');
+    final finalDesc = cleanDesc.isEmpty ? defaultDesc : cleanDesc;
+    final dateIso = Formatters.isoDate(date);
+
+    await db.transaction(() async {
+      for (final kv in merged.entries) {
+        final effectiveDest = (!deductsRealBalance &&
+                destinationPaymentMethodId != null &&
+                destinationPaymentMethodId != kv.key)
+            ? destinationPaymentMethodId
+            : null;
+        await db.into(db.savingEntries).insert(
+              SavingEntriesCompanion.insert(
+                date: dateIso,
+                description: finalDesc,
+                savingGoalId: savingGoalId,
+                amount: kv.value,
+                paymentMethodId: kv.key,
+                entryType: const Value('withdraw'),
+                deductsRealBalance: Value(deductsRealBalance),
+                destinationPaymentMethodId: Value(effectiveDest),
+              ),
+            );
+      }
+    });
+  }
+
+  /// Memindahkan saldo saving suatu target dari 1 Payment Method ke Payment Method lain.
+  /// - [moveRealBalance] = true (default): memindahkan alokasi saving SEKALIGUS saldo real
+  ///   antar payment method (seperti transfer rekening tabungan BCA -> Mandiri).
+  /// - [moveRealBalance] = false: hanya memindahkan alokasi catatan saving tanpa memindahkan saldo real.
+  Future<int> transferSavingBetweenMethods({
+    required DateTime date,
+    String? description,
+    required int savingGoalId,
+    required int fromPaymentMethodId,
+    required int toPaymentMethodId,
+    required int amount,
+    bool moveRealBalance = true,
+  }) async {
+    if (amount <= 0) {
+      throw const FinanceValidationException(
+          'Nominal pindah saving harus lebih dari 0.');
+    }
+    if (fromPaymentMethodId == toPaymentMethodId) {
+      throw const FinanceValidationException(
+          'Payment method asal dan tujuan tidak boleh sama.');
+    }
+
+    final avail = await getAvailableSavingForGoalInMethod(
+      paymentMethodId: fromPaymentMethodId,
+      savingGoalId: savingGoalId,
+    );
+    if (amount > avail) {
+      final goal = await (db.select(db.savingGoals)
+            ..where((t) => t.id.equals(savingGoalId)))
+          .getSingle();
+      final fromPm = await (db.select(db.paymentMethods)
+            ..where((t) => t.id.equals(fromPaymentMethodId)))
+          .getSingle();
+      throw FinanceValidationException(
+        'Saldo saving "${goal.name}" di ${fromPm.name} hanya tersedia ${Formatters.rupiah(avail)}.',
+      );
+    }
+
+    final fromPm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(fromPaymentMethodId)))
+        .getSingle();
+    final toPm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(toPaymentMethodId)))
+        .getSingle();
+
+    final cleanDesc = description?.trim() ?? '';
+    final finalDesc = cleanDesc.isEmpty
+        ? 'Pindah Saving ${fromPm.name} → ${toPm.name}'
+        : cleanDesc;
+
+    return db.into(db.savingEntries).insert(
+          SavingEntriesCompanion.insert(
+            date: Formatters.isoDate(date),
+            description: finalDesc,
+            savingGoalId: savingGoalId,
+            amount: amount,
+            paymentMethodId: fromPaymentMethodId,
+            entryType: const Value('transfer'),
+            deductsRealBalance: Value(moveRealBalance),
+            destinationPaymentMethodId: Value(toPaymentMethodId),
+          ),
+        );
+  }
+
+  Future<void> updateSavingEntry({
+    required int id,
+    required DateTime date,
+    String? description,
+    required int savingGoalId,
+    required int amount,
+    required int paymentMethodId,
+  }) async {
+    if (amount <= 0) {
+      throw const FinanceValidationException('Nominal saving harus lebih dari 0.');
+    }
+
+    final existing = await (db.select(db.savingEntries)
+          ..where((t) => t.id.equals(id)))
+        .getSingle();
+
+    final isWithdraw = existing.entryType == 'withdraw';
+
+    if (!isWithdraw) {
+      final remainingWithoutOld = await getAvailableSavingForGoalInMethod(
+        paymentMethodId: existing.paymentMethodId,
+        savingGoalId: existing.savingGoalId,
+        excludeSavingEntryId: id,
+      );
+      final sameBucket = existing.paymentMethodId == paymentMethodId &&
+          existing.savingGoalId == savingGoalId;
+      final projectedOldBucket =
+          sameBucket ? remainingWithoutOld + amount : remainingWithoutOld;
+      if (projectedOldBucket < 0) {
+        throw const FinanceValidationException(
+            'Tidak bisa mengubah setoran ini karena sebagian saldo saving sudah dipakai atau ditarik.');
+      }
+    } else {
+      final availTarget = await getAvailableSavingForGoalInMethod(
+        paymentMethodId: paymentMethodId,
+        savingGoalId: savingGoalId,
+        excludeSavingEntryId: id,
+      );
+      if (amount > availTarget) {
+        throw FinanceValidationException(
+          'Nominal withdraw melebihi saldo saving tersedia (${Formatters.rupiah(availTarget)}).',
+        );
+      }
+    }
+
+    final cleanDesc = description?.trim() ?? '';
+    await (db.update(db.savingEntries)..where((t) => t.id.equals(id))).write(
+      SavingEntriesCompanion(
+        date: Value(Formatters.isoDate(date)),
+        description: Value(
+          cleanDesc.isEmpty
+              ? (isWithdraw ? 'Withdraw Saving' : 'Setoran Saving')
+              : cleanDesc,
+        ),
+        savingGoalId: Value(savingGoalId),
+        amount: Value(amount),
+        paymentMethodId: Value(paymentMethodId),
+      ),
+    );
+  }
+
+  Future<void> deleteSavingEntry(int id) async {
+    final existing = await (db.select(db.savingEntries)
+          ..where((t) => t.id.equals(id)))
+        .getSingle();
+
+    if (existing.entryType == 'transfer' &&
+        existing.destinationPaymentMethodId != null) {
+      final remainingDest = await getAvailableSavingForGoalInMethod(
+        paymentMethodId: existing.destinationPaymentMethodId!,
+        savingGoalId: existing.savingGoalId,
+        excludeSavingEntryId: id,
+      );
+      if (remainingDest < 0) {
+        throw const FinanceValidationException(
+            'Tidak bisa menghapus pindah saving ini karena dana di rekening tujuan sudah terpakai atau ditarik.');
+      }
+    } else if (existing.entryType != 'withdraw') {
+      final remainingWithoutThis = await getAvailableSavingForGoalInMethod(
+        paymentMethodId: existing.paymentMethodId,
+        savingGoalId: existing.savingGoalId,
+        excludeSavingEntryId: id,
+      );
+      if (remainingWithoutThis < 0) {
+        throw const FinanceValidationException(
+            'Tidak bisa menghapus setoran ini karena dananya sudah terpakai atau ditarik.');
+      }
+    }
+
+    await (db.delete(db.savingEntries)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<List<SavingEntryViewItem>> getSavingEntryViewItems({
+    int? savingGoalId,
+    String? startDateIso,
+    String? endDateIso,
+  }) async {
+    final query = db.select(db.savingEntries);
+    if (savingGoalId != null) {
+      query.where((t) => t.savingGoalId.equals(savingGoalId));
+    }
+    if (startDateIso != null) {
+      query.where((t) => t.date.isBiggerOrEqualValue(startDateIso));
+    }
+    if (endDateIso != null) {
+      query.where((t) => t.date.isSmallerOrEqualValue(endDateIso));
+    }
+    query.orderBy([
+      (t) => OrderingTerm.desc(t.date),
+      (t) => OrderingTerm.desc(t.id),
+    ]);
+
+    final entries = await query.get();
+    final goals = {
+      for (final g in await getSavingGoals(includeInactive: true)) g.id: g,
+    };
+    final methods = {
+      for (final m in await getPaymentMethods(includeInactive: true)) m.id: m,
+    };
+
+    return entries
+        .where((e) =>
+            goals.containsKey(e.savingGoalId) &&
+            methods.containsKey(e.paymentMethodId))
+        .map(
+          (e) => SavingEntryViewItem(
+            entry: e,
+            goal: goals[e.savingGoalId]!,
+            paymentMethod: methods[e.paymentMethodId]!,
+            destinationPaymentMethod: e.destinationPaymentMethodId != null
+                ? methods[e.destinationPaymentMethodId!]
+                : null,
+          ),
+        )
+        .toList();
+  }
+
+  // ===========================================================================
+  // TRANSACTIONS (INCOME & EXPENSES)
+  // ===========================================================================
+
+  Future<int> addTransaction({
+    required String type,
+    required DateTime date,
+    required String description,
+    required int categoryId,
+    required int amount,
+    required int paymentMethodId,
+    int? savingGoalId,
+  }) async {
+    if (amount <= 0) {
+      throw const FinanceValidationException('Nominal transaksi harus lebih dari 0.');
+    }
+    final cat = await (db.select(db.categories)
+          ..where((t) => t.id.equals(categoryId)))
+        .getSingle();
+    if (cat.type != type) {
+      throw const FinanceValidationException('Tipe kategori tidak sesuai dengan transaksi.');
+    }
+
+    final effectiveSavingGoalId = type == 'expense' ? savingGoalId : null;
+    if (effectiveSavingGoalId != null) {
+      final avail = await getAvailableSavingForGoalInMethod(
+        paymentMethodId: paymentMethodId,
+        savingGoalId: effectiveSavingGoalId,
+      );
+      if (amount > avail) {
+        final goal = await (db.select(db.savingGoals)
+              ..where((t) => t.id.equals(effectiveSavingGoalId)))
+            .getSingle();
+        final pm = await (db.select(db.paymentMethods)
+              ..where((t) => t.id.equals(paymentMethodId)))
+            .getSingle();
+        throw FinanceValidationException(
+          'Saldo saving "${goal.name}" di ${pm.name} hanya tersedia ${Formatters.rupiah(avail)}.',
+        );
+      }
+    }
+
+    return db.into(db.transactions).insert(
+          TransactionsCompanion.insert(
+            type: type,
+            date: Formatters.isoDate(date),
+            description:
+                description.trim().isEmpty ? cat.name : description.trim(),
+            categoryId: categoryId,
+            amount: amount,
+            paymentMethodId: paymentMethodId,
+            savingGoalId: Value(effectiveSavingGoalId),
+          ),
+        );
+  }
+
+  Future<void> updateTransaction({
+    required int id,
+    required String type,
+    required DateTime date,
+    required String description,
+    required int categoryId,
+    required int amount,
+    required int paymentMethodId,
+    int? savingGoalId,
+  }) async {
+    if (amount <= 0) {
+      throw const FinanceValidationException('Nominal transaksi harus lebih dari 0.');
+    }
+    final cat = await (db.select(db.categories)
+          ..where((t) => t.id.equals(categoryId)))
+        .getSingle();
+    if (cat.type != type) {
+      throw const FinanceValidationException('Tipe kategori tidak sesuai dengan transaksi.');
+    }
+
+    final effectiveSavingGoalId = type == 'expense' ? savingGoalId : null;
+    if (effectiveSavingGoalId != null) {
+      final avail = await getAvailableSavingForGoalInMethod(
+        paymentMethodId: paymentMethodId,
+        savingGoalId: effectiveSavingGoalId,
+        excludeTransactionId: id,
+      );
+      if (amount > avail) {
+        final goal = await (db.select(db.savingGoals)
+              ..where((t) => t.id.equals(effectiveSavingGoalId)))
+            .getSingle();
+        final pm = await (db.select(db.paymentMethods)
+              ..where((t) => t.id.equals(paymentMethodId)))
+            .getSingle();
+        throw FinanceValidationException(
+          'Saldo saving "${goal.name}" di ${pm.name} hanya tersedia ${Formatters.rupiah(avail)}.',
+        );
+      }
+    }
+
+    await (db.update(db.transactions)..where((t) => t.id.equals(id))).write(
+      TransactionsCompanion(
+        type: Value(type),
+        date: Value(Formatters.isoDate(date)),
+        description: Value(
+          description.trim().isEmpty ? cat.name : description.trim(),
+        ),
+        categoryId: Value(categoryId),
+        amount: Value(amount),
+        paymentMethodId: Value(paymentMethodId),
+        savingGoalId: Value(effectiveSavingGoalId),
+      ),
+    );
+  }
+
+  Future<void> deleteTransaction(int id) async {
+    await (db.delete(db.transactions)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<List<TransactionViewItem>> getTransactionViewItems({
+    String? type,
+    String? expenseSubType,
+    String? startDateIso,
+    String? endDateIso,
+    String? searchQuery,
+    int? savingGoalId,
+  }) async {
+    final query = db.select(db.transactions);
+    if (type != null) {
+      query.where((t) => t.type.equals(type));
+    }
+    if (startDateIso != null) {
+      query.where((t) => t.date.isBiggerOrEqualValue(startDateIso));
+    }
+    if (endDateIso != null) {
+      query.where((t) => t.date.isSmallerOrEqualValue(endDateIso));
+    }
+    if (savingGoalId != null) {
+      query.where((t) => t.savingGoalId.equals(savingGoalId));
+    }
+    query.orderBy([
+      (t) => OrderingTerm.desc(t.date),
+      (t) => OrderingTerm.desc(t.id),
+    ]);
+
+    final txs = await query.get();
+    final cats = {
+      for (final c in await getCategories(includeInactive: true)) c.id: c,
+    };
+    final methods = {
+      for (final m in await getPaymentMethods(includeInactive: true)) m.id: m,
+    };
+    final goals = {
+      for (final g in await getSavingGoals(includeInactive: true)) g.id: g,
+    };
+
+    final needle = searchQuery?.trim().toLowerCase() ?? '';
+
+    return txs.where((tx) {
+      final cat = cats[tx.categoryId];
+      final pm = methods[tx.paymentMethodId];
+      if (cat == null || pm == null) return false;
+      if (expenseSubType != null && cat.expenseSubType != expenseSubType) {
+        return false;
+      }
+      if (needle.isNotEmpty && !tx.description.toLowerCase().contains(needle)) {
+        return false;
+      }
+      return true;
+    }).map((tx) {
+      return TransactionViewItem(
+        transaction: tx,
+        category: cats[tx.categoryId]!,
+        paymentMethod: methods[tx.paymentMethodId]!,
+        savingGoal: tx.savingGoalId != null ? goals[tx.savingGoalId!] : null,
+      );
+    }).toList();
+  }
+
+  // ===========================================================================
+  // REALTIME BALANCES & SAVING SUMMARIES
+  // ===========================================================================
+
+  Future<List<PaymentMethodBalanceSummary>> getPaymentMethodBalances({
+    bool includeInactive = false,
+  }) async {
+    final methods = await getPaymentMethods(includeInactive: includeInactive);
+    final allTx = await db.select(db.transactions).get();
+    final allSavingEntries = await db.select(db.savingEntries).get();
+    final goals = {
+      for (final g in await getSavingGoals(includeInactive: true)) g.id: g,
+    };
+
+    final summaries = <PaymentMethodBalanceSummary>[];
+
+    for (final pm in methods) {
+      var realBalance = pm.initialBalance;
+
+      // Hitung saldo berjalan dengan acuan tanggal saldo awal (date >= initialBalanceDate)
+      for (final tx in allTx) {
+        if (tx.paymentMethodId != pm.id) continue;
+        if (tx.date.compareTo(pm.initialBalanceDate) < 0) continue;
+        if (tx.type == 'income') {
+          realBalance += tx.amount;
+        } else {
+          realBalance -= tx.amount;
+        }
+      }
+
+      // Withdraw & Transfer saving yang mempengaruhi saldo real:
+      // 1) withdraw dengan deductsRealBalance = true -> uang keluar dari sumber
+      // 2) withdraw ke saldo bebas tujuan berbeda -> pindah saldo real sumber -> tujuan
+      // 3) transfer saving dengan deductsRealBalance = true -> pindah saldo real sumber -> tujuan
+      for (final entry in allSavingEntries) {
+        if (entry.date.compareTo(pm.initialBalanceDate) < 0) continue;
+
+        if (entry.entryType == 'withdraw') {
+          final isTransferToOther = !entry.deductsRealBalance &&
+              entry.destinationPaymentMethodId != null &&
+              entry.destinationPaymentMethodId != entry.paymentMethodId;
+
+          if (entry.paymentMethodId == pm.id &&
+              (entry.deductsRealBalance || isTransferToOther)) {
+            realBalance -= entry.amount;
+          }
+          if (isTransferToOther && entry.destinationPaymentMethodId == pm.id) {
+            realBalance += entry.amount;
+          }
+        } else if (entry.entryType == 'transfer' && entry.deductsRealBalance) {
+          if (entry.paymentMethodId == pm.id) {
+            realBalance -= entry.amount;
+          }
+          if (entry.destinationPaymentMethodId == pm.id) {
+            realBalance += entry.amount;
+          }
+        }
+      }
+
+      // Hitung alokasi saving di payment method ini per target saving
+      final savingMap = <int, int>{};
+      for (final entry in allSavingEntries) {
+        if (entry.entryType == 'transfer') {
+          if (entry.paymentMethodId == pm.id) {
+            savingMap[entry.savingGoalId] =
+                (savingMap[entry.savingGoalId] ?? 0) - entry.amount;
+          }
+          if (entry.destinationPaymentMethodId == pm.id) {
+            savingMap[entry.savingGoalId] =
+                (savingMap[entry.savingGoalId] ?? 0) + entry.amount;
+          }
+        } else if (entry.paymentMethodId == pm.id) {
+          final delta =
+              entry.entryType == 'withdraw' ? -entry.amount : entry.amount;
+          savingMap[entry.savingGoalId] =
+              (savingMap[entry.savingGoalId] ?? 0) + delta;
+        }
+      }
+      for (final tx in allTx) {
+        if (tx.paymentMethodId != pm.id) continue;
+        if (tx.type != 'expense' || tx.savingGoalId == null) continue;
+        savingMap[tx.savingGoalId!] =
+            (savingMap[tx.savingGoalId!] ?? 0) - tx.amount;
+      }
+
+      final breakdowns = <SavingGoalAllocationInMethod>[];
+      var totalSaving = 0;
+      for (final kv in savingMap.entries) {
+        if (kv.value <= 0) continue;
+        final goal = goals[kv.key];
+        if (goal == null) continue;
+        totalSaving += kv.value;
+        breakdowns.add(
+          SavingGoalAllocationInMethod(goal: goal, amount: kv.value),
+        );
+      }
+      breakdowns.sort((a, b) => b.amount.compareTo(a.amount));
+
+      summaries.add(
+        PaymentMethodBalanceSummary(
+          paymentMethod: pm,
+          realBalance: realBalance,
+          totalSavingAllocated: totalSaving,
+          freeBalance: realBalance - totalSaving,
+          savingBreakdowns: breakdowns,
+        ),
+      );
+    }
+
+    return summaries;
+  }
+
+  Future<List<SavingGoalSummary>> getSavingGoalSummaries({
+    bool includeInactive = false,
+  }) async {
+    final goals = await getSavingGoals(includeInactive: includeInactive);
+    final allEntries = await db.select(db.savingEntries).get();
+    final allSavingExpenses = await (db.select(db.transactions)
+          ..where((t) => t.type.equals('expense') & t.savingGoalId.isNotNull()))
+        .get();
+    final methods = {
+      for (final m in await getPaymentMethods(includeInactive: true)) m.id: m,
+    };
+
+    final results = <SavingGoalSummary>[];
+
+    for (final goal in goals) {
+      var totalDeposited = 0;
+      var totalWithdrawn = 0;
+      var totalUsed = 0;
+      final splitPerMethod = <int, int>{};
+
+      for (final entry in allEntries) {
+        if (entry.savingGoalId != goal.id) continue;
+        if (entry.entryType == 'transfer') {
+          splitPerMethod[entry.paymentMethodId] =
+              (splitPerMethod[entry.paymentMethodId] ?? 0) - entry.amount;
+          if (entry.destinationPaymentMethodId != null) {
+            splitPerMethod[entry.destinationPaymentMethodId!] =
+                (splitPerMethod[entry.destinationPaymentMethodId!] ?? 0) +
+                    entry.amount;
+          }
+        } else if (entry.entryType == 'withdraw') {
+          totalWithdrawn += entry.amount;
+          splitPerMethod[entry.paymentMethodId] =
+              (splitPerMethod[entry.paymentMethodId] ?? 0) - entry.amount;
+        } else {
+          totalDeposited += entry.amount;
+          splitPerMethod[entry.paymentMethodId] =
+              (splitPerMethod[entry.paymentMethodId] ?? 0) + entry.amount;
+        }
+      }
+
+      for (final tx in allSavingExpenses) {
+        if (tx.savingGoalId != goal.id) continue;
+        totalUsed += tx.amount;
+        splitPerMethod[tx.paymentMethodId] =
+            (splitPerMethod[tx.paymentMethodId] ?? 0) - tx.amount;
+      }
+
+      final currentSaved = totalDeposited - totalWithdrawn - totalUsed;
+      final remaining = goal.targetAmount > currentSaved
+          ? goal.targetAmount - currentSaved
+          : 0;
+      final progress = goal.targetAmount > 0
+          ? (currentSaved / goal.targetAmount).clamp(0.0, 1.0)
+          : 0.0;
+
+      final splits = <SavingMethodSplit>[];
+      for (final kv in splitPerMethod.entries) {
+        if (kv.value <= 0) continue;
+        final pm = methods[kv.key];
+        if (pm == null) continue;
+        splits.add(SavingMethodSplit(paymentMethod: pm, amount: kv.value));
+      }
+      splits.sort((a, b) => b.amount.compareTo(a.amount));
+
+      results.add(
+        SavingGoalSummary(
+          goal: goal,
+          totalDeposited: totalDeposited,
+          totalWithdrawn: totalWithdrawn,
+          totalUsed: totalUsed,
+          currentSaved: currentSaved,
+          remainingTarget: remaining,
+          progress: progress,
+          methodSplits: splits,
+        ),
+      );
+    }
+
+    return results;
+  }
+
+  /// Tabel realtime "Savings Information" per Payment Method:
+  /// Source | Total Savings | Withdraw | Sisa Savings
+  Future<List<PaymentMethodSavingInfoRow>> getRealtimeSavingsByPaymentMethod() async {
+    final methods = await getPaymentMethods();
+    final allEntries = await db.select(db.savingEntries).get();
+    final allSavingExpenses = await (db.select(db.transactions)
+          ..where((t) => t.type.equals('expense') & t.savingGoalId.isNotNull()))
+        .get();
+
+    final rows = <PaymentMethodSavingInfoRow>[];
+    for (final pm in methods) {
+      var totalSavings = 0;
+      var totalWithdraw = 0;
+
+      for (final entry in allEntries) {
+        if (entry.entryType == 'transfer') {
+          if (entry.paymentMethodId == pm.id) {
+            totalSavings -= entry.amount;
+          }
+          if (entry.destinationPaymentMethodId == pm.id) {
+            totalSavings += entry.amount;
+          }
+        } else if (entry.paymentMethodId == pm.id) {
+          if (entry.entryType == 'withdraw') {
+            totalWithdraw += entry.amount;
+          } else {
+            totalSavings += entry.amount;
+          }
+        }
+      }
+
+      for (final tx in allSavingExpenses) {
+        if (tx.paymentMethodId == pm.id) {
+          totalWithdraw += tx.amount;
+        }
+      }
+
+      final remaining = totalSavings - totalWithdraw;
+      rows.add(
+        PaymentMethodSavingInfoRow(
+          paymentMethod: pm,
+          totalSavings: totalSavings,
+          totalWithdraw: totalWithdraw,
+          remainingSavings: remaining,
+        ),
+      );
+    }
+
+    return rows;
+  }
+
+  /// Menghasilkan Laporan Rekening Koran bulanan (ala bank/ATM):
+  /// Saldo Sebelumnya, daftar mutasi kronologis (Tanggal, Keterangan, Debit, Kredit, Sisa Saldo),
+  /// dan Saldo Akhir. Mendukung 1 Payment Method spesifik atau Gabungan Semua Rekening (paymentMethodId == null).
+  Future<BankStatementReport> getMonthlyBankStatement({
+    required int year,
+    required int month,
+    int? paymentMethodId,
+  }) async {
+    final monthStart = Formatters.isoDate(DateTime(year, month, 1));
+    final monthEnd = Formatters.isoDate(DateTime(year, month + 1, 0));
+
+    final allMethods = await getPaymentMethods(includeInactive: true);
+    final activeMethods = allMethods.where((m) => m.isActive).toList();
+    final targetMethods = paymentMethodId != null
+        ? allMethods.where((m) => m.id == paymentMethodId).toList()
+        : activeMethods;
+
+    final methodMap = {for (final m in allMethods) m.id: m};
+    final targetIds = targetMethods.map((m) => m.id).toSet();
+    final selectedMethod =
+        paymentMethodId != null ? methodMap[paymentMethodId] : null;
+
+    final allTx = await db.select(db.transactions).get();
+    final allSavingEntries = await db.select(db.savingEntries).get();
+    final catMap = {
+      for (final c in await getCategories(includeInactive: true)) c.id: c,
+    };
+    final goalMap = {
+      for (final g in await getSavingGoals(includeInactive: true)) g.id: g,
+    };
+
+    // 1. Hitung Saldo Sebelumnya (opening balance pada awal bulan)
+    var openingBalance = 0;
+    for (final pm in targetMethods) {
+      if (pm.initialBalanceDate.compareTo(monthEnd) <= 0) {
+        openingBalance += pm.initialBalance;
+      }
+    }
+
+    // Kumpulkan mutasi pada bulan berjalan (kronologis)
+    final rawMovements = <_RawStatementEvent>[];
+
+    for (final tx in allTx) {
+      if (!targetIds.contains(tx.paymentMethodId)) continue;
+      final pm = methodMap[tx.paymentMethodId]!;
+      if (tx.date.compareTo(pm.initialBalanceDate) < 0) continue;
+
+      if (tx.date.compareTo(monthStart) < 0) {
+        if (tx.type == 'income') {
+          openingBalance += tx.amount;
+        } else {
+          openingBalance -= tx.amount;
+        }
+      } else if (tx.date.compareTo(monthEnd) <= 0) {
+        final catName = catMap[tx.categoryId]?.name ?? tx.type.toUpperCase();
+        final savingTag = tx.savingGoalId != null && goalMap[tx.savingGoalId!] != null
+            ? ' [Saving: ${goalMap[tx.savingGoalId!]!.name}]'
+            : '';
+        rawMovements.add(
+          _RawStatementEvent(
+            date: tx.date,
+            createdAt: tx.createdAt,
+            sortId: tx.id,
+            description: '${tx.description}$savingTag',
+            categoryOrType: tx.type == 'income' ? 'Income • $catName' : 'Expense • $catName',
+            paymentMethodName: pm.name,
+            debit: tx.type == 'expense' ? tx.amount : 0,
+            credit: tx.type == 'income' ? tx.amount : 0,
+          ),
+        );
+      }
+    }
+
+    for (final entry in allSavingEntries) {
+      final goalName = goalMap[entry.savingGoalId]?.name ?? 'Saving';
+      final srcPm = methodMap[entry.paymentMethodId];
+      final dstPm = entry.destinationPaymentMethodId != null
+          ? methodMap[entry.destinationPaymentMethodId!]
+          : null;
+
+      if (entry.entryType == 'withdraw') {
+        final isTransferToOther = !entry.deductsRealBalance &&
+            entry.destinationPaymentMethodId != null &&
+            entry.destinationPaymentMethodId != entry.paymentMethodId;
+
+        // Sisi keluar dari rekening sumber
+        if (srcPm != null &&
+            targetIds.contains(srcPm.id) &&
+            (entry.deductsRealBalance || isTransferToOther) &&
+            entry.date.compareTo(srcPm.initialBalanceDate) >= 0) {
+          if (entry.date.compareTo(monthStart) < 0) {
+            openingBalance -= entry.amount;
+          } else if (entry.date.compareTo(monthEnd) <= 0) {
+            rawMovements.add(
+              _RawStatementEvent(
+                date: entry.date,
+                createdAt: entry.createdAt,
+                sortId: entry.id,
+                description: isTransferToOther && dstPm != null
+                    ? '${entry.description} (ke ${dstPm.name})'
+                    : entry.description,
+                categoryOrType: isTransferToOther
+                    ? 'Transfer Saving Keluar • $goalName'
+                    : 'Withdraw Saving • $goalName',
+                paymentMethodName: srcPm.name,
+                debit: entry.amount,
+                credit: 0,
+              ),
+            );
+          }
+        }
+
+        // Sisi masuk ke rekening tujuan (jika transfer ke saldo bebas rekening lain)
+        if (isTransferToOther &&
+            dstPm != null &&
+            targetIds.contains(dstPm.id) &&
+            entry.date.compareTo(dstPm.initialBalanceDate) >= 0) {
+          if (entry.date.compareTo(monthStart) < 0) {
+            openingBalance += entry.amount;
+          } else if (entry.date.compareTo(monthEnd) <= 0) {
+            rawMovements.add(
+              _RawStatementEvent(
+                date: entry.date,
+                createdAt: entry.createdAt,
+                sortId: entry.id,
+                description: srcPm != null
+                    ? '${entry.description} (dari ${srcPm.name})'
+                    : entry.description,
+                categoryOrType: 'Transfer Saving Masuk • $goalName',
+                paymentMethodName: dstPm.name,
+                debit: 0,
+                credit: entry.amount,
+              ),
+            );
+          }
+        }
+      } else if (entry.entryType == 'transfer' && entry.deductsRealBalance) {
+        // Pindah saving antar payment method yang juga memindahkan saldo real
+        if (srcPm != null &&
+            targetIds.contains(srcPm.id) &&
+            entry.date.compareTo(srcPm.initialBalanceDate) >= 0) {
+          if (entry.date.compareTo(monthStart) < 0) {
+            openingBalance -= entry.amount;
+          } else if (entry.date.compareTo(monthEnd) <= 0) {
+            rawMovements.add(
+              _RawStatementEvent(
+                date: entry.date,
+                createdAt: entry.createdAt,
+                sortId: entry.id,
+                description: dstPm != null
+                    ? '${entry.description} (ke ${dstPm.name})'
+                    : entry.description,
+                categoryOrType: 'Pindah Saving Keluar • $goalName',
+                paymentMethodName: srcPm.name,
+                debit: entry.amount,
+                credit: 0,
+              ),
+            );
+          }
+        }
+
+        if (dstPm != null &&
+            targetIds.contains(dstPm.id) &&
+            entry.date.compareTo(dstPm.initialBalanceDate) >= 0) {
+          if (entry.date.compareTo(monthStart) < 0) {
+            openingBalance += entry.amount;
+          } else if (entry.date.compareTo(monthEnd) <= 0) {
+            rawMovements.add(
+              _RawStatementEvent(
+                date: entry.date,
+                createdAt: entry.createdAt,
+                sortId: entry.id,
+                description: srcPm != null
+                    ? '${entry.description} (dari ${srcPm.name})'
+                    : entry.description,
+                categoryOrType: 'Pindah Saving Masuk • $goalName',
+                paymentMethodName: dstPm.name,
+                debit: 0,
+                credit: entry.amount,
+              ),
+            );
+          }
+        }
+      }
+    }
+
+    // Urutkan kronologis dari tanggal terlama ke terbaru (persis rekening koran bank)
+    rawMovements.sort((a, b) {
+      final d = a.date.compareTo(b.date);
+      if (d != 0) return d;
+      final c = a.createdAt.compareTo(b.createdAt);
+      if (c != 0) return c;
+      return a.sortId.compareTo(b.sortId);
+    });
+
+    var running = openingBalance;
+    var totalDebit = 0;
+    var totalCredit = 0;
+    final lines = <BankStatementLine>[];
+
+    for (final ev in rawMovements) {
+      totalDebit += ev.debit;
+      totalCredit += ev.credit;
+      running = running + ev.credit - ev.debit;
+      lines.add(
+        BankStatementLine(
+          date: ev.date,
+          description: ev.description,
+          categoryOrType: ev.categoryOrType,
+          paymentMethodName: ev.paymentMethodName,
+          debit: ev.debit,
+          credit: ev.credit,
+          runningBalance: running,
+        ),
+      );
+    }
+
+    // Hitung total saving realtime di rekening terpilih sebagai info tambahan
+    final balances = await getPaymentMethodBalances(includeInactive: true);
+    final currentSavingAllocated = balances
+        .where((b) => targetIds.contains(b.paymentMethod.id))
+        .fold<int>(0, (s, b) => s + b.totalSavingAllocated);
+
+    return BankStatementReport(
+      year: year,
+      month: month,
+      paymentMethod: selectedMethod,
+      openingBalance: openingBalance,
+      totalDebit: totalDebit,
+      totalCredit: totalCredit,
+      closingBalance: running,
+      currentSavingAllocated: currentSavingAllocated,
+      lines: lines,
+    );
+  }
+
+  // ===========================================================================
+  // DASHBOARD ANALYTICS & FILTERING
+  // ===========================================================================
+
+  Future<DashboardSummary> getDashboardSummary(
+    DashboardFilter filter, {
+    int recentLimit = 10,
+  }) async {
+    final startIso = Formatters.isoDate(filter.effectiveStartDate);
+    final endIso = Formatters.isoDate(filter.effectiveEndDate);
+    final needle = filter.searchQuery.trim().toLowerCase();
+
+    final txItems = await getTransactionViewItems(
+      startDateIso: startIso,
+      endDateIso: endIso,
+    );
+
+    final savingItems = await getSavingEntryViewItems(
+      startDateIso: startIso,
+      endDateIso: endIso,
+    );
+
+    var totalIncome = 0;
+    var totalExpense = 0;
+    var totalNeedsExpense = 0;
+    var totalWantsExpense = 0;
+    var totalSavingWithdrawExpense = 0;
+    var periodSavingDeposited = 0;
+    var periodSavingOut = 0;
+
+    final expenseByCat = <int, int>{};
+    final incomeByCat = <int, int>{};
+    final catMap = <int, Category>{};
+
+    final feed = <ActivityFeedItem>[];
+
+    for (final item in txItems) {
+      final tx = item.transaction;
+      final cat = item.category;
+      catMap[cat.id] = cat;
+
+      if (needle.isNotEmpty && !tx.description.toLowerCase().contains(needle)) {
+        continue;
+      }
+
+      if (tx.type == 'income') {
+        if (filter.selectedIncomeCategoryIds.isNotEmpty &&
+            !filter.selectedIncomeCategoryIds.contains(cat.id)) {
+          continue;
+        }
+        totalIncome += tx.amount;
+        incomeByCat[cat.id] = (incomeByCat[cat.id] ?? 0) + tx.amount;
+
+        feed.add(
+          ActivityFeedItem(
+            id: tx.id,
+            activityType: ActivityType.income,
+            date: tx.date,
+            description: tx.description,
+            categoryOrGoalName: cat.name,
+            paymentMethodName: item.paymentMethod.name,
+            amount: tx.amount,
+            colorHex: cat.colorHex,
+            iconName: cat.iconName,
+            createdAt: tx.createdAt,
+          ),
+        );
+      } else {
+        if (filter.expenseSubTypeFilter != null &&
+            cat.expenseSubType != filter.expenseSubTypeFilter) {
+          continue;
+        }
+        if (filter.selectedExpenseCategoryIds.isNotEmpty &&
+            !filter.selectedExpenseCategoryIds.contains(cat.id)) {
+          continue;
+        }
+        totalExpense += tx.amount;
+        if (tx.savingGoalId != null) {
+          periodSavingOut += tx.amount;
+        }
+        if (cat.expenseSubType == 'needs') {
+          totalNeedsExpense += tx.amount;
+        } else if (cat.expenseSubType == 'wants') {
+          totalWantsExpense += tx.amount;
+        }
+        expenseByCat[cat.id] = (expenseByCat[cat.id] ?? 0) + tx.amount;
+
+        feed.add(
+          ActivityFeedItem(
+            id: tx.id,
+            activityType: ActivityType.expense,
+            date: tx.date,
+            description: tx.description,
+            categoryOrGoalName: cat.name,
+            paymentMethodName: item.paymentMethod.name,
+            amount: tx.amount,
+            colorHex: cat.colorHex,
+            iconName: cat.iconName,
+            createdAt: tx.createdAt,
+            expenseSubType: cat.expenseSubType,
+            usedSavingGoalName: item.savingGoal?.name,
+          ),
+        );
+      }
+    }
+
+    // Masukkan aktivitas saving & hitung withdraw uang keluar sebagai pengeluaran dari saldo saving
+    final includeSavingWithdrawAsExpense =
+        filter.selectedExpenseCategoryIds.isEmpty &&
+            filter.expenseSubTypeFilter == null;
+    final includeSavingInFeed = filter.selectedIncomeCategoryIds.isEmpty &&
+        filter.selectedExpenseCategoryIds.isEmpty &&
+        filter.expenseSubTypeFilter == null;
+
+    for (final s in savingItems) {
+      if (needle.isNotEmpty &&
+          !s.entry.description.toLowerCase().contains(needle)) {
+        continue;
+      }
+      final isWd = s.entry.entryType == 'withdraw';
+      final isTransfer = s.entry.entryType == 'transfer';
+
+      if (isWd) {
+        periodSavingOut += s.entry.amount;
+      } else if (!isTransfer) {
+        periodSavingDeposited += s.entry.amount;
+      }
+
+      // Withdraw yang memotong saldo real dihitung sebagai pengeluaran dari saldo saving (tanpa Needs/Wants)
+      if (isWd && s.entry.deductsRealBalance && includeSavingWithdrawAsExpense) {
+        totalExpense += s.entry.amount;
+        totalSavingWithdrawExpense += s.entry.amount;
+        final syntheticCatId = -s.goal.id;
+        catMap.putIfAbsent(
+          syntheticCatId,
+          () => Category(
+            id: syntheticCatId,
+            name: 'Saving: ${s.goal.name}',
+            type: 'expense',
+            expenseSubType: 'saving',
+            iconName: 'savings',
+            colorHex: s.goal.colorHex,
+            isActive: true,
+            createdAt: s.goal.createdAt,
+          ),
+        );
+        expenseByCat[syntheticCatId] =
+            (expenseByCat[syntheticCatId] ?? 0) + s.entry.amount;
+      }
+
+      if (includeSavingInFeed || (isWd && s.entry.deductsRealBalance && includeSavingWithdrawAsExpense)) {
+        final pmLabel = s.destinationPaymentMethod != null
+            ? '${s.paymentMethod.name} → ${s.destinationPaymentMethod!.name}'
+            : s.paymentMethod.name;
+        feed.add(
+          ActivityFeedItem(
+            id: s.entry.id,
+            activityType: isTransfer
+                ? ActivityType.savingTransfer
+                : (isWd ? ActivityType.savingWithdraw : ActivityType.saving),
+            date: s.entry.date,
+            description: s.entry.description,
+            categoryOrGoalName: s.goal.name,
+            paymentMethodName: pmLabel,
+            amount: s.entry.amount,
+            colorHex: isTransfer
+                ? 0xFF0EA5E9
+                : (isWd
+                    ? (s.entry.deductsRealBalance ? 0xFFE11D48 : 0xFF2563EB)
+                    : s.goal.colorHex),
+            iconName: 'savings',
+            createdAt: s.entry.createdAt,
+          ),
+        );
+      }
+    }
+
+    // Urutkan kategori pengeluaran dari TERBESAR -> TERKECIL
+    final expenseSorted = expenseByCat.entries
+        .map(
+          (e) => CategoryAmountTotal(
+            category: catMap[e.key]!,
+            amount: e.value,
+            percentage: totalExpense > 0 ? (e.value / totalExpense) * 100 : 0,
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+
+    // Urutkan kategori pemasukan dari TERBESAR -> TERKECIL
+    final incomeSorted = incomeByCat.entries
+        .map(
+          (e) => CategoryAmountTotal(
+            category: catMap[e.key]!,
+            amount: e.value,
+            percentage: totalIncome > 0 ? (e.value / totalIncome) * 100 : 0,
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+
+    // Urutkan aktivitas terbaru berdasarkan tanggal terbaru (max default 10)
+    feed.sort((a, b) {
+      final dateCmp = b.date.compareTo(a.date);
+      if (dateCmp != 0) return dateCmp;
+      final createdCmp = b.createdAt.compareTo(a.createdAt);
+      if (createdCmp != 0) return createdCmp;
+      return b.id.compareTo(a.id);
+    });
+
+    // Hitung Planned Needs, Planned Wants, & Planned Savings (Sisa Plafon) secara BATCH
+    // (1-5 query saja, menggantikan N+1 loop 36 bulan agar anti-lag di HP spek rendah)
+    final (plannedNeeds, plannedWants, plannedSavings) =
+        await _computePlannedTotalsForMonths(
+      filter.effectiveStartDate,
+      filter.effectiveEndDate,
+    );
+
+    return DashboardSummary(
+      totalIncome: totalIncome,
+      totalExpense: totalExpense,
+      totalNeedsExpense: totalNeedsExpense,
+      totalWantsExpense: totalWantsExpense,
+      totalSavingWithdrawExpense: totalSavingWithdrawExpense,
+      periodSavingDeposited: periodSavingDeposited,
+      periodSavingOut: periodSavingOut,
+      netCashflow: totalIncome - totalExpense,
+      expenseByCategoryDesc: expenseSorted,
+      incomeByCategoryDesc: incomeSorted,
+      recentActivities: feed.take(recentLimit).toList(),
+      plannedNeeds: plannedNeeds,
+      plannedWants: plannedWants,
+      plannedSavings: plannedSavings,
+    );
+  }
+
+  // ===========================================================================
+  // BUDGETING (MONTHLY & YEARLY)
+  // ===========================================================================
+
+  /// Menghitung akumulasi Planned Needs, Planned Wants, dan Planned Savings
+  /// dalam rentang bulan secara batch (tanpa N+1 query per bulan).
+  Future<(int, int, int)> _computePlannedTotalsForMonths(
+    DateTime startD,
+    DateTime endD,
+  ) async {
+    final months = <(int, int)>[];
+    var cursor = DateTime(startD.year, startD.month, 1);
+    final lastMonth = DateTime(endD.year, endD.month, 1);
+    while (!cursor.isAfter(lastMonth) && months.length < 36) {
+      months.add((cursor.year, cursor.month));
+      cursor = DateTime(cursor.year, cursor.month + 1, 1);
+    }
+    if (months.isEmpty) return (0, 0, 0);
+
+    final firstYear = months.first.$1;
+    final lastYear = months.last.$1;
+
+    final candidateBudgets = await (db.select(db.budgets)
+          ..where((t) =>
+              t.periodType.equals('monthly') &
+              t.year.isBiggerOrEqualValue(firstYear) &
+              t.year.isSmallerOrEqualValue(lastYear)))
+        .get();
+
+    if (candidateBudgets.isEmpty) return (0, 0, 0);
+
+    final monthKeySet = {
+      for (final (y, m) in months) '$y-${m.toString().padLeft(2, '0')}',
+    };
+
+    final budgetByMonthKey = <String, Budget>{};
+    for (final b in candidateBudgets) {
+      if (b.month == null) continue;
+      final key = '${b.year}-${b.month!.toString().padLeft(2, '0')}';
+      if (monthKeySet.contains(key)) {
+        budgetByMonthKey[key] = b;
+      }
+    }
+    if (budgetByMonthKey.isEmpty) return (0, 0, 0);
+
+    final budgetIds = budgetByMonthKey.values.map((b) => b.id).toList();
+
+    final allAllocs = await (db.select(db.budgetAllocations)
+          ..where((t) => t.budgetId.isIn(budgetIds)))
+        .get();
+    if (allAllocs.isEmpty) return (0, 0, 0);
+
+    final allIncFilters = await (db.select(db.budgetIncomeCategories)
+          ..where((t) => t.budgetId.isIn(budgetIds)))
+        .get();
+
+    final allExpenseCats =
+        await getCategories(type: 'expense', includeInactive: true);
+    final expenseCatMap = {for (final c in allExpenseCats) c.id: c};
+
+    final allocsByBudget = <int, List<BudgetAllocation>>{};
+    for (final a in allAllocs) {
+      if (a.allocatedAmount <= 0) continue;
+      allocsByBudget.putIfAbsent(a.budgetId, () => []).add(a);
+    }
+    if (allocsByBudget.isEmpty) return (0, 0, 0);
+
+    final incFilterByBudget = <int, Set<int>>{};
+    for (final f in allIncFilters) {
+      incFilterByBudget.putIfAbsent(f.budgetId, () => {}).add(f.categoryId);
+    }
+
+    final spanStartIso = Formatters.isoDate(
+      DateTime(months.first.$1, months.first.$2, 1),
+    );
+    final spanEndIso = Formatters.isoDate(
+      DateTime(months.last.$1, months.last.$2 + 1, 0),
+    );
+    final spanIncomes = await (db.select(db.transactions)
+          ..where((t) =>
+              t.type.equals('income') &
+              t.date.isBiggerOrEqualValue(spanStartIso) &
+              t.date.isSmallerOrEqualValue(spanEndIso)))
+        .get();
+
+    final incomesByMonthKey = <String, List<Transaction>>{};
+    for (final inc in spanIncomes) {
+      if (inc.date.length >= 7) {
+        final key = inc.date.substring(0, 7);
+        incomesByMonthKey.putIfAbsent(key, () => []).add(inc);
+      }
+    }
+
+    var plannedNeeds = 0;
+    var plannedWants = 0;
+    var plannedSavings = 0;
+
+    for (final (y, m) in months) {
+      final key = '$y-${m.toString().padLeft(2, '0')}';
+      final budget = budgetByMonthKey[key];
+      if (budget == null) continue;
+
+      final allocs = allocsByBudget[budget.id];
+      if (allocs == null || allocs.isEmpty) continue;
+
+      var monthNeeds = 0;
+      var monthWants = 0;
+      var monthTotalAlloc = 0;
+      for (final a in allocs) {
+        final cat = expenseCatMap[a.categoryId];
+        if (cat == null) continue;
+        monthTotalAlloc += a.allocatedAmount;
+        if (cat.expenseSubType == 'needs') {
+          monthNeeds += a.allocatedAmount;
+        } else {
+          monthWants += a.allocatedAmount;
+        }
+      }
+
+      plannedNeeds += monthNeeds;
+      plannedWants += monthWants;
+
+      if (monthTotalAlloc > 0) {
+        final monthIncomes = incomesByMonthKey[key] ?? const <Transaction>[];
+        final selectedIds = incFilterByBudget[budget.id] ?? const <int>{};
+        var ceiling = 0;
+        for (final inc in monthIncomes) {
+          if (budget.incomeFilterMode == 'all' ||
+              selectedIds.contains(inc.categoryId)) {
+            ceiling += inc.amount;
+          }
+        }
+        if (ceiling > monthTotalAlloc) {
+          plannedSavings += ceiling - monthTotalAlloc;
+        }
+      }
+    }
+
+    return (plannedNeeds, plannedWants, plannedSavings);
+  }
+
+  Future<Budget?> _findBudget(String periodType, int year, int? month) async {
+    final query = db.select(db.budgets)
+      ..where((t) => t.periodType.equals(periodType) & t.year.equals(year));
+    if (periodType == 'monthly') {
+      query.where((t) => t.month.equals(month!));
+    } else {
+      query.where((t) => t.month.isNull());
+    }
+    return query.getSingleOrNull();
+  }
+
+  Future<int> _ensureBudget({
+    required String periodType,
+    required int year,
+    int? month,
+  }) async {
+    final existing = await _findBudget(periodType, year, month);
+    if (existing != null) return existing.id;
+    return db.into(db.budgets).insert(
+          BudgetsCompanion.insert(
+            periodType: periodType,
+            year: year,
+            month: Value(periodType == 'monthly' ? month : null),
+          ),
+        );
+  }
+
+  Future<BudgetPeriodSummary> getBudgetPeriodSummary({
+    required String periodType,
+    required int year,
+    int? month,
+  }) async {
+    final startDate = periodType == 'monthly'
+        ? DateTime(year, month!, 1)
+        : DateTime(year, 1, 1);
+    final endDate = periodType == 'monthly'
+        ? DateTime(year, month! + 1, 0)
+        : DateTime(year, 12, 31);
+
+    final startIso = Formatters.isoDate(startDate);
+    final endIso = Formatters.isoDate(endDate);
+
+    final budget = await _findBudget(periodType, year, month);
+    final incomeFilterMode = budget?.incomeFilterMode ?? 'all';
+
+    final selectedIncomeIds = <int>{};
+    final allocationMap = <int, int>{};
+
+    if (budget != null) {
+      final incFilters = await (db.select(db.budgetIncomeCategories)
+            ..where((t) => t.budgetId.equals(budget.id)))
+          .get();
+      selectedIncomeIds.addAll(incFilters.map((e) => e.categoryId));
+
+      final allocs = await (db.select(db.budgetAllocations)
+            ..where((t) => t.budgetId.equals(budget.id)))
+          .get();
+      for (final a in allocs) {
+        allocationMap[a.categoryId] = a.allocatedAmount;
+      }
+    }
+
+    // Hitung plafon penghasilan (Income) pada periode ini sesuai filter kategori
+    final periodIncomes = await (db.select(db.transactions)
+          ..where((t) =>
+              t.type.equals('income') &
+              t.date.isBiggerOrEqualValue(startIso) &
+              t.date.isSmallerOrEqualValue(endIso)))
+        .get();
+
+    var maxIncomeCeiling = 0;
+    for (final inc in periodIncomes) {
+      if (incomeFilterMode == 'all' ||
+          selectedIncomeIds.contains(inc.categoryId)) {
+        maxIncomeCeiling += inc.amount;
+      }
+    }
+
+    // Hitung realisasi pengeluaran per kategori expense di periode ini
+    final periodExpenses = await (db.select(db.transactions)
+          ..where((t) =>
+              t.type.equals('expense') &
+              t.date.isBiggerOrEqualValue(startIso) &
+              t.date.isSmallerOrEqualValue(endIso)))
+        .get();
+
+    final spentMap = <int, int>{};
+    for (final exp in periodExpenses) {
+      spentMap[exp.categoryId] = (spentMap[exp.categoryId] ?? 0) + exp.amount;
+    }
+
+    final expenseCategories = await getCategories(type: 'expense');
+    // Sertakan juga kategori non-aktif jika punya alokasi atau pengeluaran di periode ini
+    final allExpenseCats =
+        await getCategories(type: 'expense', includeInactive: true);
+    final displayedCats = allExpenseCats.where((c) {
+      if (c.isActive) return true;
+      return (allocationMap[c.id] ?? 0) > 0 || (spentMap[c.id] ?? 0) > 0;
+    }).toList();
+    if (displayedCats.isEmpty) {
+      displayedCats.addAll(expenseCategories);
+    }
+
+    var totalAllocated = 0;
+    var totalSpent = 0;
+    var needsAllocated = 0;
+    var needsSpent = 0;
+    var wantsAllocated = 0;
+    var wantsSpent = 0;
+
+    final progresses = <BudgetCategoryProgress>[];
+    for (final cat in displayedCats) {
+      final alloc = allocationMap[cat.id] ?? 0;
+      final spent = spentMap[cat.id] ?? 0;
+      totalAllocated += alloc;
+      totalSpent += spent;
+      if (cat.expenseSubType == 'needs') {
+        needsAllocated += alloc;
+        needsSpent += spent;
+      } else {
+        wantsAllocated += alloc;
+        wantsSpent += spent;
+      }
+      progresses.add(
+        BudgetCategoryProgress(
+          category: cat,
+          allocatedAmount: alloc,
+          spentAmount: spent,
+        ),
+      );
+    }
+
+    return BudgetPeriodSummary(
+      budgetId: budget?.id,
+      periodType: periodType,
+      year: year,
+      month: periodType == 'monthly' ? month : null,
+      incomeFilterMode: incomeFilterMode,
+      selectedIncomeCategoryIds: selectedIncomeIds,
+      maxIncomeCeiling: maxIncomeCeiling,
+      totalAllocated: totalAllocated,
+      totalSpent: totalSpent,
+      needsAllocated: needsAllocated,
+      needsSpent: needsSpent,
+      wantsAllocated: wantsAllocated,
+      wantsSpent: wantsSpent,
+      categoryProgresses: progresses,
+    );
+  }
+
+  Future<void> saveBudgetIncomeFilter({
+    required String periodType,
+    required int year,
+    int? month,
+    required String incomeFilterMode,
+    required Set<int> selectedIncomeCategoryIds,
+  }) async {
+    await db.transaction(() async {
+      final budgetId =
+          await _ensureBudget(periodType: periodType, year: year, month: month);
+      await (db.update(db.budgets)..where((t) => t.id.equals(budgetId))).write(
+        BudgetsCompanion(incomeFilterMode: Value(incomeFilterMode)),
+      );
+      await (db.delete(db.budgetIncomeCategories)
+            ..where((t) => t.budgetId.equals(budgetId)))
+          .go();
+
+      if (incomeFilterMode == 'selected') {
+        for (final catId in selectedIncomeCategoryIds) {
+          await db.into(db.budgetIncomeCategories).insert(
+                BudgetIncomeCategoriesCompanion.insert(
+                  budgetId: budgetId,
+                  categoryId: catId,
+                ),
+              );
+        }
+      }
+    });
+  }
+
+  Future<void> saveBudgetAllocations({
+    required String periodType,
+    required int year,
+    int? month,
+    required Map<int, int> categoryAllocations,
+  }) async {
+    await db.transaction(() async {
+      final budgetId =
+          await _ensureBudget(periodType: periodType, year: year, month: month);
+      for (final entry in categoryAllocations.entries) {
+        final existing = await (db.select(db.budgetAllocations)
+              ..where((t) =>
+                  t.budgetId.equals(budgetId) &
+                  t.categoryId.equals(entry.key)))
+            .getSingleOrNull();
+        if (existing != null) {
+          await (db.update(db.budgetAllocations)
+                ..where((t) => t.id.equals(existing.id)))
+              .write(
+            BudgetAllocationsCompanion(allocatedAmount: Value(entry.value)),
+          );
+        } else if (entry.value > 0) {
+          await db.into(db.budgetAllocations).insert(
+                BudgetAllocationsCompanion.insert(
+                  budgetId: budgetId,
+                  categoryId: entry.key,
+                  allocatedAmount: Value(entry.value),
+                ),
+              );
+        }
+      }
+    });
+  }
+}
+
+class _RawStatementEvent {
+  const _RawStatementEvent({
+    required this.date,
+    required this.createdAt,
+    required this.sortId,
+    required this.description,
+    required this.categoryOrType,
+    required this.paymentMethodName,
+    required this.debit,
+    required this.credit,
+  });
+
+  final String date;
+  final DateTime createdAt;
+  final int sortId;
+  final String description;
+  final String categoryOrType;
+  final String paymentMethodName;
+  final int debit;
+  final int credit;
+}

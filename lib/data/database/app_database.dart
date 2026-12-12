@@ -1,0 +1,287 @@
+import 'package:drift/drift.dart';
+
+import '../../core/utils/formatters.dart';
+import 'connection/connection.dart';
+
+part 'app_database.g.dart';
+
+class PaymentMethods extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 80)();
+  IntColumn get initialBalance => integer().withDefault(const Constant(0))();
+  /// Format ISO YYYY-MM-DD sebagai tanggal acuan saldo awal.
+  TextColumn get initialBalanceDate => text()();
+  TextColumn get iconName => text().withDefault(const Constant('wallet'))();
+  IntColumn get colorHex => integer().withDefault(const Constant(0xFF0F766E))();
+  /// Template desain kartu rekening (misal: blu_wave, bca_royal, mandiri_navy, custom)
+  TextColumn get cardStyle => text().withDefault(const Constant('blu_wave'))();
+  /// Jenis rekening/kartu (misal: Debit, E-Wallet, Tunai, Tabungan, Kredit)
+  TextColumn get cardType => text().withDefault(const Constant('Debit'))();
+  /// Path lokal gambar custom kartu (opsional, dipilih dari galeri HP)
+  TextColumn get customImagePath => text().nullable()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class Categories extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 80)();
+  /// 'income' atau 'expense'
+  TextColumn get type => text()();
+  /// 'needs' atau 'wants' untuk type='expense', null untuk type='income'
+  TextColumn get expenseSubType => text().nullable()();
+  TextColumn get iconName => text().withDefault(const Constant('category'))();
+  IntColumn get colorHex => integer().withDefault(const Constant(0xFF2563EB))();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class SavingGoals extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 100)();
+  IntColumn get targetAmount => integer()();
+  TextColumn get notes => text().nullable()();
+  IntColumn get colorHex => integer().withDefault(const Constant(0xFF7C3AED))();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class Transactions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  /// 'income' atau 'expense'
+  TextColumn get type => text()();
+  /// Format ISO YYYY-MM-DD
+  TextColumn get date => text()();
+  TextColumn get description => text()();
+  IntColumn get categoryId => integer().references(Categories, #id)();
+  IntColumn get amount => integer()();
+  IntColumn get paymentMethodId => integer().references(PaymentMethods, #id)();
+  /// Opsional: diisi saat transaksi expense memakai saldo saving dari target tertentu
+  IntColumn get savingGoalId =>
+      integer().nullable().references(SavingGoals, #id)();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class SavingEntries extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  /// Format ISO YYYY-MM-DD
+  TextColumn get date => text()();
+  TextColumn get description => text()();
+  IntColumn get savingGoalId => integer().references(SavingGoals, #id)();
+  IntColumn get amount => integer()();
+  IntColumn get paymentMethodId => integer().references(PaymentMethods, #id)();
+  /// 'deposit' (setor nabung) atau 'withdraw' (tarik dana saving)
+  TextColumn get entryType =>
+      text().withDefault(const Constant('deposit'))();
+  /// Khusus withdraw: true = uang keluar (potong saldo real & masuk pengeluaran),
+  /// false = kembalikan/pindahkan alokasi saving ke saldo bebas
+  BoolColumn get deductsRealBalance =>
+      boolean().withDefault(const Constant(true))();
+  /// Opsional (khusus withdraw ke saldo bebas): jika diisi dan berbeda dari paymentMethodId,
+  /// saldo real dipindahkan dari paymentMethodId ke destinationPaymentMethodId sebagai saldo bebas.
+  IntColumn get destinationPaymentMethodId =>
+      integer().nullable().references(PaymentMethods, #id)();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class Budgets extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  /// 'monthly' atau 'yearly'
+  TextColumn get periodType => text()();
+  IntColumn get year => integer()();
+  /// 1..12 untuk monthly, null untuk yearly
+  IntColumn get month => integer().nullable()();
+  /// 'all' atau 'selected'
+  TextColumn get incomeFilterMode =>
+      text().withDefault(const Constant('all'))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class BudgetIncomeCategories extends Table {
+  IntColumn get budgetId =>
+      integer().references(Budgets, #id, onDelete: KeyAction.cascade)();
+  IntColumn get categoryId => integer().references(Categories, #id)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {budgetId, categoryId};
+}
+
+class BudgetAllocations extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get budgetId =>
+      integer().references(Budgets, #id, onDelete: KeyAction.cascade)();
+  IntColumn get categoryId => integer().references(Categories, #id)();
+  IntColumn get allocatedAmount => integer().withDefault(const Constant(0))();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+        {budgetId, categoryId},
+      ];
+}
+
+@DriftDatabase(
+  tables: [
+    PaymentMethods,
+    Categories,
+    SavingGoals,
+    Transactions,
+    SavingEntries,
+    Budgets,
+    BudgetIncomeCategories,
+    BudgetAllocations,
+  ],
+)
+class AppDatabase extends _$AppDatabase {
+  AppDatabase() : super(openAppDatabaseConnection());
+
+  AppDatabase.forTesting(super.e);
+
+  /// Tingkatkan angka ini setiap ada perubahan skema, dan tambahkan migrasi
+  /// NON-DESTRUKTIF di onUpgrade agar data lama user tidak pernah hilang saat update APK.
+  @override
+  int get schemaVersion => 5;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (Migrator m) async {
+          await m.createAll();
+          await _seedInitialData();
+        },
+        onUpgrade: (Migrator m, int from, int to) async {
+          if (from < 2) {
+            await m.addColumn(savingEntries, savingEntries.entryType);
+          }
+          if (from < 3) {
+            await m.addColumn(savingEntries, savingEntries.deductsRealBalance);
+          }
+          if (from < 4) {
+            await m.addColumn(paymentMethods, paymentMethods.cardStyle);
+            await m.addColumn(paymentMethods, paymentMethods.cardType);
+            await m.addColumn(paymentMethods, paymentMethods.customImagePath);
+          }
+          if (from < 5) {
+            await m.addColumn(
+              savingEntries,
+              savingEntries.destinationPaymentMethodId,
+            );
+          }
+          // DILARANG keras melakukan drop/delete tabel saat upgrade!
+        },
+        beforeOpen: (details) async {
+          await customStatement('PRAGMA foreign_keys = ON');
+          try {
+            await customStatement('PRAGMA journal_mode = WAL');
+            await customStatement('PRAGMA synchronous = NORMAL');
+            await customStatement('PRAGMA temp_store = MEMORY');
+            await customStatement('PRAGMA cache_size = -4000');
+          } catch (_) {
+            // Aman untuk environment SQLite WASM / in-memory yang tidak mendukung semua PRAGMA file
+          }
+          await _ensurePerformanceIndexes();
+        },
+      );
+
+  /// Membuat indeks non-destruktif agar filter tanggal, saldo rekening,
+  /// mutasi rekening koran, dan dashboard tetap instan meskipun ribuan transaksi.
+  Future<void> _ensurePerformanceIndexes() async {
+    const statements = [
+      'CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date)',
+      'CREATE INDEX IF NOT EXISTS idx_transactions_type_date ON transactions(type, date)',
+      'CREATE INDEX IF NOT EXISTS idx_transactions_pm_date ON transactions(payment_method_id, date)',
+      'CREATE INDEX IF NOT EXISTS idx_transactions_cat ON transactions(category_id)',
+      'CREATE INDEX IF NOT EXISTS idx_transactions_goal ON transactions(saving_goal_id)',
+      'CREATE INDEX IF NOT EXISTS idx_saving_entries_date ON saving_entries(date)',
+      'CREATE INDEX IF NOT EXISTS idx_saving_entries_goal ON saving_entries(saving_goal_id)',
+      'CREATE INDEX IF NOT EXISTS idx_saving_entries_pm ON saving_entries(payment_method_id)',
+      'CREATE INDEX IF NOT EXISTS idx_budgets_period ON budgets(period_type, year, month)',
+    ];
+    for (final sql in statements) {
+      await customStatement(sql);
+    }
+  }
+
+  Future<void> _seedInitialData() async {
+    final today = Formatters.isoDate(DateTime.now());
+
+    // Default Payment Method awal
+    await into(paymentMethods).insert(
+      PaymentMethodsCompanion.insert(
+        name: 'Dompet Tunai',
+        initialBalance: const Value(0),
+        initialBalanceDate: today,
+        iconName: const Value('cash'),
+        colorHex: const Value(0xFF10B981),
+        cardStyle: const Value('cash_matte'),
+        cardType: const Value('Tunai'),
+      ),
+    );
+
+    // Default Kategori Income
+    final defaultIncomes = [
+      ('Gaji', 'work', 0xFF10B981),
+      ('Bonus', 'gift', 0xFF0F766E),
+      ('Freelance', 'business', 0xFF06B6D4),
+      ('Investasi', 'trending', 0xFF2563EB),
+      ('Lainnya', 'wallet', 0xFF64748B),
+    ];
+    for (final item in defaultIncomes) {
+      await into(categories).insert(
+        CategoriesCompanion.insert(
+          name: item.$1,
+          type: 'income',
+          iconName: Value(item.$2),
+          colorHex: Value(item.$3),
+        ),
+      );
+    }
+
+    // Default Kategori Expenses - Needs
+    final defaultNeeds = [
+      ('Makan & Minum', 'food', 0xFF2563EB),
+      ('Belanja Harian', 'grocery', 0xFF0F766E),
+      ('Tempat Tinggal / Kost', 'home', 0xFF4F46E5),
+      ('Listrik, Air & Internet', 'bolt', 0xFF06B6D4),
+      ('Transportasi', 'transport', 0xFF0284C7),
+      ('Kesehatan', 'health', 0xFFEF4444),
+      ('Pendidikan', 'school', 0xFF7C3AED),
+    ];
+    for (final item in defaultNeeds) {
+      await into(categories).insert(
+        CategoriesCompanion.insert(
+          name: item.$1,
+          type: 'expense',
+          expenseSubType: const Value('needs'),
+          iconName: Value(item.$2),
+          colorHex: Value(item.$3),
+        ),
+      );
+    }
+
+    // Default Kategori Expenses - Wants
+    final defaultWants = [
+      ('Nongkrong & Kopi', 'coffee', 0xFFF59E0B),
+      ('Hiburan & Nonton', 'movie', 0xFFEC4899),
+      ('Belanja Pribadi', 'shopping', 0xFFD97706),
+      ('Liburan & Travel', 'flight', 0xFF8B5CF6),
+      ('Hobi & Game', 'game', 0xFFEF4444),
+    ];
+    for (final item in defaultWants) {
+      await into(categories).insert(
+        CategoriesCompanion.insert(
+          name: item.$1,
+          type: 'expense',
+          expenseSubType: const Value('wants'),
+          iconName: Value(item.$2),
+          colorHex: Value(item.$3),
+        ),
+      );
+    }
+  }
+
+  /// Membuat snapshot single-file SQLite yang konsisten (aman untuk WAL mode).
+  Future<void> exportBackupTo(String destinationPath) async {
+    await deleteFileIfExists(destinationPath);
+    final escaped = destinationPath.replaceAll("'", "''");
+    await customStatement("VACUUM INTO '$escaped'");
+  }
+}

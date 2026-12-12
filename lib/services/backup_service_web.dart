@@ -1,0 +1,19 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/database/app_database.dart';
+
+class BackupService {
+  BackupService._();
+
+  static Future<void> backupDatabase(AppDatabase db) async {
+    throw Exception(
+      'Backup file .sqlite tersedia saat dijalankan di APK Android / iOS.',
+    );
+  }
+
+  static Future<bool> restoreDatabase(WidgetRef ref) async {
+    throw Exception(
+      'Restore file .sqlite tersedia saat dijalankan di APK Android / iOS.',
+    );
+  }
+}

@@ -1,0 +1,1593 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../../core/config/app_config.dart';
+import '../../core/performance/device_performance.dart';
+import '../../core/responsive/responsive_layout.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/formatters.dart';
+import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/daysheet_copyright_footer.dart';
+import '../../core/widgets/payment_bank_card.dart';
+import '../../data/database/app_database.dart';
+import '../../data/models/finance_models.dart';
+import '../../providers/app_providers.dart';
+import '../../services/backup_service.dart';
+import '../../services/device_tracker_service.dart';
+import '../../services/export_service.dart';
+import '../../services/update_service.dart';
+import '../statement/bank_statement_screen.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  late DateTime _exportStart;
+  late DateTime _exportEnd;
+  bool _busyExport = false;
+  bool _busyBackup = false;
+  bool _checkingUpdate = false;
+  String _versionLabel = '1.0.0';
+  String _installId = '-';
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _exportStart = DateTime(now.year, now.month, 1);
+    _exportEnd = DateTime(now.year, now.month + 1, 0);
+    _loadAppMeta();
+  }
+
+  Future<void> _loadAppMeta() async {
+    final pkg = await PackageInfo.fromPlatform();
+    final id = await DeviceTrackerService.getOrCreateInstallId();
+    if (!mounted) return;
+    setState(() {
+      _versionLabel = 'v${pkg.version} (Build ${pkg.buildNumber})';
+      _installId = id;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final themeMode = ref.watch(themeModeProvider);
+    final performanceMode = ref.watch(performanceModeProvider);
+    final effectiveLowEnd = ref.watch(effectiveLowEndModeProvider);
+    final paymentMethodsAsync = ref.watch(paymentMethodsProvider);
+
+    return Scaffold(
+      body: ListView(
+        padding: EdgeInsets.only(
+          bottom: ResponsiveLayout.isTabletOrLarger(context) ? 40 : 116,
+        ),
+        children: [
+          // Velora Profile-style Curved Luminous Gradient Header Banner
+          Container(
+            decoration: BoxDecoration(
+              gradient: AppColors.brandGradient(context),
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(30),
+              ),
+              boxShadow: AppColors.brandGlowShadow(context),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1000),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      ResponsiveLayout.horizontalPadding(context),
+                      16,
+                      ResponsiveLayout.horizontalPadding(context),
+                      24,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Pengaturan',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.22),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                  width: 2,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.account_balance_wallet_rounded,
+                                color: Colors.white,
+                                size: 28,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    AppConfig.appName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '$_versionLabel • by daysheet.id',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              ResponsiveLayout.horizontalPadding(context),
+              16,
+              ResponsiveLayout.horizontalPadding(context),
+              0,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1000),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                  // 1. Master Data: Payment Method & Kategori (Income, Needs, Wants)
+                  _SectionHeader(title: 'Master Data'),
+                  Card(
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: _SettingsIconBadge(
+                            icon: Icons.account_balance_wallet_rounded,
+                            color: AppColors.primary,
+                          ),
+                          title: const Text(
+                            'Kelola Payment Method',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            paymentMethodsAsync.when(
+                              data: (list) =>
+                                  '${list.length} kartu & rekening aktif (pilih desain/gambar kartu & saldo awal)',
+                              loading: () => 'Memuat...',
+                              error: (_, _) => 'Atur dompet & desain kartu',
+                            ),
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const _PaymentMethodsManagerPage(),
+                            ),
+                          ),
+                        ),
+                        const Divider(),
+                        ListTile(
+                          leading: _SettingsIconBadge(
+                            icon: Icons.category_rounded,
+                            color: AppColors.saving,
+                          ),
+                          title: const Text(
+                            'Kelola Kategori',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: const Text(
+                            'Sub pengaturan Kategori Income, Kategori Needs & Kategori Wants',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const _CategoriesManagerPage(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+
+                  // 2. Rekening Koran Bulanan & Export Laporan (Offline)
+                  _SectionHeader(title: 'Rekening Koran & Export Laporan (Offline)'),
+                  Card(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ListTile(
+                          leading: _SettingsIconBadge(
+                            icon: Icons.receipt_long_rounded,
+                            color: AppColors.cyan,
+                          ),
+                          title: const Text(
+                            'Laporan Rekening Koran Bulanan',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: const Text(
+                            'Mutasi ala bank/ATM per bulan: Tanggal, Debit, Kredit, Saldo Sebelumnya & Sisa Saldo (PDF / Excel)',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const BankStatementScreen(),
+                            ),
+                          ),
+                        ),
+                        const Divider(),
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final picked = await showDateRangePicker(
+                                    context: context,
+                                    firstDate: DateTime(2000),
+                                    lastDate: DateTime(2100),
+                                    initialDateRange: DateTimeRange(
+                                      start: _exportStart,
+                                      end: _exportEnd,
+                                    ),
+                                    locale: const Locale('id', 'ID'),
+                                  );
+                                  if (picked != null) {
+                                    setState(() {
+                                      _exportStart = picked.start;
+                                      _exportEnd = picked.end;
+                                    });
+                                  }
+                                },
+                                icon: const Icon(Icons.date_range_rounded),
+                                label: Text(
+                                  'Rekapan Rentang: ${Formatters.dateShort(_exportStart)} — ${Formatters.dateShort(_exportEnd)}',
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: FilledButton.icon(
+                                      onPressed:
+                                          _busyExport ? null : _exportExcel,
+                                      icon: const Icon(Icons.table_view_rounded),
+                                      label: const Text('Export Excel'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: FilledButton.tonalIcon(
+                                      onPressed: _busyExport ? null : _exportPdf,
+                                      icon: const Icon(
+                                          Icons.picture_as_pdf_rounded),
+                                      label: const Text('Export PDF'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (_busyExport) ...[
+                                const SizedBox(height: 10),
+                                const LinearProgressIndicator(),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+
+                  // 3. Backup & Restore SQLite
+                  _SectionHeader(title: 'Backup & Restore Database SQLite'),
+                  Card(
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: _SettingsIconBadge(
+                            icon: Icons.backup_rounded,
+                            color: AppColors.income,
+                          ),
+                          title: const Text(
+                            'Backup Database (.sqlite)',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: const Text(
+                            'Simpan salinan penuh database lokal agar aman saat ganti HP',
+                          ),
+                          trailing: _busyBackup
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.share_rounded),
+                          onTap: _busyBackup ? null : _backupDb,
+                        ),
+                        const Divider(),
+                        ListTile(
+                          leading: _SettingsIconBadge(
+                            icon: Icons.restore_rounded,
+                            color: AppColors.warning,
+                          ),
+                          title: const Text(
+                            'Restore Database',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: const Text(
+                            'Pulihkan seluruh data dari file backup .sqlite',
+                          ),
+                          trailing: const Icon(Icons.upload_file_rounded),
+                          onTap: _busyBackup ? null : _restoreDb,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+
+                  // 4. Tampilan & Pembaruan Aplikasi
+                  _SectionHeader(title: 'Tampilan & Aplikasi'),
+                  Card(
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Tema Aplikasi',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: SegmentedButton<ThemeMode>(
+                                  showSelectedIcon: false,
+                                  segments: const [
+                                    ButtonSegment(
+                                      value: ThemeMode.system,
+                                      label: Text('Sistem'),
+                                    ),
+                                    ButtonSegment(
+                                      value: ThemeMode.light,
+                                      label: Text('Terang'),
+                                    ),
+                                    ButtonSegment(
+                                      value: ThemeMode.dark,
+                                      label: Text('Gelap'),
+                                    ),
+                                  ],
+                                  selected: {themeMode},
+                                  onSelectionChanged: (set) {
+                                    ref
+                                        .read(themeModeProvider.notifier)
+                                        .setThemeMode(set.first);
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              const Text(
+                                'Mode Performa & Render Adaptif',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                performanceMode == AppPerformanceMode.auto
+                                    ? 'Otomatis aktif (${effectiveLowEnd ? 'Mode Ringan terdeteksi' : 'Visual Penuh terdeteksi'})'
+                                    : (performanceMode == AppPerformanceMode.low
+                                        ? 'Mode Hemat: menonaktifkan GPU blur berat agar mulus di HP RAM kecil'
+                                        : 'Mode Tinggi: efek Liquid Glass & animasi penuh'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: SegmentedButton<AppPerformanceMode>(
+                                  showSelectedIcon: false,
+                                  segments: const [
+                                    ButtonSegment(
+                                      value: AppPerformanceMode.auto,
+                                      label: Text('Otomatis'),
+                                    ),
+                                    ButtonSegment(
+                                      value: AppPerformanceMode.low,
+                                      label: Text('Hemat'),
+                                    ),
+                                    ButtonSegment(
+                                      value: AppPerformanceMode.high,
+                                      label: Text('Tinggi'),
+                                    ),
+                                  ],
+                                  selected: {performanceMode},
+                                  onSelectionChanged: (set) {
+                                    ref
+                                        .read(performanceModeProvider.notifier)
+                                        .setMode(set.first);
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Divider(),
+                        ListTile(
+                          leading: const Icon(Icons.system_update_rounded,
+                              color: AppColors.primary),
+                          title: const Text(
+                            'Cek Update Versi',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            'Versi saat ini: $_versionLabel • Membutuhkan internet',
+                          ),
+                          trailing: _checkingUpdate
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.refresh_rounded),
+                          onTap: _checkingUpdate ? null : _checkUpdateManually,
+                        ),
+                        const Divider(),
+                        ListTile(
+                          leading: const Icon(Icons.shield_outlined),
+                          title: const Text(
+                            'Privasi & Penyimpanan Lokal',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            'Seluruh data transaksi & saldo tersimpan 100% offline di SQLite internal perangkat. '
+                            'Supabase metadata device: ${AppConfig.isSupabaseConfigured ? 'Aktif' : 'Belum dikonfigurasi di AppConfig'}.\n'
+                            'Install ID: $_installId',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  const DaysheetCopyrightFooter(showSubtitle: true),
+                ],
+              ),
+            ),
+          ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _exportExcel() async {
+    setState(() => _busyExport = true);
+    try {
+      final service = ExportService(ref.read(financeRepositoryProvider));
+      await service.exportAndShareExcel(
+        startDate: _exportStart,
+        endDate: _exportEnd,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal export Excel: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyExport = false);
+    }
+  }
+
+  Future<void> _exportPdf() async {
+    setState(() => _busyExport = true);
+    try {
+      final service = ExportService(ref.read(financeRepositoryProvider));
+      await service.exportAndSharePdf(
+        startDate: _exportStart,
+        endDate: _exportEnd,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal export PDF: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyExport = false);
+    }
+  }
+
+  Future<void> _backupDb() async {
+    setState(() => _busyBackup = true);
+    try {
+      await BackupService.backupDatabase(ref.read(databaseProvider));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('File backup database siap disimpan/dibagikan.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal backup database: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyBackup = false);
+    }
+  }
+
+  Future<void> _restoreDb() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore Database?'),
+        content: const Text(
+          'Data saat ini akan diganti dengan data dari file backup .sqlite yang dipilih. Pastikan Anda sudah membuat backup data saat ini bila perlu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Pilih File Backup'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
+    setState(() => _busyBackup = true);
+    try {
+      final restored = await BackupService.restoreDatabase(ref);
+      if (restored && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Database berhasil di-restore! Seluruh data telah diperbarui.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal restore: $e'),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyBackup = false);
+    }
+  }
+
+  Future<void> _checkUpdateManually() async {
+    if (!AppConfig.isUpdateCheckerConfigured) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'URL version.json belum dikonfigurasi di AppConfig.updateManifestUrl.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _checkingUpdate = true);
+    try {
+      final info = await UpdateService.checkForUpdate(throwOnError: true);
+      if (!mounted) return;
+      if (info == null || !info.isUpdateAvailable) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Aplikasi sudah versi terbaru ($_versionLabel).'),
+          ),
+        );
+      } else {
+        await showUpdateDialog(context, info);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+}
+
+Future<void> showUpdateDialog(BuildContext context, AppUpdateInfo info) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: !info.forceUpdate,
+    builder: (ctx) => AlertDialog(
+      title: Text('Update Tersedia (v${info.latestVersion})'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Versi terpasang: ${info.currentVersion}'),
+          const SizedBox(height: 8),
+          const Text(
+            'Data SQLite lokal Anda tetap aman selama menginstall file update di atas versi lama (tanpa uninstall).',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          if (info.changelog.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('Perubahan baru:',
+                style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            ...info.changelog.map((c) => Text('• $c')),
+          ],
+        ],
+      ),
+      actions: [
+        if (!info.forceUpdate)
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Nanti'),
+          ),
+        FilledButton.icon(
+          onPressed: () async {
+            await UpdateService.openDownloadUrl(info.downloadUrl);
+            if (ctx.mounted && !info.forceUpdate) Navigator.pop(ctx);
+          },
+          icon: const Icon(Icons.download_rounded),
+          label: const Text('Download Update'),
+        ),
+      ],
+    ),
+  );
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// SUB-PAGE 1: KELOLA PAYMENT METHOD (DESAIN KARTU REKENING + GAMBAR CUSTOM)
+// =============================================================================
+
+class _PaymentMethodsManagerPage extends ConsumerWidget {
+  const _PaymentMethodsManagerPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final balancesAsync = ref.watch(paymentMethodBalancesProvider);
+    final hideBalances = ref.watch(hideBalancesProvider);
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Kartu & Rekening'),
+        actions: [
+          IconButton(
+            tooltip: hideBalances ? 'Tampilkan Saldo' : 'Sembunyikan Saldo',
+            onPressed: () =>
+                ref.read(hideBalancesProvider.notifier).state = !hideBalances,
+            icon: Icon(
+              hideBalances
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+            ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openPaymentMethodForm(context, ref),
+        icon: const Icon(Icons.add_card_rounded),
+        label: const Text('Tambah Kartu'),
+      ),
+      body: balancesAsync.when(
+        data: (list) {
+          if (list.isEmpty) {
+            return const Center(
+              child: Text(
+                'Belum ada kartu/rekening. Tekan + untuk menambah.',
+              ),
+            );
+          }
+
+          final totalAll = list.fold<int>(0, (s, b) => s + b.realBalance);
+          final isWide = ResponsiveLayout.isTabletOrLarger(context);
+
+          return ListView(
+            padding: EdgeInsets.fromLTRB(
+              ResponsiveLayout.horizontalPadding(context),
+              10,
+              ResponsiveLayout.horizontalPadding(context),
+              96,
+            ),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1000),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Ringkasan singkat ala Semua Kartu
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Total Saldo (${list.length} Kartu)',
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        hideBalances
+                                            ? 'Rp ••••••••'
+                                            : Formatters.rupiah(totalAll),
+                                        style: theme.textTheme.headlineSmall
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Tap kartu untuk edit',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      if (isWide)
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: list.length,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 14,
+                            mainAxisSpacing: 14,
+                            mainAxisExtent: 238,
+                          ),
+                          itemBuilder: (context, idx) => _ManagedCardItem(
+                            summary: list[idx],
+                            hideBalances: hideBalances,
+                            onEdit: () => _openPaymentMethodForm(
+                              context,
+                              ref,
+                              existing: list[idx].paymentMethod,
+                            ),
+                          ),
+                        )
+                      else
+                        ...list.map(
+                          (b) => Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: _ManagedCardItem(
+                              summary: b,
+                              hideBalances: hideBalances,
+                              onEdit: () => _openPaymentMethodForm(
+                                context,
+                                ref,
+                                existing: b.paymentMethod,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Error: $e')),
+      ),
+    );
+  }
+
+  Future<void> _openPaymentMethodForm(
+    BuildContext context,
+    WidgetRef ref, {
+    PaymentMethod? existing,
+  }) async {
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final initBalCtrl = TextEditingController(
+      text: existing != null
+          ? Formatters.plainNumber(existing.initialBalance)
+          : '0',
+    );
+    var initDate = existing != null
+        ? DateTime.parse(existing.initialBalanceDate)
+        : DateTime.now();
+    var selectedIcon = existing?.iconName ?? 'card';
+    var selectedStyle = existing?.cardStyle ?? 'blu_wave';
+    var selectedType = existing?.cardType ?? 'Debit';
+    String? customImagePath = existing?.customImagePath;
+    var clearedCustomImage = false;
+
+    const methodIcons = ['card', 'bank', 'ewallet', 'cash', 'wallet', 'savings'];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final previewPreset = CardStyleCatalog.byId(selectedStyle);
+          final previewName = nameCtrl.text.trim().isEmpty
+              ? 'Nama Kartu / Rekening'
+              : nameCtrl.text.trim();
+          final previewBal = Formatters.parseRupiah(initBalCtrl.text);
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.9,
+            maxChildSize: 0.96,
+            builder: (ctx, scrollCtrl) => Padding(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                12,
+                18,
+                MediaQuery.viewInsetsOf(ctx).bottom + 18,
+              ),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          existing == null
+                              ? 'Tambah Kartu / Payment Method'
+                              : 'Edit Kartu / Payment Method',
+                          style: Theme.of(ctx)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+
+                    // LIVE PREVIEW KARTU REKENING
+                    PaymentBankCard(
+                      name: previewName,
+                      cardStyleId: selectedStyle,
+                      cardType: selectedType,
+                      customImagePath: customImagePath,
+                      iconName: selectedIcon,
+                      realBalance: previewBal,
+                      savingAllocated: 0,
+                      compact: true,
+                    ),
+                    const SizedBox(height: 14),
+
+                    Expanded(
+                      child: ListView(
+                        controller: scrollCtrl,
+                        children: [
+                          // 1. Pilih Desain Template Kartu
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Pilih Desain Kartu',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                onPressed: () async {
+                                  final picked =
+                                      await FilePicker.platform.pickFiles(
+                                    type: FileType.image,
+                                    withData: kIsWeb,
+                                  );
+                                  if (picked == null || picked.files.isEmpty) {
+                                    return;
+                                  }
+                                  final f = picked.files.single;
+                                  final saved = await CardStyleCatalog
+                                      .persistCustomCardImage(
+                                    sourcePath: kIsWeb ? null : f.path,
+                                    bytes: f.bytes,
+                                  );
+                                  if (saved != null) {
+                                    setSheetState(() {
+                                      customImagePath = saved;
+                                      clearedCustomImage = false;
+                                    });
+                                  }
+                                },
+                                icon: const Icon(Icons.image_outlined, size: 17),
+                                label: const Text('Gambar Galeri'),
+                              ),
+                            ],
+                          ),
+                          if (customImagePath != null) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.check_circle_rounded,
+                                      size: 16, color: AppColors.income),
+                                  const SizedBox(width: 6),
+                                  const Expanded(
+                                    child: Text(
+                                      'Menggunakan gambar kartu custom dari galeri',
+                                      style: TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      setSheetState(() {
+                                        customImagePath = null;
+                                        clearedCustomImage = true;
+                                      });
+                                    },
+                                    child: const Text('Pakai Template'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          SizedBox(
+                            height: 92,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: CardStyleCatalog.presets.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 8),
+                              itemBuilder: (_, i) {
+                                final p = CardStyleCatalog.presets[i];
+                                return CardStyleThumbnail(
+                                  preset: p,
+                                  selected: customImagePath == null &&
+                                      selectedStyle == p.id,
+                                  onTap: () {
+                                    setSheetState(() {
+                                      selectedStyle = p.id;
+                                      customImagePath = null;
+                                      clearedCustomImage = true;
+                                      if (existing == null) {
+                                        selectedType = p.defaultType;
+                                      }
+                                    });
+                                  },
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+
+                          // 2. Jenis Kartu (Debit, Tabungan, E-Wallet, Tunai, Kredit, Investasi)
+                          const Text(
+                            'Jenis Kartu / Akun',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: CardStyleCatalog.cardTypes.map((t) {
+                              return ChoiceChip(
+                                label: Text(t),
+                                selected: selectedType == t,
+                                onSelected: (_) =>
+                                    setSheetState(() => selectedType = t),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // 3. Nama, Saldo Awal, Tanggal Saldo Awal
+                          TextFormField(
+                            controller: nameCtrl,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: const InputDecoration(
+                              labelText: 'Nama Payment Method',
+                              hintText: 'Contoh: blu by BCA, Bank BCA, GoPay',
+                            ),
+                            onChanged: (_) => setSheetState(() {}),
+                            validator: (v) => v == null || v.trim().isEmpty
+                                ? 'Wajib diisi'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: initBalCtrl,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              ThousandsSeparatorInputFormatter(),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Saldo Awal',
+                              prefixText: 'Rp ',
+                            ),
+                            onChanged: (_) => setSheetState(() {}),
+                          ),
+                          const SizedBox(height: 12),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: ctx,
+                                initialDate: initDate,
+                                firstDate: DateTime(2000),
+                                lastDate: DateTime(2100),
+                                locale: const Locale('id', 'ID'),
+                              );
+                              if (picked != null) {
+                                setSheetState(() => initDate = picked);
+                              }
+                            },
+                            child: InputDecorator(
+                              decoration: const InputDecoration(
+                                labelText: 'Tanggal Acuan Saldo Awal',
+                                prefixIcon: Icon(Icons.calendar_today_rounded),
+                              ),
+                              child: Text(Formatters.dateShort(initDate)),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // 4. Ikon Kecil di Pojok Kartu
+                          const Text(
+                            'Ikon Kartu',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            children: methodIcons.map((key) {
+                              final sel = key == selectedIcon;
+                              return ChoiceChip(
+                                label: Icon(IconCatalog.fromName(key), size: 18),
+                                selected: sel,
+                                onSelected: (_) =>
+                                    setSheetState(() => selectedIcon = key),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                      ),
+                    ),
+
+                    Row(
+                      children: [
+                        if (existing != null) ...[
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.expense,
+                            ),
+                            onPressed: () async {
+                              await ref
+                                  .read(financeRepositoryProvider)
+                                  .deleteOrArchivePaymentMethod(existing.id);
+                              notifyDataChanged(ref);
+                              if (ctx.mounted) Navigator.pop(ctx);
+                            },
+                            icon: const Icon(Icons.delete_outline_rounded,
+                                size: 18),
+                            label: const Text('Hapus'),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              if (!formKey.currentState!.validate()) return;
+                              final repo = ref.read(financeRepositoryProvider);
+                              final initBal =
+                                  Formatters.parseRupiah(initBalCtrl.text);
+                              final colorHex =
+                                  previewPreset.secondaryColor.toARGB32();
+                              if (existing == null) {
+                                await repo.createPaymentMethod(
+                                  name: nameCtrl.text,
+                                  initialBalance: initBal,
+                                  initialBalanceDate: initDate,
+                                  iconName: selectedIcon,
+                                  colorHex: colorHex,
+                                  cardStyle: selectedStyle,
+                                  cardType: selectedType,
+                                  customImagePath: customImagePath,
+                                );
+                              } else {
+                                await repo.updatePaymentMethod(
+                                  id: existing.id,
+                                  name: nameCtrl.text,
+                                  initialBalance: initBal,
+                                  initialBalanceDate: initDate,
+                                  iconName: selectedIcon,
+                                  colorHex: colorHex,
+                                  cardStyle: selectedStyle,
+                                  cardType: selectedType,
+                                  customImagePath: customImagePath,
+                                  clearCustomImage: clearedCustomImage &&
+                                      customImagePath == null,
+                                );
+                              }
+                              notifyDataChanged(ref);
+                              if (ctx.mounted) Navigator.pop(ctx);
+                            },
+                            icon: const Icon(Icons.check_rounded),
+                            label: Text(existing == null
+                                ? 'Simpan Kartu'
+                                : 'Simpan Perubahan'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    nameCtrl.dispose();
+    initBalCtrl.dispose();
+  }
+}
+
+class _ManagedCardItem extends StatelessWidget {
+  const _ManagedCardItem({
+    required this.summary,
+    required this.hideBalances,
+    required this.onEdit,
+  });
+
+  final PaymentMethodBalanceSummary summary;
+  final bool hideBalances;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final pm = summary.paymentMethod;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PaymentBankCard(
+          name: pm.name,
+          cardStyleId: pm.cardStyle,
+          cardType: pm.cardType,
+          customImagePath: pm.customImagePath,
+          iconName: pm.iconName,
+          realBalance: summary.realBalance,
+          savingAllocated: summary.totalSavingAllocated,
+          hideBalance: hideBalances,
+          onTap: onEdit,
+        ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  'Saldo awal ${Formatters.rupiah(pm.initialBalance)} (${pm.initialBalanceDate})',
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: onEdit,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Text(
+                    'Ubah Desain',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// =============================================================================
+// SUB-PAGE 2: KELOLA KATEGORI (3 SUB: INCOME, NEEDS, WANTS)
+// =============================================================================
+
+class _CategoriesManagerPage extends ConsumerStatefulWidget {
+  const _CategoriesManagerPage();
+
+  @override
+  ConsumerState<_CategoriesManagerPage> createState() =>
+      _CategoriesManagerPageState();
+}
+
+class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tabIdx = _tabController.index;
+    final currentType = tabIdx == 0 ? 'income' : 'expense';
+    final currentSub = tabIdx == 0 ? null : (tabIdx == 1 ? 'needs' : 'wants');
+    final label = tabIdx == 0
+        ? 'Kategori Income'
+        : (tabIdx == 1 ? 'Kategori Needs' : 'Kategori Wants');
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Kelola Kategori'),
+        bottom: TabBar(
+          controller: _tabController,
+          tabs: const [
+            Tab(text: 'Income'),
+            Tab(text: 'Needs'),
+            Tab(text: 'Wants'),
+          ],
+        ),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openCategoryForm(
+          context,
+          type: currentType,
+          expenseSubType: currentSub,
+        ),
+        icon: const Icon(Icons.add_rounded),
+        label: Text('Tambah $label'),
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildCategoryList(ref.watch(incomeCategoriesProvider), 'income', null),
+          _buildCategoryList(ref.watch(needsCategoriesProvider), 'expense', 'needs'),
+          _buildCategoryList(ref.watch(wantsCategoriesProvider), 'expense', 'wants'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryList(
+    AsyncValue<List<Category>> asyncCats,
+    String type,
+    String? subType,
+  ) {
+    return asyncCats.when(
+      data: (list) {
+        if (list.isEmpty) {
+          return const Center(child: Text('Belum ada kategori.'));
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+          itemCount: list.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, idx) {
+            final cat = list[idx];
+            return Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: Color(cat.colorHex).withValues(alpha: 0.16),
+                  child: Icon(
+                    IconCatalog.fromName(cat.iconName),
+                    color: Color(cat.colorHex),
+                  ),
+                ),
+                title: Text(
+                  cat.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _openCategoryForm(
+                    context,
+                    type: type,
+                    expenseSubType: subType,
+                    existing: cat,
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text('Error: $e')),
+    );
+  }
+
+  Future<void> _openCategoryForm(
+    BuildContext context, {
+    required String type,
+    String? expenseSubType,
+    Category? existing,
+  }) async {
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    var selectedIcon = existing?.iconName ?? 'category';
+    var selectedColor = existing?.colorHex ??
+        (type == 'income'
+            ? 0xFF10B981
+            : (expenseSubType == 'needs' ? 0xFF2563EB : 0xFFF59E0B));
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'Tambah Kategori' : 'Edit Kategori'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextFormField(
+                    controller: nameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Kategori',
+                    ),
+                    validator: (v) =>
+                        v == null || v.trim().isEmpty ? 'Wajib diisi' : null,
+                  ),
+                  const SizedBox(height: 14),
+                  const Text('Pilih Ikon:',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: IconCatalog.icons.keys.map((key) {
+                      final sel = key == selectedIcon;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => setDialogState(() => selectedIcon = key),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: sel
+                                ? Color(selectedColor).withValues(alpha: 0.2)
+                                : null,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: sel
+                                  ? Color(selectedColor)
+                                  : Theme.of(ctx).dividerColor,
+                            ),
+                          ),
+                          child: Icon(
+                            IconCatalog.fromName(key),
+                            size: 18,
+                            color: sel ? Color(selectedColor) : null,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text('Pilih Warna:',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: IconCatalog.colorPalette.map((hex) {
+                      final sel = hex == selectedColor;
+                      return GestureDetector(
+                        onTap: () => setDialogState(() => selectedColor = hex),
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: Color(hex),
+                            shape: BoxShape.circle,
+                            border: sel
+                                ? Border.all(
+                                    color: Theme.of(ctx).colorScheme.onSurface,
+                                    width: 2.5,
+                                  )
+                                : null,
+                          ),
+                          child: sel
+                              ? const Icon(Icons.check,
+                                  color: Colors.white, size: 14)
+                              : null,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            if (existing != null)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: AppColors.expense),
+                onPressed: () async {
+                  await ref
+                      .read(financeRepositoryProvider)
+                      .deleteOrArchiveCategory(existing.id);
+                  notifyDataChanged(ref);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('Hapus'),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+                final repo = ref.read(financeRepositoryProvider);
+                if (existing == null) {
+                  await repo.createCategory(
+                    name: nameCtrl.text,
+                    type: type,
+                    expenseSubType: expenseSubType,
+                    iconName: selectedIcon,
+                    colorHex: selectedColor,
+                  );
+                } else {
+                  await repo.updateCategory(
+                    id: existing.id,
+                    name: nameCtrl.text,
+                    iconName: selectedIcon,
+                    colorHex: selectedColor,
+                    expenseSubType: expenseSubType,
+                  );
+                }
+                notifyDataChanged(ref);
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsIconBadge extends StatelessWidget {
+  const _SettingsIconBadge({
+    required this.icon,
+    required this.color,
+  });
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Icon(icon, color: color, size: 21),
+    );
+  }
+}
