@@ -255,12 +255,9 @@ class PaymentBankCard extends StatelessWidget {
         hideBalance ? 'Rp •••••••' : Formatters.rupiah(realBalance);
 
     return RepaintBoundary(
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(22),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
+      child: GestureDetector(
         onTap: onTap,
+        behavior: HitTestBehavior.opaque,
         child: Container(
           height: compact ? 168 : 196,
           decoration: BoxDecoration(
@@ -268,35 +265,46 @@ class PaymentBankCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(22),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.14),
-                blurRadius: 16,
-                offset: const Offset(0, 8),
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // 1. Background Artwork (Custom Image atau Vector Painter)
-              if (customImageWidget != null) ...[
-                customImageWidget,
-                // Scrim halus supaya chip & tulisan saldo selalu jelas terbaca
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.22),
-                        Colors.black.withValues(alpha: 0.12),
-                        Colors.black.withValues(alpha: 0.62),
-                      ],
-                    ),
+              // 1. Background Artwork (Custom Image di-clip ringan, Vector Painter clip langsung di Canvas tanpa saveLayer)
+              if (customImageWidget != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(22),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      customImageWidget,
+                      // Scrim halus supaya chip & tulisan saldo selalu jelas terbaca
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.22),
+                              Colors.black.withValues(alpha: 0.12),
+                              Colors.black.withValues(alpha: 0.62),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ] else
+                )
+              else
                 CustomPaint(
-                  painter: _BankCardArtworkPainter(preset: preset),
+                  painter: _BankCardArtworkPainter(
+                    preset: preset,
+                    cornerRadius: 22,
+                  ),
                 ),
 
               // 2. Hairline glass border
@@ -501,7 +509,6 @@ class PaymentBankCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
       ),
     );
   }
@@ -710,12 +717,22 @@ class _NfcWavePainter extends CustomPainter {
 }
 
 class _BankCardArtworkPainter extends CustomPainter {
-  _BankCardArtworkPainter({required this.preset});
+  _BankCardArtworkPainter({
+    required this.preset,
+    this.cornerRadius = 0,
+  });
+
   final CardStylePreset preset;
+  final double cornerRadius;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    if (cornerRadius > 0) {
+      canvas.clipRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(cornerRadius)),
+      );
+    }
 
     // Base fill
     final basePaint = Paint()

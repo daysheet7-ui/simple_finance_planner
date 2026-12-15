@@ -68,3 +68,32 @@ class ResponsiveContentContainer extends StatelessWidget {
     );
   }
 }
+
+/// Pembungkus ringan per-item untuk ListView.builder / SliverList:
+/// - Di layar HP (<= maxWidth), mengembalikan child langsung tanpa node ekstra.
+/// - Di layar lebar (tablet/desktop), membatasi maxWidth di tengah tanpa mematikan
+///   viewport culling atau RepaintBoundary per-item milik ListView.builder!
+class ResponsiveSliverItem extends StatelessWidget {
+  const ResponsiveSliverItem({
+    super.key,
+    required this.child,
+    this.maxWidth = 1200,
+  });
+
+  final Widget child;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width <= maxWidth) {
+      return child;
+    }
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: child,
+      ),
+    );
+  }
+}

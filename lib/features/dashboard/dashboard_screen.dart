@@ -87,215 +87,219 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final totalSaving =
         balances.fold<int>(0, (s, b) => s + b.totalSavingAllocated);
 
+    final dashboardItems = <Widget Function(BuildContext)>[
+      (ctx) => _buildVeloraTopBar(
+            ctx,
+            activeCatFilterCount: activeCatFilterCount,
+            filter: filter,
+          ),
+      if (_showSearchBar)
+        (ctx) => Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'Cari berdasarkan deskripsi transaksi...',
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AppColors.primary,
+                  ),
+                  isDense: true,
+                  suffixIcon: filter.searchQuery.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () {
+                            _searchController.clear();
+                            ref.read(dashboardFilterProvider.notifier).state =
+                                filter.copyWith(searchQuery: '');
+                          },
+                        )
+                      : null,
+                ),
+                onChanged: (val) {
+                  ref.read(dashboardFilterProvider.notifier).state =
+                      filter.copyWith(searchQuery: val);
+                },
+              ),
+            ),
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: balancesAsync.when(
+              data: (list) => _buildRekeningDeckCard(
+                ctx,
+                balances: list,
+                pinnedIds: pinnedIds,
+                hideBalances: hideBalances,
+              ),
+              loading: () => Container(
+                height: 240,
+                decoration: BoxDecoration(
+                  color: Theme.of(ctx).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: const Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, _) => _ErrorBox(message: '$e'),
+            ),
+          ),
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: _buildVeloraQuickActions(
+              ctx,
+              balances: balances,
+              hideBalances: hideBalances,
+            ),
+          ),
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: _buildSaveSmarterBanner(
+              ctx,
+              totalSaving: totalSaving,
+              hideBalances: hideBalances,
+            ),
+          ),
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: _buildCompactPeriodBar(ctx, filter),
+          ),
+      ...summaryAsync.when<List<Widget Function(BuildContext)>>(
+        data: (summary) => [
+          (ctx) => Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: _buildBentoKpis(
+                  ctx,
+                  summary: summary,
+                  hideBalances: hideBalances,
+                  isWide: isWide,
+                ),
+              ),
+          (ctx) => Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: PlannedActualBarChart(
+                  plannedNeeds: summary.plannedNeeds,
+                  actualNeeds: summary.totalNeedsExpense,
+                  plannedWants: summary.plannedWants,
+                  actualWants: summary.totalWantsExpense,
+                  plannedSavings: summary.plannedSavings,
+                  actualSavings: summary.periodNetSaving > 0
+                      ? summary.periodNetSaving
+                      : 0,
+                  hideBalances: hideBalances,
+                  onManageBudgetTap: () =>
+                      ref.read(selectedNavIndexProvider.notifier).state = 3,
+                ),
+              ),
+          (ctx) => savingsInfoAsync.when(
+                data: (rows) => Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: _buildSavingsInformationTable(
+                    ctx,
+                    rows: rows,
+                    hideBalances: hideBalances,
+                  ),
+                ),
+                loading: () => const SizedBox.shrink(),
+                error: (_, _) => const SizedBox.shrink(),
+              ),
+          if (isWide)
+            (ctx) => Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: CategoryRankingBarChart(
+                          title: 'Pengeluaran Terboros',
+                          subtitle: 'Diurutkan dari terbesar hingga terkecil',
+                          items: summary.expenseByCategoryDesc,
+                          emptyMessage: 'Belum ada pengeluaran di periode ini',
+                          defaultBarColor: AppColors.expense,
+                          showExpenseSubBadge: true,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: CategoryRankingBarChart(
+                          title: 'Pendapatan Terbesar',
+                          subtitle: 'Diurutkan dari terbesar hingga terkecil',
+                          items: summary.incomeByCategoryDesc,
+                          emptyMessage: 'Belum ada pemasukan di periode ini',
+                          defaultBarColor: AppColors.income,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+          else ...[
+            (ctx) => Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: CategoryRankingBarChart(
+                    title: 'Pengeluaran Terboros',
+                    subtitle: 'Diurutkan dari terbesar hingga terkecil',
+                    items: summary.expenseByCategoryDesc,
+                    emptyMessage: 'Belum ada pengeluaran di periode ini',
+                    defaultBarColor: AppColors.expense,
+                    showExpenseSubBadge: true,
+                  ),
+                ),
+            (ctx) => Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: CategoryRankingBarChart(
+                    title: 'Pendapatan Terbesar',
+                    subtitle: 'Diurutkan dari terbesar hingga terkecil',
+                    items: summary.incomeByCategoryDesc,
+                    emptyMessage: 'Belum ada pemasukan di periode ini',
+                    defaultBarColor: AppColors.income,
+                  ),
+                ),
+          ],
+          (ctx) => Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: _buildRecentActivitiesCard(
+                  ctx,
+                  summary.recentActivities,
+                ),
+              ),
+          (_) => const Padding(
+                padding: EdgeInsets.only(top: 20),
+                child: DaysheetCopyrightFooter(),
+              ),
+        ],
+        loading: () => [
+          (_) => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              ),
+        ],
+        error: (e, _) => [
+          (_) => Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: _ErrorBox(message: '$e'),
+              ),
+        ],
+      ),
+    ];
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
           onRefresh: () async => notifyDataChanged(ref),
-          child: ListView(
+          child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
+            cacheExtent: 650,
             padding: EdgeInsets.fromLTRB(
               hPad,
               10,
               hPad,
               isWide ? 36 : MediaQuery.paddingOf(context).bottom + 116,
             ),
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1200),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // 1. Airy Velora Top Header (Avatar + Greeting + Crisp Circular Action Buttons)
-                      _buildVeloraTopBar(
-                        context,
-                        activeCatFilterCount: activeCatFilterCount,
-                        filter: filter,
-                      ),
-
-                      if (_showSearchBar) ...[
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _searchController,
-                          decoration: InputDecoration(
-                            hintText: 'Cari berdasarkan deskripsi transaksi...',
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              color: AppColors.primary,
-                            ),
-                            isDense: true,
-                            suffixIcon: filter.searchQuery.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.close_rounded),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      ref
-                                          .read(dashboardFilterProvider.notifier)
-                                          .state = filter.copyWith(
-                                        searchQuery: '',
-                                      );
-                                    },
-                                  )
-                                : null,
-                          ),
-                          onChanged: (val) {
-                            ref.read(dashboardFilterProvider.notifier).state =
-                                filter.copyWith(searchQuery: val);
-                          },
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-
-                      // 2. Hero Posisi Atas: Rekening & Kartu Bertumpuk (Swipe Vertikal + Titik Kanan + Total Saldo)
-                      balancesAsync.when(
-                        data: (list) => _buildRekeningDeckCard(
-                          context,
-                          balances: list,
-                          pinnedIds: pinnedIds,
-                          hideBalances: hideBalances,
-                        ),
-                        loading: () => Container(
-                          height: 240,
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.surface,
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: const Center(child: CircularProgressIndicator()),
-                        ),
-                        error: (e, _) => _ErrorBox(message: '$e'),
-                      ),
-                      const SizedBox(height: 18),
-
-                      // 3. Menu Cepat (Tombol Bulat Lembut ala Velora)
-                      _buildVeloraQuickActions(
-                        context,
-                        balances: balances,
-                        hideBalances: hideBalances,
-                      ),
-                      const SizedBox(height: 16),
-
-                      // 4. Save Smarter Banner Card (ala Velora bottom card)
-                      _buildSaveSmarterBanner(
-                        context,
-                        totalSaving: totalSaving,
-                        hideBalances: hideBalances,
-                      ),
-                      const SizedBox(height: 18),
-
-                      // 6. Analytics: Period Filter + Bento KPI + Planned vs Actual + Savings Info + Charts + Recent
-                      _buildCompactPeriodBar(context, filter),
-                      const SizedBox(height: 14),
-                      summaryAsync.when(
-                        data: (summary) => Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildBentoKpis(
-                              context,
-                              summary: summary,
-                              hideBalances: hideBalances,
-                              isWide: isWide,
-                            ),
-                            const SizedBox(height: 16),
-                            PlannedActualBarChart(
-                              plannedNeeds: summary.plannedNeeds,
-                              actualNeeds: summary.totalNeedsExpense,
-                              plannedWants: summary.plannedWants,
-                              actualWants: summary.totalWantsExpense,
-                              plannedSavings: summary.plannedSavings,
-                              actualSavings: summary.periodNetSaving > 0
-                                  ? summary.periodNetSaving
-                                  : 0,
-                              hideBalances: hideBalances,
-                              onManageBudgetTap: () => ref
-                                  .read(selectedNavIndexProvider.notifier)
-                                  .state = 3,
-                            ),
-                            const SizedBox(height: 16),
-                            savingsInfoAsync.when(
-                              data: (rows) => _buildSavingsInformationTable(
-                                context,
-                                rows: rows,
-                                hideBalances: hideBalances,
-                              ),
-                              loading: () => const SizedBox.shrink(),
-                              error: (_, _) => const SizedBox.shrink(),
-                            ),
-                            const SizedBox(height: 16),
-                            if (isWide)
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: CategoryRankingBarChart(
-                                      title: 'Pengeluaran Terboros',
-                                      subtitle:
-                                          'Diurutkan dari terbesar hingga terkecil',
-                                      items: summary.expenseByCategoryDesc,
-                                      emptyMessage:
-                                          'Belum ada pengeluaran di periode ini',
-                                      defaultBarColor: AppColors.expense,
-                                      showExpenseSubBadge: true,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: CategoryRankingBarChart(
-                                      title: 'Pendapatan Terbesar',
-                                      subtitle:
-                                          'Diurutkan dari terbesar hingga terkecil',
-                                      items: summary.incomeByCategoryDesc,
-                                      emptyMessage:
-                                          'Belum ada pemasukan di periode ini',
-                                      defaultBarColor: AppColors.income,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            else ...[
-                              CategoryRankingBarChart(
-                                title: 'Pengeluaran Terboros',
-                                subtitle:
-                                    'Diurutkan dari terbesar hingga terkecil',
-                                items: summary.expenseByCategoryDesc,
-                                emptyMessage:
-                                    'Belum ada pengeluaran di periode ini',
-                                defaultBarColor: AppColors.expense,
-                                showExpenseSubBadge: true,
-                              ),
-                              const SizedBox(height: 14),
-                              CategoryRankingBarChart(
-                                title: 'Pendapatan Terbesar',
-                                subtitle:
-                                    'Diurutkan dari terbesar hingga terkecil',
-                                items: summary.incomeByCategoryDesc,
-                                emptyMessage:
-                                    'Belum ada pemasukan di periode ini',
-                                defaultBarColor: AppColors.income,
-                              ),
-                            ],
-                            const SizedBox(height: 14),
-                            _buildRecentActivitiesCard(
-                              context,
-                              summary.recentActivities,
-                            ),
-                            const SizedBox(height: 20),
-                            const DaysheetCopyrightFooter(),
-                          ],
-                        ),
-                        loading: () => const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: CircularProgressIndicator(),
-                          ),
-                        ),
-                        error: (e, _) => _ErrorBox(message: '$e'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            itemCount: dashboardItems.length,
+            itemBuilder: (ctx, idx) => ResponsiveSliverItem(
+              child: dashboardItems[idx](ctx),
+            ),
           ),
         ),
       ),
@@ -547,7 +551,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
         boxShadow: AppColors.floatingCardShadow(context),
       ),
-      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -793,7 +796,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           // Footer Strip Soft Lavender -> Lihat Semua Kartu
           Material(
             color: isDark ? AppColors.darkSurfaceElevated : AppColors.skyTint,
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(23),
+            ),
             child: InkWell(
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(23),
+              ),
               onTap: () =>
                   _showAllCardsGallerySheet(context, balances, hideBalances),
               child: Padding(
@@ -1387,7 +1396,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
         boxShadow: AppColors.floatingCardShadow(context),
       ),
-      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1395,6 +1403,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
             decoration: BoxDecoration(
               gradient: AppColors.brandGradient(context),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(21),
+              ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1582,7 +1593,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             }),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              color: isDark ? AppColors.darkSurfaceElevated : AppColors.skyTint,
+              decoration: BoxDecoration(
+                color:
+                    isDark ? AppColors.darkSurfaceElevated : AppColors.skyTint,
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(21),
+                ),
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -1723,156 +1740,157 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
               ),
             )
+          else if (activities.length <= 5)
+            Column(
+              children: List.generate(activities.length, (index) {
+                return Column(
+                  children: [
+                    if (index > 0) const Divider(height: 1),
+                    _buildRecentActivityRow(theme, activities[index]),
+                  ],
+                );
+              }),
+            )
           else
             SizedBox(
-              height: activities.length <= 5
-                  ? activities.length * 76.0
-                  : 5 * 76.0,
+              height: 5 * 76.0,
               child: Scrollbar(
-                thumbVisibility: activities.length > 5,
+                thumbVisibility: true,
                 child: ListView.separated(
+                  physics: const ClampingScrollPhysics(),
                   itemCount: activities.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final item = activities[index];
-                    final isIncome = item.activityType == ActivityType.income;
-                    final isSaving = item.activityType == ActivityType.saving;
-                    final isSavingWithdraw =
-                        item.activityType == ActivityType.savingWithdraw;
-                    final isSavingTransfer =
-                        item.activityType == ActivityType.savingTransfer;
-                    final amountColor = isIncome
-                        ? AppColors.income
-                        : (isSaving
-                            ? AppColors.saving
-                            : (isSavingTransfer
-                                ? const Color(0xFF0EA5E9)
-                                : (isSavingWithdraw
-                                    ? Color(item.colorHex)
-                                    : AppColors.expense)));
-                    final prefix = isIncome
-                        ? '+'
-                        : ((isSaving || isSavingTransfer) ? '' : '-');
-
-                    return SizedBox(
-                      height: 75,
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color:
-                                  Color(item.colorHex).withValues(alpha: 0.14),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              IconCatalog.fromName(item.iconName),
-                              size: 20,
-                              color: Color(item.colorHex),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.description,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        '${item.categoryOrGoalName} • ${item.paymentMethodName}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ),
-                                    if (isSaving) ...[
-                                      const SizedBox(width: 6),
-                                      const _MiniTag(
-                                        text: 'SAVING',
-                                        color: AppColors.saving,
-                                      ),
-                                    ] else if (isSavingTransfer) ...[
-                                      const SizedBox(width: 6),
-                                      const _MiniTag(
-                                        text: 'PINDAH',
-                                        color: Color(0xFF0EA5E9),
-                                      ),
-                                    ] else if (isSavingWithdraw) ...[
-                                      const SizedBox(width: 6),
-                                      _MiniTag(
-                                        text: 'WD SAVING',
-                                        color: Color(item.colorHex),
-                                      ),
-                                    ] else if (item.usedSavingGoalName !=
-                                        null) ...[
-                                      const SizedBox(width: 6),
-                                      _MiniTag(
-                                        text:
-                                            'Pakai: ${item.usedSavingGoalName}',
-                                        color: AppColors.saving,
-                                      ),
-                                    ] else if (item.expenseSubType != null) ...[
-                                      const SizedBox(width: 6),
-                                      _MiniTag(
-                                        text:
-                                            item.expenseSubType!.toUpperCase(),
-                                        color: item.expenseSubType == 'needs'
-                                            ? AppColors.needs
-                                            : AppColors.wants,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                '$prefix${Formatters.rupiah(item.amount)}',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: amountColor,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                item.date,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+                  itemBuilder: (context, index) =>
+                      _buildRecentActivityRow(theme, activities[index]),
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentActivityRow(ThemeData theme, ActivityFeedItem item) {
+    final isIncome = item.activityType == ActivityType.income;
+    final isSaving = item.activityType == ActivityType.saving;
+    final isSavingWithdraw = item.activityType == ActivityType.savingWithdraw;
+    final isSavingTransfer = item.activityType == ActivityType.savingTransfer;
+    final amountColor = isIncome
+        ? AppColors.income
+        : (isSaving
+            ? AppColors.saving
+            : (isSavingTransfer
+                ? const Color(0xFF0EA5E9)
+                : (isSavingWithdraw ? Color(item.colorHex) : AppColors.expense)));
+    final prefix =
+        isIncome ? '+' : ((isSaving || isSavingTransfer) ? '' : '-');
+
+    return SizedBox(
+      height: 75,
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: Color(item.colorHex).withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              IconCatalog.fromName(item.iconName),
+              size: 20,
+              color: Color(item.colorHex),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '${item.categoryOrGoalName} • ${item.paymentMethodName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    if (isSaving) ...[
+                      const SizedBox(width: 6),
+                      const _MiniTag(
+                        text: 'SAVING',
+                        color: AppColors.saving,
+                      ),
+                    ] else if (isSavingTransfer) ...[
+                      const SizedBox(width: 6),
+                      const _MiniTag(
+                        text: 'PINDAH',
+                        color: Color(0xFF0EA5E9),
+                      ),
+                    ] else if (isSavingWithdraw) ...[
+                      const SizedBox(width: 6),
+                      _MiniTag(
+                        text: 'WD SAVING',
+                        color: Color(item.colorHex),
+                      ),
+                    ] else if (item.usedSavingGoalName != null) ...[
+                      const SizedBox(width: 6),
+                      _MiniTag(
+                        text: 'Pakai: ${item.usedSavingGoalName}',
+                        color: AppColors.saving,
+                      ),
+                    ] else if (item.expenseSubType != null) ...[
+                      const SizedBox(width: 6),
+                      _MiniTag(
+                        text: item.expenseSubType!.toUpperCase(),
+                        color: item.expenseSubType == 'needs'
+                            ? AppColors.needs
+                            : AppColors.wants,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '$prefix${Formatters.rupiah(item.amount)}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: amountColor,
+                  fontFeatures: const [
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                item.date,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

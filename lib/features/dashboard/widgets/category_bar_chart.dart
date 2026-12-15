@@ -78,7 +78,8 @@ class CategoryRankingBarChart extends StatelessWidget {
                 child: SizedBox(
                   height: 210,
                   child: BarChart(
-                  BarChartData(
+                    duration: Duration.zero,
+                    BarChartData(
                     maxY: maxAmount * 1.18,
                     minY: 0,
                     gridData: FlGridData(

@@ -50,126 +50,130 @@ class BudgetScreen extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () async => notifyDataChanged(ref),
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            ResponsiveLayout.horizontalPadding(context),
-            8,
-            ResponsiveLayout.horizontalPadding(context),
-            ResponsiveLayout.isTabletOrLarger(context) ? 36 : 112,
-          ),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1200),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Pemilih Periode Bulanan (Bulan & Tahun)
-                    Card(
-                      child: Padding(
+        child: _buildVirtualizedBudgetList(
+          context,
+          ref,
+          theme: theme,
+          period: period,
+          budgetAsync: budgetAsync,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVirtualizedBudgetList(
+    BuildContext context,
+    WidgetRef ref, {
+    required ThemeData theme,
+    required BudgetPeriodSelection period,
+    required AsyncValue<BudgetPeriodSummary> budgetAsync,
+  }) {
+    final items = <Widget Function(BuildContext)>[
+      (ctx) => Card(
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Bulan Sebelumnya',
+                    icon: const Icon(Icons.chevron_left_rounded),
+                    onPressed: () {
+                      final prev = DateTime(period.year, period.month - 1);
+                      ref.read(budgetPeriodSelectionProvider.notifier).state =
+                          period.copyWith(
+                        periodType: 'monthly',
+                        year: prev.year,
+                        month: prev.month,
+                      );
+                    },
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => _pickMonthYear(ctx, ref, period),
+                      child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 10),
+                            vertical: 10, horizontal: 12),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: theme.dividerColor),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                         child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            IconButton(
-                              tooltip: 'Bulan Sebelumnya',
-                              icon: const Icon(Icons.chevron_left_rounded),
-                              onPressed: () {
-                                final prev = DateTime(
-                                  period.year,
-                                  period.month - 1,
-                                );
-                                ref
-                                    .read(
-                                        budgetPeriodSelectionProvider.notifier)
-                                    .state = period.copyWith(
-                                  periodType: 'monthly',
-                                  year: prev.year,
-                                  month: prev.month,
-                                );
-                              },
+                            const Icon(
+                              Icons.calendar_month_rounded,
+                              size: 16,
                             ),
-                            Expanded(
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: () => _pickMonthYear(context, ref, period),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 10, horizontal: 12),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    border:
-                                        Border.all(color: theme.dividerColor),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.calendar_month_rounded,
-                                        size: 16,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          Formatters.monthYear(
-                                            period.year,
-                                            period.month,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.titleSmall
-                                              ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                Formatters.monthYear(
+                                  period.year,
+                                  period.month,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: 'Bulan Berikutnya',
-                              icon: const Icon(Icons.chevron_right_rounded),
-                              onPressed: () {
-                                final next = DateTime(
-                                  period.year,
-                                  period.month + 1,
-                                );
-                                ref
-                                    .read(
-                                        budgetPeriodSelectionProvider.notifier)
-                                    .state = period.copyWith(
-                                  periodType: 'monthly',
-                                  year: next.year,
-                                  month: next.month,
-                                );
-                              },
                             ),
                           ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
-
-                    budgetAsync.when(
-                      data: (summary) =>
-                          _buildBudgetContent(context, ref, summary),
-                      loading: () => const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: CircularProgressIndicator(),
-                        ),
-                      ),
-                      error: (e, _) => Text('Error: $e'),
-                    ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    tooltip: 'Bulan Berikutnya',
+                    icon: const Icon(Icons.chevron_right_rounded),
+                    onPressed: () {
+                      final next = DateTime(period.year, period.month + 1);
+                      ref.read(budgetPeriodSelectionProvider.notifier).state =
+                          period.copyWith(
+                        periodType: 'monthly',
+                        year: next.year,
+                        month: next.month,
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+      ...budgetAsync.when<List<Widget Function(BuildContext)>>(
+        data: (summary) => _buildBudgetItems(ref, summary),
+        loading: () => [
+          (_) => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              ),
+        ],
+        error: (e, _) => [
+          (_) => Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Text('Error: $e'),
+              ),
+        ],
+      ),
+    ];
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      cacheExtent: 650,
+      padding: EdgeInsets.fromLTRB(
+        ResponsiveLayout.horizontalPadding(context),
+        8,
+        ResponsiveLayout.horizontalPadding(context),
+        ResponsiveLayout.isTabletOrLarger(context) ? 36 : 112,
+      ),
+      itemCount: items.length,
+      itemBuilder: (ctx, idx) => ResponsiveSliverItem(
+        child: items[idx](ctx),
       ),
     );
   }
@@ -247,22 +251,21 @@ class BudgetScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildBudgetContent(
-    BuildContext context,
+  List<Widget Function(BuildContext)> _buildBudgetItems(
     WidgetRef ref,
     BudgetPeriodSummary summary,
   ) {
-    final theme = Theme.of(context);
     final allocRatio = summary.maxIncomeCeiling > 0
         ? (summary.totalAllocated / summary.maxIncomeCeiling).clamp(0.0, 1.0)
         : 0.0;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Kartu Max Total Penghasilan + Filter Sumber Kategori Income
-        Card(
-          child: Padding(
+    return [
+      (context) {
+        final theme = Theme.of(context);
+        return Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Card(
+            child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -467,51 +470,52 @@ class BudgetScreen extends ConsumerWidget {
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 14),
-
-        // Ringkasan Needs vs Wants
-        Row(
-          children: [
-            Expanded(
-              child: _SubSummaryCard(
-                title: 'Needs',
-                allocated: summary.needsAllocated,
-                spent: summary.needsSpent,
-                color: AppColors.needs,
-              ),
+          ),
+        );
+      },
+      (_) => Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _SubSummaryCard(
+                    title: 'Needs',
+                    allocated: summary.needsAllocated,
+                    spent: summary.needsSpent,
+                    color: AppColors.needs,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _SubSummaryCard(
+                    title: 'Wants',
+                    allocated: summary.wantsAllocated,
+                    spent: summary.wantsSpent,
+                    color: AppColors.wants,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _SubSummaryCard(
-                title: 'Wants',
-                allocated: summary.wantsAllocated,
-                spent: summary.wantsSpent,
-                color: AppColors.wants,
-              ),
+          ),
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: _buildCategoryGroup(
+              ctx,
+              title: 'Budget Needs (Kebutuhan)',
+              color: AppColors.needs,
+              items: summary.needsProgresses,
             ),
-          ],
-        ),
-        const SizedBox(height: 16),
-
-        // Daftar Kategori Needs
-        _buildCategoryGroup(
-          context,
-          title: 'Budget Needs (Kebutuhan)',
-          color: AppColors.needs,
-          items: summary.needsProgresses,
-        ),
-        const SizedBox(height: 14),
-
-        // Daftar Kategori Wants
-        _buildCategoryGroup(
-          context,
-          title: 'Budget Wants (Keinginan)',
-          color: AppColors.wants,
-          items: summary.wantsProgresses,
-        ),
-      ],
-    );
+          ),
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: _buildCategoryGroup(
+              ctx,
+              title: 'Budget Wants (Keinginan)',
+              color: AppColors.wants,
+              items: summary.wantsProgresses,
+            ),
+          ),
+    ];
   }
 
   Widget _buildCategoryGroup(

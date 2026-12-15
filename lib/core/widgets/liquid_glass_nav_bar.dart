@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -88,6 +87,7 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
   @override
   void dispose() {
     _ticker.dispose();
+    _motion.dispose();
     super.dispose();
   }
 
@@ -105,9 +105,6 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
     _lastElapsed = elapsed;
     final nowSec = elapsed.inMicroseconds / 1e6;
     final stillActive = _motion.tick(dt, nowSec);
-    if (mounted) {
-      setState(() {});
-    }
     if (!stillActive && _ticker.isActive) {
       _ticker.stop();
     }
@@ -227,24 +224,11 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
               liftedHeight * (_tabWidth / rowHeight),
               liftedHeight,
             );
-            final liveSize = _motion.liveSize(restSize, liftedSize);
-
-            final centerX =
-                _innerPadH + (_motion.position + 0.5) * _tabWidth;
             final centerY = _barHeight / 2;
-
-            final restPillLeft = centerX - restSize.width / 2;
             final restPillTop = centerY - restSize.height / 2;
-
-            final liftedLeft = centerX - liveSize.width / 2;
-            final liftedTop = centerY - liveSize.height / 2;
-
-            // Fill seleksi datar (memudar saat lensa kaca aktif, hadir kembali saat mendarat)
             final baseFillColor = isDark
                 ? Colors.white.withValues(alpha: 0.16)
                 : AppColors.primary.withValues(alpha: 0.14);
-            final flatFillAlpha =
-                baseFillColor.a * (1.0 - _motion.material).clamp(0.0, 1.0);
 
             return Center(
               heightFactor: 1,
@@ -261,172 +245,180 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      // LAYER 1: Kapsul Dasar Liquid Glass (adaptif: BackdropFilter di HP tinggi,
-                      // frosted glass ringan 0-shader-blur di HP spek rendah agar bebas lag!)
+                      // LAYER 1: Kapsul Dasar Crystal Frosted Glass (100% bebas BackdropFilter
+                      // offscreen saveLayer agar scroll & swipe 120Hz mulus di semua HP!)
                       Positioned.fill(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(34),
-                            boxShadow: [
-                              BoxShadow(
-                                color: isDark
-                                    ? Colors.black.withValues(
-                                        alpha: useLightweightFrost ? 0.36 : 0.50,
-                                      )
-                                    : const Color(0xFF0055B3).withValues(
-                                        alpha: useLightweightFrost ? 0.12 : 0.16,
-                                      ),
-                                blurRadius: useLightweightFrost ? 12 : 24,
-                                spreadRadius: -2,
-                                offset: Offset(0, useLightweightFrost ? 5 : 10),
+                        child: RepaintBoundary(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(34),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: isDark
+                                      ? Colors.black.withValues(
+                                          alpha: useLightweightFrost ? 0.30 : 0.40,
+                                        )
+                                      : const Color(0xFF0055B3).withValues(
+                                          alpha: useLightweightFrost ? 0.09 : 0.12,
+                                        ),
+                                  blurRadius: useLightweightFrost ? 10 : 14,
+                                  spreadRadius: -2,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: CustomPaint(
+                              painter: _LiquidCapsuleGlassPainter(
+                                isDark: isDark,
+                                opaqueFrost: true,
                               ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(34),
-                            child: useLightweightFrost
-                                ? CustomPaint(
-                                    painter: _LiquidCapsuleGlassPainter(
-                                      isDark: isDark,
-                                      opaqueFrost: true,
-                                    ),
-                                    child: const SizedBox.expand(),
-                                  )
-                                : BackdropFilter(
-                                    filter: ImageFilter.blur(
-                                      sigmaX: 18,
-                                      sigmaY: 18,
-                                    ),
-                                    child: CustomPaint(
-                                      painter: _LiquidCapsuleGlassPainter(
-                                        isDark: isDark,
-                                      ),
-                                      child: const SizedBox.expand(),
-                                    ),
-                                  ),
+                              child: const SizedBox.expand(),
+                            ),
                           ),
                         ),
                       ),
 
-                      // LAYER 2: FlatSelectionPill di BAWAH ikon (tampil saat diam & saat handoff mendarat)
-                      if (flatFillAlpha > 0.004)
-                        Positioned(
-                          left: restPillLeft,
-                          top: restPillTop,
-                          width: restSize.width,
-                          height: restSize.height,
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: baseFillColor.withValues(
-                                  alpha: flatFillAlpha,
-                                ),
-                                borderRadius: BorderRadius.circular(28),
-                                border: Border.all(
-                                  color: (isDark
-                                          ? Colors.white
-                                          : AppColors.primary)
-                                      .withValues(
-                                    alpha:
-                                        (isDark ? 0.18 : 0.16) *
-                                            (1.0 - _motion.material),
-                                  ),
-                                  width: 0.9,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-
-                      // LAYER 3: Baris Ikon & Label Tab
+                      // LAYER 2..4: Hanya bagian indikator & ikon yang bergerak via ListenableBuilder
+                      // tanpa me-repaint kapsul dasar di Layer 1!
                       Positioned.fill(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: _innerPadH,
-                            vertical: _innerPadV,
-                          ),
-                          child: Row(
-                            children: List.generate(count, (index) {
-                              final item = widget.items[index];
-                              final dist = (_motion.position - index).abs();
-                              final proximity = (1.0 - dist).clamp(0.0, 1.0);
-                              final isActive = proximity > 0.5;
+                        child: ListenableBuilder(
+                          listenable: _motion,
+                          builder: (context, _) {
+                            final liveSize =
+                                _motion.liveSize(restSize, liftedSize);
+                            final centerX =
+                                _innerPadH + (_motion.position + 0.5) * _tabWidth;
+                            final restPillLeft = centerX - restSize.width / 2;
+                            final liftedLeft = centerX - liveSize.width / 2;
+                            final liftedTop = centerY - liveSize.height / 2;
+                            final flatFillAlpha = baseFillColor.a *
+                                (1.0 - _motion.material).clamp(0.0, 1.0);
 
-                              final activeColor = isDark
-                                  ? Colors.white
-                                  : AppColors.primary;
-                              final inactiveColor = isDark
-                                  ? Colors.white.withValues(alpha: 0.68)
-                                  : const Color(0xFF47607E);
-                              final color = Color.lerp(
-                                inactiveColor,
-                                activeColor,
-                                proximity,
-                              )!;
-
-                              // Efek pembesaran optik lensa saat droplet melintas di atas tab
-                              final lensBoost =
-                                  _motion.glassPresence * proximity;
-                              final iconScale = 1.0 +
-                                  (0.08 * proximity) +
-                                  (0.10 * lensBoost);
-
-                              return Expanded(
-                                child: Center(
-                                  child: Transform.scale(
-                                    scale: iconScale,
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          isActive
-                                              ? item.activeIcon
-                                              : item.icon,
-                                          size: 21.5,
-                                          color: color,
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          item.label,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 10.2,
-                                            fontWeight: isActive
-                                                ? FontWeight.w800
-                                                : FontWeight.w600,
-                                            color: color,
-                                            letterSpacing: -0.1,
+                            return Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                // LAYER 2: FlatSelectionPill di BAWAH ikon
+                                if (flatFillAlpha > 0.004)
+                                  Positioned(
+                                    left: restPillLeft,
+                                    top: restPillTop,
+                                    width: restSize.width,
+                                    height: restSize.height,
+                                    child: IgnorePointer(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: baseFillColor.withValues(
+                                            alpha: flatFillAlpha,
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(28),
+                                          border: Border.all(
+                                            color: (isDark
+                                                    ? Colors.white
+                                                    : AppColors.primary)
+                                                .withValues(
+                                              alpha: (isDark ? 0.18 : 0.16) *
+                                                  (1.0 - _motion.material),
+                                            ),
+                                            width: 0.9,
                                           ),
                                         ),
-                                      ],
+                                      ),
+                                    ),
+                                  ),
+
+                                // LAYER 3: Baris Ikon & Label Tab (scale HANYA pada Icon agar
+                                // tidak memicu re-layout Paragraph / thrashing glyph cache saat drag!)
+                                Positioned.fill(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: _innerPadH,
+                                      vertical: _innerPadV,
+                                    ),
+                                    child: Row(
+                                      children: List.generate(count, (index) {
+                                        final item = widget.items[index];
+                                        final dist =
+                                            (_motion.position - index).abs();
+                                        final proximity =
+                                            (1.0 - dist).clamp(0.0, 1.0);
+                                        final isActive = proximity > 0.5;
+
+                                        final activeColor = isDark
+                                            ? Colors.white
+                                            : AppColors.primary;
+                                        final inactiveColor = isDark
+                                            ? Colors.white
+                                                .withValues(alpha: 0.68)
+                                            : const Color(0xFF47607E);
+                                        final color = Color.lerp(
+                                          inactiveColor,
+                                          activeColor,
+                                          proximity,
+                                        )!;
+
+                                        final lensBoost =
+                                            _motion.glassPresence * proximity;
+                                        final iconScale = 1.0 +
+                                            (0.08 * proximity) +
+                                            (0.10 * lensBoost);
+
+                                        return Expanded(
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Transform.scale(
+                                                scale: iconScale,
+                                                child: Icon(
+                                                  isActive
+                                                      ? item.activeIcon
+                                                      : item.icon,
+                                                  size: 21.5,
+                                                  color: color,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                item.label,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 10.2,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: color,
+                                                  letterSpacing: -0.1,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      }),
                                     ),
                                   ),
                                 ),
-                              );
-                            }),
-                          ),
+
+                                // LAYER 4: Lifted GlassSelectionPill (DI ATAS ikon, tidak ter-clip kapsul!)
+                                if (!_motion.isFlat)
+                                  Positioned(
+                                    left: liftedLeft,
+                                    top: liftedTop,
+                                    width: liveSize.width,
+                                    height: liveSize.height,
+                                    child: IgnorePointer(
+                                      child: _BitChordRefractiveLens(
+                                        isDark: isDark,
+                                        material: _motion.material,
+                                        glassPresence: _motion.glassPresence,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
                         ),
                       ),
-
-                      // LAYER 4: Lifted GlassSelectionPill (DI ATAS ikon, tidak ter-clip kapsul!)
-                      // Muncul saat tap/geser: bening di tengah, tepi refraksi kromatik + timbul!
-                      if (!_motion.isFlat)
-                        Positioned(
-                          left: liftedLeft,
-                          top: liftedTop,
-                          width: liveSize.width,
-                          height: liveSize.height,
-                          child: IgnorePointer(
-                            child: _BitChordRefractiveLens(
-                              isDark: isDark,
-                              material: _motion.material,
-                              glassPresence: _motion.glassPresence,
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 ),
@@ -443,7 +435,7 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
 /// Mesin fisika `GlassPillMotion` diport langsung dari BitChord v1.10.1:
 /// Semi-implicit Euler 240Hz untuk travel, anisotropic liftX/liftY, material,
 /// acceleration squash & stretch, dan handoff mulus ke pill datar.
-class _GlassPillMotion {
+class _GlassPillMotion extends ChangeNotifier {
   _GlassPillMotion(int initialIndex)
       : _travelPos = initialIndex.toDouble(),
         _travelFrom = initialIndex.toDouble(),
@@ -680,6 +672,7 @@ class _GlassPillMotion {
     deviation = _squash;
     glassPresence = (1.0 - _handover).clamp(0.0, 1.0);
     isFlat = settled;
+    notifyListeners();
     return !settled;
   }
 

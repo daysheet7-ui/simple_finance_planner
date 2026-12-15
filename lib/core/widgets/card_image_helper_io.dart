@@ -19,10 +19,10 @@ Widget? buildCustomCardImageWidget(
   int cacheWidth = 720,
 }) {
   if (customImagePath == null || customImagePath.trim().isEmpty) return null;
-  final file = File(customImagePath);
-  if (!file.existsSync()) return null;
+  // Hindari file.existsSync() di UI thread agar tidak pernah memblokir frame 60/120Hz;
+  // Image.file membaca di IO thread dan errorBuilder menangani jika file tidak ada.
   return Image.file(
-    file,
+    File(customImagePath),
     fit: BoxFit.cover,
     cacheWidth: cacheWidth,
     filterQuality: FilterQuality.low,

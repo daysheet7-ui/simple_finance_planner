@@ -278,112 +278,197 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: () async => notifyDataChanged(ref),
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            ResponsiveLayout.horizontalPadding(context),
-            6,
-            ResponsiveLayout.horizontalPadding(context),
-            isWide ? 96 : MediaQuery.paddingOf(context).bottom + 175,
-          ),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1200),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_showSearch) ...[
-                      TextField(
-                        controller: _searchCtrl,
-                        autofocus: true,
-                        decoration: InputDecoration(
-                          hintText: 'Cari deskripsi atau kategori...',
-                          prefixIcon: const Icon(Icons.search_rounded),
-                          isDense: true,
-                          suffixIcon: _searchQuery.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.close_rounded),
-                                  onPressed: () {
-                                    _searchCtrl.clear();
-                                    setState(() => _searchQuery = '');
-                                  },
-                                )
-                              : null,
-                        ),
-                        onChanged: (v) => setState(() => _searchQuery = v),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-
-                    if (isWide)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 5,
-                            child: Column(
-                              children: [
-                                _buildCalendarCard(
-                                  context,
-                                  dayHasIncome: dayHasIncome,
-                                  dayHasExpense: dayHasExpense,
-                                  dayHasSaving: dayHasSaving,
-                                  selectedDayCount: selectedDayCount,
-                                ),
-                                const SizedBox(height: 12),
-                                _buildPeriodTotalsRow(
-                                  context,
-                                  expense: periodExpense,
-                                  income: periodIncome,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            flex: 6,
-                            child: _buildDayActivitySection(
-                              context,
-                              visibleTx: visibleTx,
-                              visibleSavings: visibleSavings,
-                              activeDateForAdd: activeDateForAdd,
-                              periodIncome: periodIncome,
-                              periodExpense: periodExpense,
-                            ),
-                          ),
-                        ],
-                      )
-                    else ...[
-                      _buildCalendarCard(
-                        context,
-                        dayHasIncome: dayHasIncome,
-                        dayHasExpense: dayHasExpense,
-                        dayHasSaving: dayHasSaving,
-                        selectedDayCount: selectedDayCount,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildPeriodTotalsRow(
-                        context,
-                        expense: periodExpense,
-                        income: periodIncome,
-                      ),
-                      const SizedBox(height: 16),
-                      _buildDayActivitySection(
-                        context,
-                        visibleTx: visibleTx,
-                        visibleSavings: visibleSavings,
-                        activeDateForAdd: activeDateForAdd,
-                        periodIncome: periodIncome,
-                        periodExpense: periodExpense,
-                      ),
-                    ],
-                  ],
+        child: isWide
+            ? ListView(
+                cacheExtent: 650,
+                padding: EdgeInsets.fromLTRB(
+                  ResponsiveLayout.horizontalPadding(context),
+                  6,
+                  ResponsiveLayout.horizontalPadding(context),
+                  96,
                 ),
+                children: [
+                  ResponsiveSliverItem(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_showSearch) ...[
+                          _buildSearchField(),
+                          const SizedBox(height: 12),
+                        ],
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                children: [
+                                  RepaintBoundary(
+                                    child: _buildCalendarCard(
+                                      context,
+                                      dayHasIncome: dayHasIncome,
+                                      dayHasExpense: dayHasExpense,
+                                      dayHasSaving: dayHasSaving,
+                                      selectedDayCount: selectedDayCount,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _buildPeriodTotalsRow(
+                                    context,
+                                    expense: periodExpense,
+                                    income: periodIncome,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              flex: 6,
+                              child: _buildDayActivitySection(
+                                context,
+                                visibleTx: visibleTx,
+                                visibleSavings: visibleSavings,
+                                activeDateForAdd: activeDateForAdd,
+                                periodIncome: periodIncome,
+                                periodExpense: periodExpense,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            : _buildVirtualizedPhoneBody(
+                context,
+                dayHasIncome: dayHasIncome,
+                dayHasExpense: dayHasExpense,
+                dayHasSaving: dayHasSaving,
+                selectedDayCount: selectedDayCount,
+                periodExpense: periodExpense,
+                periodIncome: periodIncome,
+                visibleTx: visibleTx,
+                visibleSavings: visibleSavings,
+                activeDateForAdd: activeDateForAdd,
               ),
-            ),
-          ],
-        ),
       ),
+    );
+  }
+
+  Widget _buildSearchField() {
+    return TextField(
+      controller: _searchCtrl,
+      autofocus: true,
+      decoration: InputDecoration(
+        hintText: 'Cari deskripsi atau kategori...',
+        prefixIcon: const Icon(Icons.search_rounded),
+        isDense: true,
+        suffixIcon: _searchQuery.isNotEmpty
+            ? IconButton(
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () {
+                  _searchCtrl.clear();
+                  setState(() => _searchQuery = '');
+                },
+              )
+            : null,
+      ),
+      onChanged: (v) => setState(() => _searchQuery = v),
+    );
+  }
+
+  Widget _buildVirtualizedPhoneBody(
+    BuildContext context, {
+    required Set<int> dayHasIncome,
+    required Set<int> dayHasExpense,
+    required Set<int> dayHasSaving,
+    required int selectedDayCount,
+    required int periodExpense,
+    required int periodIncome,
+    required List<TransactionViewItem> visibleTx,
+    required List<SavingEntryViewItem> visibleSavings,
+    required DateTime activeDateForAdd,
+  }) {
+    final hasSearch = _showSearch;
+    final headerCount = hasSearch ? 4 : 3;
+    final isEmpty = visibleTx.isEmpty && visibleSavings.isEmpty;
+    final totalCount = headerCount +
+        (isEmpty ? 1 : (visibleTx.length + visibleSavings.length));
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      cacheExtent: 650,
+      padding: EdgeInsets.fromLTRB(
+        ResponsiveLayout.horizontalPadding(context),
+        6,
+        ResponsiveLayout.horizontalPadding(context),
+        MediaQuery.paddingOf(context).bottom + 175,
+      ),
+      itemCount: totalCount,
+      itemBuilder: (ctx, index) {
+        var i = index;
+        if (hasSearch) {
+          if (i == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _buildSearchField(),
+            );
+          }
+          i--;
+        }
+        if (i == 0) {
+          return RepaintBoundary(
+            child: _buildCalendarCard(
+              ctx,
+              dayHasIncome: dayHasIncome,
+              dayHasExpense: dayHasExpense,
+              dayHasSaving: dayHasSaving,
+              selectedDayCount: selectedDayCount,
+            ),
+          );
+        }
+        if (i == 1) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _buildPeriodTotalsRow(
+              ctx,
+              expense: periodExpense,
+              income: periodIncome,
+            ),
+          );
+        }
+        if (i == 2) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 8),
+            child: _buildDayActivityHeader(ctx, activeDateForAdd),
+          );
+        }
+        final rowIdx = i - 3;
+        if (isEmpty) {
+          return _buildEmptyDayCard(ctx, activeDateForAdd);
+        }
+        if (rowIdx < visibleTx.length) {
+          final item = visibleTx[rowIdx];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _ActivityTxTile(
+              item: item,
+              onTap: () => _openForm(
+                ctx,
+                initialType: item.transaction.type,
+                existing: item,
+              ),
+              onDelete: () => _confirmDelete(ctx, item),
+            ),
+          );
+        }
+        final savItem = visibleSavings[rowIdx - visibleTx.length];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: _ActivitySavingTile(item: savItem),
+        );
+      },
     );
   }
 
@@ -802,14 +887,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
-  Widget _buildDayActivitySection(
-    BuildContext context, {
-    required List<TransactionViewItem> visibleTx,
-    required List<SavingEntryViewItem> visibleSavings,
-    required DateTime activeDateForAdd,
-    required int periodIncome,
-    required int periodExpense,
-  }) {
+  Widget _buildDayActivityHeader(
+    BuildContext context,
+    DateTime activeDateForAdd,
+  ) {
     final theme = Theme.of(context);
     final headerTitle = _selectedDate != null
         ? 'Transaksi ${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month)}'
@@ -818,7 +899,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Filter Chips Ringkas
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -854,8 +934,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ),
         ),
         const SizedBox(height: 12),
-
-        // Header Transaksi + Tombol Tambah Cepat untuk tanggal tersebut
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -890,60 +968,80 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
+      ],
+    );
+  }
 
-        if (visibleTx.isEmpty && visibleSavings.isEmpty)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.event_note_outlined,
-                    size: 40,
-                    color: theme.colorScheme.outline,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _selectedDate != null
-                        ? 'Belum ada catatan pada ${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month)}'
-                        : 'Belum ada catatan pada bulan ini',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () => _openForm(
-                          context,
-                          initialType: 'income',
-                          initialDate: activeDateForAdd,
-                        ),
-                        icon: const Icon(Icons.arrow_downward_rounded,
-                            size: 16, color: AppColors.income),
-                        label: const Text('Input Income'),
-                      ),
-                      FilledButton.icon(
-                        onPressed: () => _openForm(
-                          context,
-                          initialType: 'expense',
-                          initialDate: activeDateForAdd,
-                        ),
-                        icon: const Icon(Icons.arrow_upward_rounded, size: 16),
-                        label: const Text('Input Expenses'),
-                      ),
-                    ],
-                  ),
-                ],
+  Widget _buildEmptyDayCard(BuildContext context, DateTime activeDateForAdd) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+        child: Column(
+          children: [
+            Icon(
+              Icons.event_note_outlined,
+              size: 40,
+              color: theme.colorScheme.outline,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _selectedDate != null
+                  ? 'Belum ada catatan pada ${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month)}'
+                  : 'Belum ada catatan pada bulan ini',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
               ),
             ),
-          )
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _openForm(
+                    context,
+                    initialType: 'income',
+                    initialDate: activeDateForAdd,
+                  ),
+                  icon: const Icon(Icons.arrow_downward_rounded,
+                      size: 16, color: AppColors.income),
+                  label: const Text('Input Income'),
+                ),
+                FilledButton.icon(
+                  onPressed: () => _openForm(
+                    context,
+                    initialType: 'expense',
+                    initialDate: activeDateForAdd,
+                  ),
+                  icon: const Icon(Icons.arrow_upward_rounded, size: 16),
+                  label: const Text('Input Expenses'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDayActivitySection(
+    BuildContext context, {
+    required List<TransactionViewItem> visibleTx,
+    required List<SavingEntryViewItem> visibleSavings,
+    required DateTime activeDateForAdd,
+    required int periodIncome,
+    required int periodExpense,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildDayActivityHeader(context, activeDateForAdd),
+        const SizedBox(height: 8),
+        if (visibleTx.isEmpty && visibleSavings.isEmpty)
+          _buildEmptyDayCard(context, activeDateForAdd)
         else ...[
           ...visibleTx.map(
             (item) => Padding(

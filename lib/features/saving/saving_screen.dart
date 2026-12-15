@@ -75,465 +75,482 @@ class SavingScreen extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () async => notifyDataChanged(ref),
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            ResponsiveLayout.horizontalPadding(context),
-            8,
-            ResponsiveLayout.horizontalPadding(context),
-            ResponsiveLayout.isTabletOrLarger(context)
-                ? 130
-                : MediaQuery.paddingOf(context).bottom + 175,
+        child: _buildVirtualizedSavingList(
+          context,
+          ref,
+          theme: theme,
+          goalsAsync: goalsAsync,
+          entriesAsync: entriesAsync,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVirtualizedSavingList(
+    BuildContext context,
+    WidgetRef ref, {
+    required ThemeData theme,
+    required AsyncValue<List<SavingGoalSummary>> goalsAsync,
+    required AsyncValue<List<SavingEntryViewItem>> entriesAsync,
+  }) {
+    final isWideScreen = ResponsiveLayout.isTabletOrLarger(context);
+    final builders = <Widget Function(BuildContext)>[];
+
+    goalsAsync.when(
+      data: (goals) {
+        final totalSaved = goals.fold<int>(0, (s, g) => s + g.currentSaved);
+        final totalTarget =
+            goals.fold<int>(0, (s, g) => s + g.goal.targetAmount);
+        final totalRemaining =
+            goals.fold<int>(0, (s, g) => s + g.remainingTarget);
+
+        builders.add(
+          (ctx) => _buildSavingHeroBanner(
+            ctx,
+            ref,
+            totalSaved: totalSaved,
+            totalTarget: totalTarget,
+            totalRemaining: totalRemaining,
           ),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1200),
+        );
+        builders.add(
+          (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Daftar Target Saving (${goals.length})',
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () => _openGoalForm(ctx, ref),
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('Buat Target'),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        if (goals.isEmpty) {
+          builders.add(
+            (_) => Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Ringkasan Total Saving
-                    goalsAsync.when(
-                      data: (goals) {
-                        final totalSaved =
-                            goals.fold<int>(0, (s, g) => s + g.currentSaved);
-                        final totalTarget = goals.fold<int>(
-                            0, (s, g) => s + g.goal.targetAmount);
-                        final totalRemaining = goals.fold<int>(
-                            0, (s, g) => s + g.remainingTarget);
-
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                gradient: AppColors.brandGradient(context),
-                                borderRadius: BorderRadius.circular(26),
-                                boxShadow: AppColors.brandGlowShadow(context),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 9, vertical: 3.5),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.22),
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                        ),
-                                        child: const Text(
-                                          'GOALS & SAVING',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      const Expanded(
-                                        child: Text(
-                                          'Total Saldo Saving Terkumpul',
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      Formatters.rupiah(totalSaved),
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 30,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.8,
-                                        fontFeatures: [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  if (totalTarget > 0) ...[
-                                    const SizedBox(height: 10),
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: LinearProgressIndicator(
-                                        value: (totalSaved / totalTarget)
-                                            .clamp(0.0, 1.0),
-                                        minHeight: 7,
-                                        backgroundColor: Colors.white
-                                            .withValues(alpha: 0.24),
-                                        valueColor:
-                                            const AlwaysStoppedAnimation<Color>(
-                                          Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    'Total Target: ${Formatters.rupiah(totalTarget)}  •  Sisa: ${Formatters.rupiah(totalRemaining)}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      FilledButton.tonalIcon(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: Colors.white
-                                              .withValues(alpha: 0.12),
-                                          foregroundColor: Colors.white,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 8,
-                                          ),
-                                        ),
-                                        onPressed: () =>
-                                            _openTransferSavingForm(
-                                                context, ref),
-                                        icon: const Icon(
-                                            Icons.swap_horiz_rounded,
-                                            size: 16),
-                                        label: const Text(
-                                          'Pindah Kartu',
-                                          style: TextStyle(fontSize: 12.5),
-                                        ),
-                                      ),
-                                      FilledButton.tonalIcon(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: Colors.white
-                                              .withValues(alpha: 0.12),
-                                          foregroundColor: Colors.white,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 8,
-                                          ),
-                                        ),
-                                        onPressed: () =>
-                                            _openWithdrawForm(context, ref),
-                                        icon: const Icon(Icons.output_rounded,
-                                            size: 16),
-                                        label: const Text(
-                                          'Withdraw',
-                                          style: TextStyle(fontSize: 12.5),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Daftar Target Saving (${goals.length})',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                OutlinedButton.icon(
-                                  onPressed: () => _openGoalForm(context, ref),
-                                  icon: const Icon(Icons.add_rounded, size: 16),
-                                  label: const Text('Buat Target'),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            if (goals.isEmpty)
-                              Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Column(
-                                    children: [
-                                      Icon(
-                                        Icons.flag_outlined,
-                                        size: 44,
-                                        color: theme.colorScheme.outline,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      const Text(
-                                        'Belum ada target saving (misal: Nikah, Dana Darurat, Beli Rumah).',
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              )
-                            else
-                              LayoutBuilder(
-                                builder: (context, constraints) {
-                                  final isWide = constraints.maxWidth >= 700;
-                                  if (isWide) {
-                                    return Wrap(
-                                      spacing: 12,
-                                      runSpacing: 12,
-                                      children: goals
-                                          .map(
-                                            (g) => SizedBox(
-                                              width:
-                                                  (constraints.maxWidth - 12) /
-                                                      2,
-                                              child: _SavingGoalCard(
-                                                summary: g,
-                                                onTap: () => _showGoalDetail(
-                                                    context, ref, g),
-                                                onAddDeposit: () =>
-                                                    _openSavingEntryForm(
-                                                  context,
-                                                  ref,
-                                                  preselectedGoalId: g.goal.id,
-                                                ),
-                                                onWithdraw: g.currentSaved > 0
-                                                    ? () => _openWithdrawForm(
-                                                          context,
-                                                          ref,
-                                                          preselectedGoalId:
-                                                              g.goal.id,
-                                                        )
-                                                    : null,
-                                                onTransfer: g.currentSaved > 0
-                                                    ? () =>
-                                                        _openTransferSavingForm(
-                                                          context,
-                                                          ref,
-                                                          preselectedGoalId:
-                                                              g.goal.id,
-                                                        )
-                                                    : null,
-                                                onEdit: () => _openGoalForm(
-                                                    context, ref,
-                                                    existing: g.goal),
-                                              ),
-                                            ),
-                                          )
-                                          .toList(),
-                                    );
-                                  }
-                                  return Column(
-                                    children: goals
-                                        .map(
-                                          (g) => Padding(
-                                            padding: const EdgeInsets.only(
-                                                bottom: 12),
-                                            child: _SavingGoalCard(
-                                              summary: g,
-                                              onTap: () => _showGoalDetail(
-                                                  context, ref, g),
-                                              onAddDeposit: () =>
-                                                  _openSavingEntryForm(
-                                                context,
-                                                ref,
-                                                preselectedGoalId: g.goal.id,
-                                              ),
-                                              onWithdraw: g.currentSaved > 0
-                                                  ? () => _openWithdrawForm(
-                                                        context,
-                                                        ref,
-                                                        preselectedGoalId:
-                                                            g.goal.id,
-                                                      )
-                                                  : null,
-                                              onTransfer: g.currentSaved > 0
-                                                  ? () =>
-                                                      _openTransferSavingForm(
-                                                        context,
-                                                        ref,
-                                                        preselectedGoalId:
-                                                            g.goal.id,
-                                                      )
-                                                  : null,
-                                              onEdit: () => _openGoalForm(
-                                                  context, ref,
-                                                  existing: g.goal),
-                                            ),
-                                          ),
-                                        )
-                                        .toList(),
-                                  );
-                                },
-                              ),
-                          ],
-                        );
-                      },
-                      loading: () => const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: CircularProgressIndicator(),
-                        ),
-                      ),
-                      error: (e, _) => Text('Error: $e'),
+                    Icon(
+                      Icons.flag_outlined,
+                      size: 44,
+                      color: theme.colorScheme.outline,
                     ),
-
-                    const SizedBox(height: 20),
-                    Text(
-                      'Riwayat Setoran & Withdraw Saving',
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 10),
-                    entriesAsync.when(
-                      data: (entries) {
-                        if (entries.isEmpty) {
-                          return Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(20),
-                              child: Text(
-                                'Belum ada catatan setoran atau withdraw saving.',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          );
-                        }
-                        return Card(
-                          child: ListView.separated(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: entries.length,
-                            separatorBuilder: (_, _) => const Divider(),
-                            itemBuilder: (context, idx) {
-                              final e = entries[idx];
-                              final isWd = e.entry.entryType == 'withdraw';
-                              final isTransfer = e.entry.entryType == 'transfer';
-                              final isWdOut =
-                                  isWd && e.entry.deductsRealBalance;
-                              final badgeColor = isTransfer
-                                  ? const Color(0xFF0EA5E9)
-                                  : (isWdOut
-                                      ? AppColors.expense
-                                      : (isWd
-                                          ? AppColors.needs
-                                          : AppColors.saving));
-                              final badgeLabel = isTransfer
-                                  ? 'PINDAH'
-                                  : (isWdOut
-                                      ? 'WD KELUAR'
-                                      : (isWd ? 'KE SALDO BEBAS' : 'SETOR'));
-                              final pmDisplay = e.destinationPaymentMethod != null
-                                  ? '${e.paymentMethod.name} → ${e.destinationPaymentMethod!.name}'
-                                  : e.paymentMethod.name;
-                              return ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor:
-                                      badgeColor.withValues(alpha: 0.14),
-                                  child: Icon(
-                                    isTransfer
-                                        ? Icons.swap_horiz_rounded
-                                        : (isWd
-                                            ? Icons.output_rounded
-                                            : Icons.savings_rounded),
-                                    color: badgeColor,
-                                    size: 20,
-                                  ),
-                                ),
-                                title: Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        e.entry.description,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 6, vertical: 1.5),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            badgeColor.withValues(alpha: 0.14),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        badgeLabel,
-                                        style: TextStyle(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: badgeColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                subtitle: Text(
-                                  '${e.goal.name} • $pmDisplay • ${e.entry.date}',
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      '${isTransfer ? '' : (isWd ? '-' : '+')}${Formatters.rupiah(e.entry.amount)}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: badgeColor,
-                                      ),
-                                    ),
-                                    PopupMenuButton<String>(
-                                      onSelected: (action) async {
-                                        if (action == 'edit') {
-                                          await _openSavingEntryForm(
-                                            context,
-                                            ref,
-                                            existing: e,
-                                          );
-                                        } else if (action == 'delete') {
-                                          await _deleteSavingEntry(
-                                              context, ref, e);
-                                        }
-                                      },
-                                      itemBuilder: (_) => [
-                                        if (!isTransfer)
-                                          const PopupMenuItem(
-                                              value: 'edit',
-                                              child: Text('Edit')),
-                                        const PopupMenuItem(
-                                            value: 'delete',
-                                            child: Text('Hapus')),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                        );
-                      },
-                      loading: () =>
-                          const Center(child: CircularProgressIndicator()),
-                      error: (e, _) => Text('Error: $e'),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Belum ada target saving (misal: Nikah, Dana Darurat, Beli Rumah).',
+                      textAlign: TextAlign.center,
                     ),
                   ],
                 ),
               ),
             ),
-          ],
+          );
+        } else if (isWideScreen) {
+          builders.add(
+            (ctx) => LayoutBuilder(
+              builder: (ctx, constraints) {
+                if (constraints.maxWidth >= 700) {
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: goals
+                        .map(
+                          (g) => SizedBox(
+                            width: (constraints.maxWidth - 12) / 2,
+                            child: _buildGoalCardWidget(ctx, ref, g),
+                          ),
+                        )
+                        .toList(),
+                  );
+                }
+                return Column(
+                  children: goals
+                      .map(
+                        (g) => Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _buildGoalCardWidget(ctx, ref, g),
+                        ),
+                      )
+                      .toList(),
+                );
+              },
+            ),
+          );
+        } else {
+          // Virtualisasi per-kartu di HP!
+          for (final g in goals) {
+            builders.add(
+              (ctx) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _buildGoalCardWidget(ctx, ref, g),
+              ),
+            );
+          }
+        }
+      },
+      loading: () => builders.add(
+        (_) => const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: CircularProgressIndicator(),
+          ),
         ),
+      ),
+      error: (e, _) => builders.add((_) => Text('Error: $e')),
+    );
+
+    builders.add(
+      (_) => Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 10),
+        child: Text(
+          'Riwayat Setoran & Withdraw Saving',
+          style:
+              theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+
+    entriesAsync.when(
+      data: (entries) {
+        if (entries.isEmpty) {
+          builders.add(
+            (_) => Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'Belum ada catatan setoran atau withdraw saving.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          );
+        } else {
+          // Virtualisasi per-baris riwayat tanpa shrinkWrap: true!
+          final isDark = theme.brightness == Brightness.dark;
+          final cardBg = isDark ? AppColors.darkSurface : Colors.white;
+          final borderCol =
+              isDark ? AppColors.darkBorder : AppColors.lightBorder;
+
+          for (var idx = 0; idx < entries.length; idx++) {
+            final e = entries[idx];
+            final isFirst = idx == 0;
+            final isLast = idx == entries.length - 1;
+            builders.add(
+              (ctx) => DecoratedBox(
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.vertical(
+                    top: isFirst ? const Radius.circular(18) : Radius.zero,
+                    bottom: isLast ? const Radius.circular(18) : Radius.zero,
+                  ),
+                  border: Border(
+                    top: isFirst
+                        ? BorderSide(color: borderCol)
+                        : BorderSide.none,
+                    left: BorderSide(color: borderCol),
+                    right: BorderSide(color: borderCol),
+                    bottom: BorderSide(color: borderCol),
+                  ),
+                ),
+                child: _buildSavingEntryTile(ctx, ref, e),
+              ),
+            );
+          }
+        }
+      },
+      loading: () => builders.add(
+        (_) => const Center(child: CircularProgressIndicator()),
+      ),
+      error: (e, _) => builders.add((_) => Text('Error: $e')),
+    );
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      cacheExtent: 650,
+      padding: EdgeInsets.fromLTRB(
+        ResponsiveLayout.horizontalPadding(context),
+        8,
+        ResponsiveLayout.horizontalPadding(context),
+        isWideScreen ? 130 : MediaQuery.paddingOf(context).bottom + 175,
+      ),
+      itemCount: builders.length,
+      itemBuilder: (ctx, idx) => ResponsiveSliverItem(
+        child: builders[idx](ctx),
+      ),
+    );
+  }
+
+  Widget _buildSavingHeroBanner(
+    BuildContext context,
+    WidgetRef ref, {
+    required int totalSaved,
+    required int totalTarget,
+    required int totalRemaining,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: AppColors.brandGradient(context),
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: AppColors.brandGlowShadow(context),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Text(
+                  'GOALS & SAVING',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Total Saldo Saving Terkumpul',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              Formatters.rupiah(totalSaved),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.8,
+                fontFeatures: [
+                  FontFeature.tabularFigures(),
+                ],
+              ),
+            ),
+          ),
+          if (totalTarget > 0) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: (totalSaved / totalTarget).clamp(0.0, 1.0),
+                minHeight: 7,
+                backgroundColor: Colors.white.withValues(alpha: 0.24),
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  Colors.white,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            'Total Target: ${Formatters.rupiah(totalTarget)}  •  Sisa: ${Formatters.rupiah(totalRemaining)}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.12),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                ),
+                onPressed: () => _openTransferSavingForm(context, ref),
+                icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                label: const Text(
+                  'Pindah Kartu',
+                  style: TextStyle(fontSize: 12.5),
+                ),
+              ),
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.12),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                ),
+                onPressed: () => _openWithdrawForm(context, ref),
+                icon: const Icon(Icons.output_rounded, size: 16),
+                label: const Text(
+                  'Withdraw',
+                  style: TextStyle(fontSize: 12.5),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGoalCardWidget(
+    BuildContext context,
+    WidgetRef ref,
+    SavingGoalSummary g,
+  ) {
+    return _SavingGoalCard(
+      summary: g,
+      onTap: () => _showGoalDetail(context, ref, g),
+      onAddDeposit: () => _openSavingEntryForm(
+        context,
+        ref,
+        preselectedGoalId: g.goal.id,
+      ),
+      onWithdraw: g.currentSaved > 0
+          ? () => _openWithdrawForm(
+                context,
+                ref,
+                preselectedGoalId: g.goal.id,
+              )
+          : null,
+      onTransfer: g.currentSaved > 0
+          ? () => _openTransferSavingForm(
+                context,
+                ref,
+                preselectedGoalId: g.goal.id,
+              )
+          : null,
+      onEdit: () => _openGoalForm(context, ref, existing: g.goal),
+    );
+  }
+
+  Widget _buildSavingEntryTile(
+    BuildContext context,
+    WidgetRef ref,
+    SavingEntryViewItem e,
+  ) {
+    final isWd = e.entry.entryType == 'withdraw';
+    final isTransfer = e.entry.entryType == 'transfer';
+    final isWdOut = isWd && e.entry.deductsRealBalance;
+    final badgeColor = isTransfer
+        ? const Color(0xFF0EA5E9)
+        : (isWdOut
+            ? AppColors.expense
+            : (isWd ? AppColors.needs : AppColors.saving));
+    final badgeLabel = isTransfer
+        ? 'PINDAH'
+        : (isWdOut ? 'WD KELUAR' : (isWd ? 'KE SALDO BEBAS' : 'SETOR'));
+    final pmDisplay = e.destinationPaymentMethod != null
+        ? '${e.paymentMethod.name} → ${e.destinationPaymentMethod!.name}'
+        : e.paymentMethod.name;
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: badgeColor.withValues(alpha: 0.14),
+        child: Icon(
+          isTransfer
+              ? Icons.swap_horiz_rounded
+              : (isWd ? Icons.output_rounded : Icons.savings_rounded),
+          color: badgeColor,
+          size: 20,
+        ),
+      ),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(
+              e.entry.description,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            decoration: BoxDecoration(
+              color: badgeColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              badgeLabel,
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                color: badgeColor,
+              ),
+            ),
+          ),
+        ],
+      ),
+      subtitle: Text(
+        '${e.goal.name} • $pmDisplay • ${e.entry.date}',
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${isTransfer ? '' : (isWd ? '-' : '+')}${Formatters.rupiah(e.entry.amount)}',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: badgeColor,
+            ),
+          ),
+          PopupMenuButton<String>(
+            onSelected: (action) async {
+              if (action == 'edit') {
+                await _openSavingEntryForm(
+                  context,
+                  ref,
+                  existing: e,
+                );
+              } else if (action == 'delete') {
+                await _deleteSavingEntry(context, ref, e);
+              }
+            },
+            itemBuilder: (_) => [
+              if (!isTransfer)
+                const PopupMenuItem(value: 'edit', child: Text('Edit')),
+              const PopupMenuItem(value: 'delete', child: Text('Hapus')),
+            ],
+          ),
+        ],
       ),
     );
   }

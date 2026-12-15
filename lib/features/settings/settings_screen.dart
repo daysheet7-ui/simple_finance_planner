@@ -64,8 +64,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final effectiveLowEnd = ref.watch(effectiveLowEndModeProvider);
     final paymentMethodsAsync = ref.watch(paymentMethodsProvider);
 
+    final hPad = ResponsiveLayout.horizontalPadding(context);
+    Widget sectionWrap(Widget child) => Padding(
+          padding: EdgeInsets.symmetric(horizontal: hPad),
+          child: ResponsiveSliverItem(maxWidth: 1000, child: child),
+        );
+
     return Scaffold(
       body: ListView(
+        cacheExtent: 650,
         padding: EdgeInsets.only(
           bottom: ResponsiveLayout.isTabletOrLarger(context) ? 40 : 116,
         ),
@@ -85,12 +92,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1000),
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      ResponsiveLayout.horizontalPadding(context),
-                      16,
-                      ResponsiveLayout.horizontalPadding(context),
-                      24,
-                    ),
+                    padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -161,345 +163,350 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              ResponsiveLayout.horizontalPadding(context),
-              16,
-              ResponsiveLayout.horizontalPadding(context),
-              0,
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1000),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                  // 1. Master Data: Payment Method & Kategori (Income, Needs, Wants)
-                  _SectionHeader(title: 'Master Data'),
-                  Card(
-                    child: Column(
-                      children: [
-                        ListTile(
-                          leading: _SettingsIconBadge(
-                            icon: Icons.account_balance_wallet_rounded,
-                            color: AppColors.primary,
-                          ),
-                          title: const Text(
-                            'Kelola Payment Method',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(
-                            paymentMethodsAsync.when(
-                              data: (list) =>
-                                  '${list.length} kartu & rekening aktif (pilih desain/gambar kartu & saldo awal)',
-                              loading: () => 'Memuat...',
-                              error: (_, _) => 'Atur dompet & desain kartu',
-                            ),
-                          ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const _PaymentMethodsManagerPage(),
-                            ),
+          const SizedBox(height: 16),
+          sectionWrap(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _SectionHeader(title: 'Master Data'),
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: _SettingsIconBadge(
+                          icon: Icons.account_balance_wallet_rounded,
+                          color: AppColors.primary,
+                        ),
+                        title: const Text(
+                          'Kelola Payment Method',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          paymentMethodsAsync.when(
+                            data: (list) =>
+                                '${list.length} kartu & rekening aktif (pilih desain/gambar kartu & saldo awal)',
+                            loading: () => 'Memuat...',
+                            error: (_, _) => 'Atur dompet & desain kartu',
                           ),
                         ),
-                        const Divider(),
-                        ListTile(
-                          leading: _SettingsIconBadge(
-                            icon: Icons.category_rounded,
-                            color: AppColors.saving,
-                          ),
-                          title: const Text(
-                            'Kelola Kategori',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: const Text(
-                            'Sub pengaturan Kategori Income, Kategori Needs & Kategori Wants',
-                          ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const _CategoriesManagerPage(),
-                            ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const _PaymentMethodsManagerPage(),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: _SettingsIconBadge(
+                          icon: Icons.category_rounded,
+                          color: AppColors.saving,
+                        ),
+                        title: const Text(
+                          'Kelola Kategori',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text(
+                          'Sub pengaturan Kategori Income, Kategori Needs & Kategori Wants',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const _CategoriesManagerPage(),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 18),
-
-                  // 2. Rekening Koran Bulanan & Export Laporan (Offline)
-                  _SectionHeader(title: 'Rekening Koran & Export Laporan (Offline)'),
-                  Card(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ListTile(
-                          leading: _SettingsIconBadge(
-                            icon: Icons.receipt_long_rounded,
-                            color: AppColors.cyan,
-                          ),
-                          title: const Text(
-                            'Laporan Rekening Koran Bulanan',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: const Text(
-                            'Mutasi ala bank/ATM per bulan: Tanggal, Debit, Kredit, Saldo Sebelumnya & Sisa Saldo (PDF / Excel)',
-                          ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => const BankStatementScreen(),
-                            ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          sectionWrap(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _SectionHeader(
+                    title: 'Rekening Koran & Export Laporan (Offline)'),
+                Card(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        leading: _SettingsIconBadge(
+                          icon: Icons.receipt_long_rounded,
+                          color: AppColors.cyan,
+                        ),
+                        title: const Text(
+                          'Laporan Rekening Koran Bulanan',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text(
+                          'Mutasi ala bank/ATM per bulan: Tanggal, Debit, Kredit, Saldo Sebelumnya & Sisa Saldo (PDF / Excel)',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const BankStatementScreen(),
                           ),
                         ),
-                        const Divider(),
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: () async {
-                                  final picked = await showDateRangePicker(
-                                    context: context,
-                                    firstDate: DateTime(2000),
-                                    lastDate: DateTime(2100),
-                                    initialDateRange: DateTimeRange(
-                                      start: _exportStart,
-                                      end: _exportEnd,
-                                    ),
-                                    locale: const Locale('id', 'ID'),
-                                  );
-                                  if (picked != null) {
-                                    setState(() {
-                                      _exportStart = picked.start;
-                                      _exportEnd = picked.end;
-                                    });
-                                  }
-                                },
-                                icon: const Icon(Icons.date_range_rounded),
-                                label: Text(
-                                  'Rekapan Rentang: ${Formatters.dateShort(_exportStart)} — ${Formatters.dateShort(_exportEnd)}',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: FilledButton.icon(
-                                      onPressed:
-                                          _busyExport ? null : _exportExcel,
-                                      icon: const Icon(Icons.table_view_rounded),
-                                      label: const Text('Export Excel'),
-                                    ),
+                      ),
+                      const Divider(),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                final picked = await showDateRangePicker(
+                                  context: context,
+                                  firstDate: DateTime(2000),
+                                  lastDate: DateTime(2100),
+                                  initialDateRange: DateTimeRange(
+                                    start: _exportStart,
+                                    end: _exportEnd,
                                   ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: FilledButton.tonalIcon(
-                                      onPressed: _busyExport ? null : _exportPdf,
-                                      icon: const Icon(
-                                          Icons.picture_as_pdf_rounded),
-                                      label: const Text('Export PDF'),
-                                    ),
+                                  locale: const Locale('id', 'ID'),
+                                );
+                                if (picked != null) {
+                                  setState(() {
+                                    _exportStart = picked.start;
+                                    _exportEnd = picked.end;
+                                  });
+                                }
+                              },
+                              icon: const Icon(Icons.date_range_rounded),
+                              label: Text(
+                                'Rekapan Rentang: ${Formatters.dateShort(_exportStart)} — ${Formatters.dateShort(_exportEnd)}',
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed:
+                                        _busyExport ? null : _exportExcel,
+                                    icon: const Icon(Icons.table_view_rounded),
+                                    label: const Text('Export Excel'),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: FilledButton.tonalIcon(
+                                    onPressed: _busyExport ? null : _exportPdf,
+                                    icon: const Icon(
+                                        Icons.picture_as_pdf_rounded),
+                                    label: const Text('Export PDF'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_busyExport) ...[
+                              const SizedBox(height: 10),
+                              const LinearProgressIndicator(),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          sectionWrap(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _SectionHeader(title: 'Backup & Restore Database SQLite'),
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: _SettingsIconBadge(
+                          icon: Icons.backup_rounded,
+                          color: AppColors.income,
+                        ),
+                        title: const Text(
+                          'Backup Database (.sqlite)',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text(
+                          'Simpan salinan penuh database lokal agar aman saat ganti HP',
+                        ),
+                        trailing: _busyBackup
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.share_rounded),
+                        onTap: _busyBackup ? null : _backupDb,
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: _SettingsIconBadge(
+                          icon: Icons.restore_rounded,
+                          color: AppColors.warning,
+                        ),
+                        title: const Text(
+                          'Restore Database',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text(
+                          'Pulihkan seluruh data dari file backup .sqlite',
+                        ),
+                        trailing: const Icon(Icons.upload_file_rounded),
+                        onTap: _busyBackup ? null : _restoreDb,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          sectionWrap(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _SectionHeader(title: 'Tampilan & Aplikasi'),
+                Card(
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Tema Aplikasi',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: SegmentedButton<ThemeMode>(
+                                showSelectedIcon: false,
+                                segments: const [
+                                  ButtonSegment(
+                                    value: ThemeMode.system,
+                                    label: Text('Sistem'),
+                                  ),
+                                  ButtonSegment(
+                                    value: ThemeMode.light,
+                                    label: Text('Terang'),
+                                  ),
+                                  ButtonSegment(
+                                    value: ThemeMode.dark,
+                                    label: Text('Gelap'),
                                   ),
                                 ],
+                                selected: {themeMode},
+                                onSelectionChanged: (set) {
+                                  ref
+                                      .read(themeModeProvider.notifier)
+                                      .setThemeMode(set.first);
+                                },
                               ),
-                              if (_busyExport) ...[
-                                const SizedBox(height: 10),
-                                const LinearProgressIndicator(),
-                              ],
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              'Mode Performa & Render Adaptif',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              performanceMode == AppPerformanceMode.auto
+                                  ? 'Otomatis aktif (${effectiveLowEnd ? 'Mode Ringan terdeteksi' : 'Mode 120Hz Halus aktif'})'
+                                  : (performanceMode == AppPerformanceMode.low
+                                      ? 'Mode Hemat: bayangan minimal agar sangat ringan di HP RAM kecil'
+                                      : 'Mode Tinggi: animasi pegas 120Hz & visual penuh'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: SegmentedButton<AppPerformanceMode>(
+                                showSelectedIcon: false,
+                                segments: const [
+                                  ButtonSegment(
+                                    value: AppPerformanceMode.auto,
+                                    label: Text('Otomatis'),
+                                  ),
+                                  ButtonSegment(
+                                    value: AppPerformanceMode.low,
+                                    label: Text('Hemat'),
+                                  ),
+                                  ButtonSegment(
+                                    value: AppPerformanceMode.high,
+                                    label: Text('Tinggi'),
+                                  ),
+                                ],
+                                selected: {performanceMode},
+                                onSelectionChanged: (set) {
+                                  ref
+                                      .read(performanceModeProvider.notifier)
+                                      .setMode(set.first);
+                                },
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.system_update_rounded,
+                            color: AppColors.primary),
+                        title: const Text(
+                          'Cek Update Versi',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          'Versi saat ini: $_versionLabel • Membutuhkan internet',
+                        ),
+                        trailing: _checkingUpdate
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.refresh_rounded),
+                        onTap: _checkingUpdate ? null : _checkUpdateManually,
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.shield_outlined),
+                        title: const Text(
+                          'Privasi & Penyimpanan Lokal',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          'Seluruh data transaksi & saldo tersimpan 100% offline di SQLite internal perangkat. '
+                          'Supabase metadata device: ${AppConfig.isSupabaseConfigured ? 'Aktif' : 'Belum dikonfigurasi di AppConfig'}.\n'
+                          'Install ID: $_installId',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 18),
-
-                  // 3. Backup & Restore SQLite
-                  _SectionHeader(title: 'Backup & Restore Database SQLite'),
-                  Card(
-                    child: Column(
-                      children: [
-                        ListTile(
-                          leading: _SettingsIconBadge(
-                            icon: Icons.backup_rounded,
-                            color: AppColors.income,
-                          ),
-                          title: const Text(
-                            'Backup Database (.sqlite)',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: const Text(
-                            'Simpan salinan penuh database lokal agar aman saat ganti HP',
-                          ),
-                          trailing: _busyBackup
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.share_rounded),
-                          onTap: _busyBackup ? null : _backupDb,
-                        ),
-                        const Divider(),
-                        ListTile(
-                          leading: _SettingsIconBadge(
-                            icon: Icons.restore_rounded,
-                            color: AppColors.warning,
-                          ),
-                          title: const Text(
-                            'Restore Database',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: const Text(
-                            'Pulihkan seluruh data dari file backup .sqlite',
-                          ),
-                          trailing: const Icon(Icons.upload_file_rounded),
-                          onTap: _busyBackup ? null : _restoreDb,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-
-                  // 4. Tampilan & Pembaruan Aplikasi
-                  _SectionHeader(title: 'Tampilan & Aplikasi'),
-                  Card(
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Tema Aplikasi',
-                                style: TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                width: double.infinity,
-                                child: SegmentedButton<ThemeMode>(
-                                  showSelectedIcon: false,
-                                  segments: const [
-                                    ButtonSegment(
-                                      value: ThemeMode.system,
-                                      label: Text('Sistem'),
-                                    ),
-                                    ButtonSegment(
-                                      value: ThemeMode.light,
-                                      label: Text('Terang'),
-                                    ),
-                                    ButtonSegment(
-                                      value: ThemeMode.dark,
-                                      label: Text('Gelap'),
-                                    ),
-                                  ],
-                                  selected: {themeMode},
-                                  onSelectionChanged: (set) {
-                                    ref
-                                        .read(themeModeProvider.notifier)
-                                        .setThemeMode(set.first);
-                                  },
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              const Text(
-                                'Mode Performa & Render Adaptif',
-                                style: TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                performanceMode == AppPerformanceMode.auto
-                                    ? 'Otomatis aktif (${effectiveLowEnd ? 'Mode Ringan terdeteksi' : 'Visual Penuh terdeteksi'})'
-                                    : (performanceMode == AppPerformanceMode.low
-                                        ? 'Mode Hemat: menonaktifkan GPU blur berat agar mulus di HP RAM kecil'
-                                        : 'Mode Tinggi: efek Liquid Glass & animasi penuh'),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                width: double.infinity,
-                                child: SegmentedButton<AppPerformanceMode>(
-                                  showSelectedIcon: false,
-                                  segments: const [
-                                    ButtonSegment(
-                                      value: AppPerformanceMode.auto,
-                                      label: Text('Otomatis'),
-                                    ),
-                                    ButtonSegment(
-                                      value: AppPerformanceMode.low,
-                                      label: Text('Hemat'),
-                                    ),
-                                    ButtonSegment(
-                                      value: AppPerformanceMode.high,
-                                      label: Text('Tinggi'),
-                                    ),
-                                  ],
-                                  selected: {performanceMode},
-                                  onSelectionChanged: (set) {
-                                    ref
-                                        .read(performanceModeProvider.notifier)
-                                        .setMode(set.first);
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Divider(),
-                        ListTile(
-                          leading: const Icon(Icons.system_update_rounded,
-                              color: AppColors.primary),
-                          title: const Text(
-                            'Cek Update Versi',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            'Versi saat ini: $_versionLabel • Membutuhkan internet',
-                          ),
-                          trailing: _checkingUpdate
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.refresh_rounded),
-                          onTap: _checkingUpdate ? null : _checkUpdateManually,
-                        ),
-                        const Divider(),
-                        ListTile(
-                          leading: const Icon(Icons.shield_outlined),
-                          title: const Text(
-                            'Privasi & Penyimpanan Lokal',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            'Seluruh data transaksi & saldo tersimpan 100% offline di SQLite internal perangkat. '
-                            'Supabase metadata device: ${AppConfig.isSupabaseConfigured ? 'Aktif' : 'Belum dikonfigurasi di AppConfig'}.\n'
-                            'Install ID: $_installId',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  const DaysheetCopyrightFooter(showSubtitle: true),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          ),
+          const SizedBox(height: 22),
+          sectionWrap(const DaysheetCopyrightFooter(showSubtitle: true)),
         ],
       ),
     );

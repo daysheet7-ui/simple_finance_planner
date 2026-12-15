@@ -90,10 +90,10 @@ class AppColors {
     return [
       BoxShadow(
         color: isDark
-            ? Colors.black.withValues(alpha: 0.34)
-            : const Color(0xFF4F46E5).withValues(alpha: 0.07),
-        blurRadius: 22,
-        offset: const Offset(0, 8),
+            ? Colors.black.withValues(alpha: 0.24)
+            : const Color(0xFF4F46E5).withValues(alpha: 0.05),
+        blurRadius: 10,
+        offset: const Offset(0, 4),
       ),
     ];
   }
@@ -102,10 +102,10 @@ class AppColors {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return [
       BoxShadow(
-        color: const Color(0xFF5B5EF4).withValues(alpha: isDark ? 0.32 : 0.28),
-        blurRadius: 24,
-        spreadRadius: -4,
-        offset: const Offset(0, 12),
+        color: const Color(0xFF5B5EF4).withValues(alpha: isDark ? 0.26 : 0.22),
+        blurRadius: 14,
+        spreadRadius: -2,
+        offset: const Offset(0, 6),
       ),
     ];
   }

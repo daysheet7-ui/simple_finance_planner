@@ -304,9 +304,7 @@ class _HorizontalValueBar extends StatelessWidget {
         alignment: Alignment.centerLeft,
         children: [
           if (barWidth > 0)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 360),
-              curve: Curves.easeOutCubic,
+            Container(
               width: barWidth,
               height: 23,
               decoration: BoxDecoration(

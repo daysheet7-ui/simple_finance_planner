@@ -301,7 +301,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
             children: List<Widget>.generate(
               _screens.length,
               (i) => _activatedTabs.contains(i)
-                  ? _screens[i]
+                  ? RepaintBoundary(child: _screens[i])
                   : const SizedBox.shrink(),
             ),
           ),

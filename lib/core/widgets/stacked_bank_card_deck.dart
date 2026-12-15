@@ -7,13 +7,14 @@ import '../../data/models/finance_models.dart';
 import '../theme/app_theme.dart';
 import 'payment_bank_card.dart';
 
-/// Stacked Bank Card Deck bergaya HyperOS / iOS Smart Stack:
+/// Stacked Bank Card Deck bergaya HyperOS / iOS Smart Stack (120Hz Zero-Jank Edition):
 /// - Animasi fisik bertumpuk ke belakang (TANPA fading/transparan):
 ///   * Swipe KE ATAS: kartu depan naik ke atas lalu menyelip masuk ke lapisan paling belakang tumpukan,
 ///     sementara kartu di belakangnya langsung maju ke depan.
 ///   * Swipe KE BAWAH: kartu dari tumpukan belakang naik keluar dari atas lalu mendarat ke depan,
 ///     mendorong kartu depan mundur 1 lapis ke belakang.
-/// - Titik indikator vertikal (vertical dots) di sisi kanan yang bisa juga di-tap langsung.
+/// - Setiap kartu memiliki `ValueKey<int>(pm.id)` + widget cache sehingga saat z-order bertukar
+///   di puncak swipe, Flutter mempertahankan `RepaintBoundary` GPU texture tanpa rebuild widget!
 class StackedBankCardDeck extends StatefulWidget {
   const StackedBankCardDeck({
     super.key,
@@ -36,17 +37,18 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
     with SingleTickerProviderStateMixin {
   int _activeIndex = 0;
 
-  /// Progress animasi:
-  ///   0.0 = diam
-  ///   0.0 .. +1.0 = swipe UP (kartu depan naik -> nyelip ke belakang tumpukan)
-  ///   0.0 .. -1.0 = swipe DOWN (kartu belakang naik keluar -> mendarat ke depan)
-  double _progress = 0.0;
+  /// Progress animasi dikelola oleh ValueNotifier agar drag 120Hz hanya mengupdate
+  /// matriks Transform/Positioned tanpa memanggil setState seluruh deck atau indikator titik.
+  final ValueNotifier<double> _progressNotifier = ValueNotifier<double>(0.0);
   bool _isDragging = false;
 
   late final AnimationController _animCtrl;
   double _animFrom = 0.0;
   double _animTo = 0.0;
   int _pendingStep = 0;
+
+  /// Cache kartu per paymentMethod.id agar PaymentBankCard.build() tidak dipanggil ulang tiap pixel drag.
+  final Map<int, Widget> _cachedCards = {};
 
   static const double _cardHeight = 186.0;
   static const double _peekSpaceTop = 18.0;
@@ -57,25 +59,27 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
   @override
   void initState() {
     super.initState();
+    _rebuildCardCache();
     _animCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 360),
+      duration: const Duration(milliseconds: 320),
     )
       ..addListener(() {
         final t = Curves.easeInOutCubic.transform(_animCtrl.value);
-        setState(() {
-          _progress = lerpDouble(_animFrom, _animTo, t) ?? _animTo;
-        });
+        _progressNotifier.value = lerpDouble(_animFrom, _animTo, t) ?? _animTo;
       })
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed) {
+          var indexChanged = false;
           if (_pendingStep != 0 && widget.balances.isNotEmpty) {
             _activeIndex = _wrapIndex(_activeIndex + _pendingStep);
             _pendingStep = 0;
+            indexChanged = true;
           }
-          setState(() {
-            _progress = 0.0;
-          });
+          _progressNotifier.value = 0.0;
+          if (indexChanged && mounted) {
+            setState(() {});
+          }
         }
       });
   }
@@ -88,11 +92,36 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
     } else if (_activeIndex >= widget.balances.length) {
       _activeIndex = 0;
     }
+    _rebuildCardCache();
+  }
+
+  void _rebuildCardCache() {
+    _cachedCards.clear();
+    for (final b in widget.balances) {
+      final pm = b.paymentMethod;
+      _cachedCards[pm.id] = SizedBox(
+        height: _cardHeight,
+        child: PaymentBankCard(
+          name: pm.name,
+          cardStyleId: pm.cardStyle,
+          cardType: pm.cardType,
+          customImagePath: pm.customImagePath,
+          iconName: pm.iconName,
+          realBalance: b.realBalance,
+          savingAllocated: b.totalSavingAllocated,
+          hideBalance: widget.hideBalances,
+          compact: true,
+          onTap: () => widget.onCardTap(b),
+          onTogglePrivacy: widget.onTogglePrivacy,
+        ),
+      );
+    }
   }
 
   @override
   void dispose() {
     _animCtrl.dispose();
+    _progressNotifier.dispose();
     super.dispose();
   }
 
@@ -106,10 +135,12 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
     if (_animCtrl.isAnimating) {
       _animCtrl.stop();
       if (_pendingStep != 0 && widget.balances.isNotEmpty) {
-        _activeIndex = _wrapIndex(_activeIndex + _pendingStep);
-        _pendingStep = 0;
+        setState(() {
+          _activeIndex = _wrapIndex(_activeIndex + _pendingStep);
+          _pendingStep = 0;
+        });
       }
-      _progress = 0.0;
+      _progressNotifier.value = 0.0;
     }
     _isDragging = true;
   }
@@ -117,16 +148,13 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     if (!_isDragging) return;
     final len = widget.balances.length;
-    // delta.dy < 0 (geser ke atas) => _progress naik ke +1.0
-    // delta.dy > 0 (geser ke bawah) => _progress turun ke -1.0
     final deltaProgress = -details.delta.dy / _dragFullDistance;
-    setState(() {
-      if (len <= 1) {
-        _progress = (_progress + deltaProgress * 0.22).clamp(-0.18, 0.18);
-      } else {
-        _progress = (_progress + deltaProgress).clamp(-0.92, 0.92);
-      }
-    });
+    final cur = _progressNotifier.value;
+    if (len <= 1) {
+      _progressNotifier.value = (cur + deltaProgress * 0.22).clamp(-0.18, 0.18);
+    } else {
+      _progressNotifier.value = (cur + deltaProgress).clamp(-0.92, 0.92);
+    }
   }
 
   void _onVerticalDragEnd(DragEndDetails details) {
@@ -134,35 +162,34 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
     _isDragging = false;
     final len = widget.balances.length;
     final velocityY = details.primaryVelocity ?? 0.0;
+    final progress = _progressNotifier.value;
 
-    if (len > 1 && (_progress >= _commitThreshold || velocityY < -260)) {
-      // Selesaikan animasi kartu depan nyelip ke belakang (progress -> +1.0)
+    if (len > 1 && (progress >= _commitThreshold || velocityY < -260)) {
       HapticFeedback.selectionClick();
       _pendingStep = 1;
-      _animFrom = _progress;
+      _animFrom = progress;
       _animTo = 1.0;
       _animCtrl.duration = Duration(
-        milliseconds: (340 * (1.0 - _progress.clamp(0.0, 0.9))).round().clamp(160, 340),
+        milliseconds:
+            (300 * (1.0 - progress.clamp(0.0, 0.9))).round().clamp(140, 300),
       );
       _animCtrl.forward(from: 0);
     } else if (len > 1 &&
-        (_progress <= -_commitThreshold || velocityY > 260)) {
-      // Selesaikan animasi kartu belakang mendarat ke depan (progress -> -1.0)
+        (progress <= -_commitThreshold || velocityY > 260)) {
       HapticFeedback.selectionClick();
       _pendingStep = -1;
-      _animFrom = _progress;
+      _animFrom = progress;
       _animTo = -1.0;
       _animCtrl.duration = Duration(
         milliseconds:
-            (340 * (1.0 - (-_progress).clamp(0.0, 0.9))).round().clamp(160, 340),
+            (300 * (1.0 - (-progress).clamp(0.0, 0.9))).round().clamp(140, 300),
       );
       _animCtrl.forward(from: 0);
     } else {
-      // Kembali memantul ke posisi semula
       _pendingStep = 0;
-      _animFrom = _progress;
+      _animFrom = progress;
       _animTo = 0.0;
-      _animCtrl.duration = const Duration(milliseconds: 220);
+      _animCtrl.duration = const Duration(milliseconds: 200);
       _animCtrl.forward(from: 0);
     }
   }
@@ -170,30 +197,12 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
   void _jumpToIndex(int targetIndex) {
     if (targetIndex == _activeIndex || widget.balances.length <= 1) return;
     HapticFeedback.selectionClick();
+    _animCtrl.stop();
+    _pendingStep = 0;
+    _progressNotifier.value = 0.0;
     setState(() {
       _activeIndex = _wrapIndex(targetIndex);
-      _progress = 0.0;
     });
-  }
-
-  Widget _buildCardWidget(
-    PaymentMethodBalanceSummary b, {
-    bool interactive = false,
-  }) {
-    final pm = b.paymentMethod;
-    return PaymentBankCard(
-      name: pm.name,
-      cardStyleId: pm.cardStyle,
-      cardType: pm.cardType,
-      customImagePath: pm.customImagePath,
-      iconName: pm.iconName,
-      realBalance: b.realBalance,
-      savingAllocated: b.totalSavingAllocated,
-      hideBalance: widget.hideBalances,
-      compact: true,
-      onTap: interactive ? () => widget.onCardTap(b) : null,
-      onTogglePrivacy: interactive ? widget.onTogglePrivacy : null,
-    );
   }
 
   Widget _positionedCard({
@@ -203,7 +212,11 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
     required double scale,
     bool interactive = false,
   }) {
+    final cardChild = _cachedCards[item.paymentMethod.id] ??
+        const SizedBox(height: _cardHeight);
+
     return Positioned(
+      key: ValueKey<int>(item.paymentMethod.id),
       left: 0,
       right: 0,
       bottom: bottom,
@@ -214,30 +227,23 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
           child: Transform.scale(
             scale: scale,
             alignment: Alignment.topCenter,
-            child: SizedBox(
-              height: _cardHeight,
-              child: _buildCardWidget(item, interactive: interactive),
-            ),
+            child: cardChild,
           ),
         ),
       ),
     );
   }
 
-  /// Menyusun urutan z-layer fisik kartu (bawah ke atas) tanpa fading opacity:
-  /// - Saat swipe UP: kartu depan naik sampai puncak (p = 0.52), lalu berpindah z-layer ke paling belakang
-  ///   dan turun menyelip ke tumpukan paling belakang.
-  /// - Saat swipe DOWN: kartu belakang naik keluar di belakang sampai puncak (q = 0.48), lalu berpindah
-  ///   z-layer ke paling depan dan mendarat di depan tumpukan.
   List<Widget> _buildStackedLayers(
     List<PaymentMethodBalanceSummary> balances,
     int safeIdx,
+    double progress,
   ) {
     final len = balances.length;
     final frontItem = balances[safeIdx];
 
     if (len == 1) {
-      final bounceY = -_progress * 90.0;
+      final bounceY = -progress * 90.0;
       return [
         _positionedCard(
           item: frontItem,
@@ -253,17 +259,12 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
     final next2Item = len > 2 ? balances[_wrapIndex(safeIdx + 2)] : null;
     final prevItem = balances[_wrapIndex(safeIdx - 1)];
 
-    // =========================================================================
-    // ARAH 1: SWIPE KE ATAS (_progress >= 0) -> KARTU DEPAN NYELIP KE BELAKANG
-    // =========================================================================
-    if (_progress >= 0) {
-      final p = _progress.clamp(0.0, 1.0);
+    // ARAH 1: SWIPE KE ATAS (progress >= 0) -> KARTU DEPAN NYELIP KE BELAKANG
+    if (progress >= 0) {
+      final p = progress.clamp(0.0, 1.0);
       const swapPoint = 0.52;
       final isTuckedBehind = p >= swapPoint;
 
-      // Gerakan kartu depan:
-      // 0 .. 0.52 : naik ke atas (-_peakLiftUp), mengecil halus 1.0 -> 0.91
-      // 0.52 .. 1.0 : sudah berada di z-layer BELAKANG, turun masuk ke slot belakang (bottom 16 / 9)
       final targetBackBottom = len > 2 ? 16.0 : 9.0;
       final targetBackScale = len > 2 ? 0.88 : 0.94;
 
@@ -283,12 +284,10 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
         frontScale = lerpDouble(0.91, targetBackScale, t2)!;
       }
 
-      // Kartu tepat di belakang (next1) maju mulus ke posisi depan (bottom 9->0, scale 0.94->1.0)
       final advanceT = Curves.easeInOutCubic.transform(p);
       final next1Bottom = lerpDouble(9.0, 0.0, advanceT)!;
       final next1Scale = lerpDouble(0.94, 1.0, advanceT)!;
 
-      // Kartu lapis ke-3 (next2) maju ke posisi lapis ke-2 (bottom 16->9, scale 0.88->0.94)
       final next2Bottom = lerpDouble(16.0, 9.0, advanceT)!;
       final next2Scale = lerpDouble(0.88, 0.94, advanceT)!;
 
@@ -317,15 +316,12 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
           : null;
 
       if (!isTuckedBehind) {
-        // Sebelum puncak: [next2 (paling belakang), next1, outgoingFront (paling depan)]
         return [
           ?next2Widget,
           next1Widget,
           outgoingFrontWidget,
         ];
       } else {
-        // Setelah puncak: outgoingFront SUDAH MENYELIP KE PALING BELAKANG!
-        // [outgoingFront (paling belakang), next2 (tengah), next1 (paling depan)]
         return [
           outgoingFrontWidget,
           ?next2Widget,
@@ -334,10 +330,8 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
       }
     }
 
-    // =========================================================================
-    // ARAH 2: SWIPE KE BAWAH (_progress < 0) -> KARTU BELAKANG NAIK KE DEPAN
-    // =========================================================================
-    final q = (-_progress).clamp(0.0, 1.0);
+    // ARAH 2: SWIPE KE BAWAH (progress < 0) -> KARTU BELAKANG NAIK KE DEPAN
+    final q = (-progress).clamp(0.0, 1.0);
     const swapPoint = 0.48;
     final isInFront = q >= swapPoint;
 
@@ -359,12 +353,10 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
       prevScale = lerpDouble(0.93, 1.0, t2)!;
     }
 
-    // Kartu depan saat ini mundur 1 lapis ke belakang (bottom 0->9, scale 1.0->0.94)
     final recedeT = Curves.easeInOutCubic.transform(q);
     final frontRecedeBottom = lerpDouble(0.0, 9.0, recedeT)!;
     final frontRecedeScale = lerpDouble(1.0, 0.94, recedeT)!;
 
-    // Kartu lapis ke-2 mundur ke lapis ke-3 (bottom 9->16, scale 0.94->0.88)
     final next1RecedeBottom = lerpDouble(9.0, 16.0, recedeT)!;
     final next1RecedeScale = lerpDouble(0.94, 0.88, recedeT)!;
 
@@ -382,6 +374,7 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
       scale: frontRecedeScale,
     );
 
+    // Penting: saat len == 2, prevItem == next1Item; jangan duplikasi ValueKey di dalam Stack!
     final recedingNext1Widget = len > 2
         ? _positionedCard(
             item: next1Item,
@@ -392,14 +385,12 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
         : null;
 
     if (!isInFront) {
-      // Sebelum puncak: prev masih naik dari belakang tumpukan
       return [
         incomingPrevWidget,
         ?recedingNext1Widget,
         currentFrontWidget,
       ];
     } else {
-      // Setelah puncak: prev berpindah ke PALING DEPAN lalu mendarat!
       return [
         ?recedingNext1Widget,
         currentFrontWidget,
@@ -420,7 +411,7 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // Deck Kartu Bertumpuk dengan Gesture Swipe Vertikal (tuck-behind, tanpa fading!)
+        // Deck Kartu Bertumpuk dengan Gesture Swipe Vertikal (tuck-behind, ValueNotifier 120Hz)
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -430,17 +421,22 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
             onVerticalDragCancel: () {
               _isDragging = false;
               _pendingStep = 0;
-              _animFrom = _progress;
+              _animFrom = _progressNotifier.value;
               _animTo = 0.0;
-              _animCtrl.duration = const Duration(milliseconds: 220);
+              _animCtrl.duration = const Duration(milliseconds: 200);
               _animCtrl.forward(from: 0);
             },
             child: SizedBox(
               height: _cardHeight + _peekSpaceTop,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.bottomCenter,
-                children: _buildStackedLayers(balances, safeIdx),
+              child: ValueListenableBuilder<double>(
+                valueListenable: _progressNotifier,
+                builder: (context, progress, _) {
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.bottomCenter,
+                    children: _buildStackedLayers(balances, safeIdx, progress),
+                  );
+                },
               ),
             ),
           ),
@@ -470,7 +466,7 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
                         horizontal: 3,
                       ),
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
+                        duration: const Duration(milliseconds: 200),
                         curve: Curves.easeOutCubic,
                         width: 5.5,
                         height: isCurrent ? 18 : 5.5,
