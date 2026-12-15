@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/repositories/finance_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../services/receipt_ocr_service.dart';
 import '../../services/receipt_parser.dart';
@@ -305,7 +306,7 @@ TERIMA KASIH
         final storePrefix = (_parsed?.merchantName.trim().isNotEmpty ?? false)
             ? '${_parsed!.merchantName.trim()} - '
             : '';
-        var savedCount = 0;
+        final batchItems = <({String description, int categoryId, int amount})>[];
         var savedSum = 0;
         for (final item in checked) {
           if (item.categoryId == null) {
@@ -314,17 +315,19 @@ TERIMA KASIH
           final itemName = item.nameCtrl.text.trim().isEmpty
               ? 'Item Struk'
               : item.nameCtrl.text.trim();
-          await repo.addTransaction(
-            type: 'expense',
-            date: _selectedDate,
+          batchItems.add((
             description: '$storePrefix$itemName',
             categoryId: item.categoryId!,
             amount: item.amount,
-            paymentMethodId: _selectedPaymentMethodId!,
-          );
-          savedCount++;
+          ));
           savedSum += item.amount;
         }
+        await repo.addExpenseBatch(
+          date: _selectedDate,
+          paymentMethodId: _selectedPaymentMethodId!,
+          items: batchItems,
+        );
+        final savedCount = batchItems.length;
         notifyDataChanged(ref);
         if (!mounted) return;
         Navigator.of(context).pop(true);
@@ -333,6 +336,47 @@ TERIMA KASIH
             content: Text(
               '$savedCount item (${Formatters.rupiah(savedSum)}) berhasil disimpan!',
             ),
+          ),
+        );
+      }
+    } on FinanceValidationException catch (e) {
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            icon: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: AppColors.expense.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.account_balance_wallet_outlined,
+                color: AppColors.expense,
+                size: 26,
+              ),
+            ),
+            title: Text(
+              e.message.toLowerCase().contains('saldo')
+                  ? 'Saldo Tidak Mencukupi'
+                  : 'Tidak Dapat Menyimpan',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            content: Text(
+              e.message,
+              style: const TextStyle(height: 1.4),
+            ),
+            actions: [
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.expense,
+                ),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Mengerti'),
+              ),
+            ],
           ),
         );
       }

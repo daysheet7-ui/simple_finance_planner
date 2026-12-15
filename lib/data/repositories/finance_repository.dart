@@ -423,17 +423,32 @@ class FinanceRepository {
       for (final m in await getPaymentMethods(includeInactive: true)) m.id: m,
     };
 
-    // Validasi kecukupan saldo saving di tiap payment method sebelum menyimpan
+    // Validasi kecukupan saldo saving & saldo real di tiap payment method sebelum menyimpan
+    final dateIsoCheck = Formatters.isoDate(date);
     for (final kv in merged.entries) {
       final avail = await getAvailableSavingForGoalInMethod(
         paymentMethodId: kv.key,
         savingGoalId: savingGoalId,
       );
+      final pm = methods[kv.key];
+      final pmName = pm?.name ?? 'Payment Method';
       if (kv.value > avail) {
-        final pmName = methods[kv.key]?.name ?? 'Payment Method';
         throw FinanceValidationException(
           'Saldo saving "${goal.name}" di $pmName hanya tersedia ${Formatters.rupiah(avail)}.',
         );
+      }
+      final isTransferToOther = !deductsRealBalance &&
+          destinationPaymentMethodId != null &&
+          destinationPaymentMethodId != kv.key;
+      if (pm != null &&
+          (deductsRealBalance || isTransferToOther) &&
+          dateIsoCheck.compareTo(pm.initialBalanceDate) >= 0) {
+        final bal = await _computeSingleMethodBalance(pm);
+        if (kv.value > bal.realBalance) {
+          throw FinanceValidationException(
+            'Saldo real $pmName tidak mencukupi (tersedia ${Formatters.rupiah(bal.realBalance)}, dibutuhkan ${Formatters.rupiah(kv.value)}).',
+          );
+        }
       }
     }
 
@@ -677,6 +692,206 @@ class FinanceRepository {
   // TRANSACTIONS (INCOME & EXPENSES)
   // ===========================================================================
 
+  /// Validasi kecukupan saldo payment method sebelum menyimpan pengeluaran
+  /// agar saldo rekening tidak pernah minus dan alokasi saving tidak terpotong tanpa izin.
+  Future<void> _validateExpenseBalance({
+    required int paymentMethodId,
+    required DateTime date,
+    required int amount,
+    int? savingGoalId,
+    int? excludeTransactionId,
+  }) async {
+    final pm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(paymentMethodId)))
+        .getSingle();
+
+    final dateIso = Formatters.isoDate(date);
+    // Transaksi historis sebelum tanggal acuan saldo awal tidak memotong saldo berjalan
+    if (dateIso.compareTo(pm.initialBalanceDate) < 0) {
+      return;
+    }
+
+    final balance = await _computeSingleMethodBalance(
+      pm,
+      excludeTransactionId: excludeTransactionId,
+    );
+
+    if (amount > balance.realBalance) {
+      final shortfall = amount - balance.realBalance;
+      throw FinanceValidationException(
+        'Saldo ${pm.name} tidak mencukupi!\n\n'
+        'Saldo tersedia: ${Formatters.rupiah(balance.realBalance)}\n'
+        'Pengeluaran: ${Formatters.rupiah(amount)}\n'
+        'Kurang: ${Formatters.rupiah(shortfall)}\n\n'
+        'Pilih metode pembayaran lain atau tambah saldo/pemasukan terlebih dahulu.',
+      );
+    }
+
+    if (savingGoalId == null && amount > balance.freeBalance) {
+      final shortfallFree = amount - balance.freeBalance;
+      throw FinanceValidationException(
+        'Saldo bebas di ${pm.name} tidak mencukupi!\n\n'
+        'Saldo bebas: ${Formatters.rupiah(balance.freeBalance)}\n'
+        'Saldo saving terkunci: ${Formatters.rupiah(balance.totalSavingAllocated)}\n'
+        'Pengeluaran: ${Formatters.rupiah(amount)} (kurang ${Formatters.rupiah(shortfallFree)})\n\n'
+        'Aktifkan opsi "Pakai Saldo Saving?" jika ingin memakai dana tabungan, atau pilih metode pembayaran lain.',
+      );
+    }
+  }
+
+  /// Menghitung saldo real, alokasi saving, dan saldo bebas untuk 1 payment method
+  /// (mendukung excludeTransactionId untuk validasi saat edit transaksi).
+  Future<PaymentMethodBalanceSummary> _computeSingleMethodBalance(
+    PaymentMethod pm, {
+    int? excludeTransactionId,
+  }) async {
+    final allTx = await (db.select(db.transactions)
+          ..where((t) => t.paymentMethodId.equals(pm.id)))
+        .get();
+    final allSavingEntries = await (db.select(db.savingEntries)
+          ..where((t) =>
+              t.paymentMethodId.equals(pm.id) |
+              t.destinationPaymentMethodId.equals(pm.id)))
+        .get();
+
+    var realBalance = pm.initialBalance;
+    for (final tx in allTx) {
+      if (excludeTransactionId != null && tx.id == excludeTransactionId) {
+        continue;
+      }
+      if (tx.date.compareTo(pm.initialBalanceDate) < 0) continue;
+      if (tx.type == 'income') {
+        realBalance += tx.amount;
+      } else {
+        realBalance -= tx.amount;
+      }
+    }
+
+    for (final entry in allSavingEntries) {
+      if (entry.date.compareTo(pm.initialBalanceDate) < 0) continue;
+      if (entry.entryType == 'withdraw') {
+        final isTransferToOther = !entry.deductsRealBalance &&
+            entry.destinationPaymentMethodId != null &&
+            entry.destinationPaymentMethodId != entry.paymentMethodId;
+        if (entry.paymentMethodId == pm.id &&
+            (entry.deductsRealBalance || isTransferToOther)) {
+          realBalance -= entry.amount;
+        }
+        if (isTransferToOther && entry.destinationPaymentMethodId == pm.id) {
+          realBalance += entry.amount;
+        }
+      } else if (entry.entryType == 'transfer' && entry.deductsRealBalance) {
+        if (entry.paymentMethodId == pm.id) {
+          realBalance -= entry.amount;
+        }
+        if (entry.destinationPaymentMethodId == pm.id) {
+          realBalance += entry.amount;
+        }
+      }
+    }
+
+    final savingMap = <int, int>{};
+    for (final entry in allSavingEntries) {
+      if (entry.entryType == 'transfer') {
+        if (entry.paymentMethodId == pm.id) {
+          savingMap[entry.savingGoalId] =
+              (savingMap[entry.savingGoalId] ?? 0) - entry.amount;
+        }
+        if (entry.destinationPaymentMethodId == pm.id) {
+          savingMap[entry.savingGoalId] =
+              (savingMap[entry.savingGoalId] ?? 0) + entry.amount;
+        }
+      } else if (entry.paymentMethodId == pm.id) {
+        final delta =
+            entry.entryType == 'withdraw' ? -entry.amount : entry.amount;
+        savingMap[entry.savingGoalId] =
+            (savingMap[entry.savingGoalId] ?? 0) + delta;
+      }
+    }
+    for (final tx in allTx) {
+      if (excludeTransactionId != null && tx.id == excludeTransactionId) {
+        continue;
+      }
+      if (tx.type != 'expense' || tx.savingGoalId == null) continue;
+      savingMap[tx.savingGoalId!] =
+          (savingMap[tx.savingGoalId!] ?? 0) - tx.amount;
+    }
+
+    var totalSaving = 0;
+    for (final v in savingMap.values) {
+      if (v > 0) totalSaving += v;
+    }
+
+    return PaymentMethodBalanceSummary(
+      paymentMethod: pm,
+      realBalance: realBalance,
+      totalSavingAllocated: totalSaving,
+      freeBalance: realBalance - totalSaving,
+      savingBreakdowns: const [],
+    );
+  }
+
+  /// Menyimpan banyak pengeluaran sekaligus secara atomik (dipakai oleh Scan Struk mode Pecah Item).
+  /// Jika total keseluruhan melebihi saldo yang tersedia, TIDAK ADA satupun item yang tersimpan.
+  Future<void> addExpenseBatch({
+    required DateTime date,
+    required int paymentMethodId,
+    required List<({String description, int categoryId, int amount})> items,
+  }) async {
+    if (items.isEmpty) {
+      throw const FinanceValidationException(
+        'Minimal 1 item pengeluaran wajib dipilih.',
+      );
+    }
+    var totalAmount = 0;
+    for (final item in items) {
+      if (item.amount <= 0) {
+        throw const FinanceValidationException(
+          'Nominal setiap item pengeluaran harus lebih dari 0.',
+        );
+      }
+      totalAmount += item.amount;
+    }
+
+    await _validateExpenseBalance(
+      paymentMethodId: paymentMethodId,
+      date: date,
+      amount: totalAmount,
+    );
+
+    final cats = {
+      for (final c in await getCategories(type: 'expense', includeInactive: true))
+        c.id: c,
+    };
+    for (final item in items) {
+      if (!cats.containsKey(item.categoryId)) {
+        throw const FinanceValidationException(
+          'Tipe kategori tidak sesuai dengan transaksi pengeluaran.',
+        );
+      }
+    }
+
+    final dateIso = Formatters.isoDate(date);
+    await db.transaction(() async {
+      for (final item in items) {
+        final cat = cats[item.categoryId]!;
+        await db.into(db.transactions).insert(
+              TransactionsCompanion.insert(
+                type: 'expense',
+                date: dateIso,
+                description: item.description.trim().isEmpty
+                    ? cat.name
+                    : item.description.trim(),
+                categoryId: item.categoryId,
+                amount: item.amount,
+                paymentMethodId: paymentMethodId,
+                savingGoalId: const Value(null),
+              ),
+            );
+      }
+    });
+  }
+
   Future<int> addTransaction({
     required String type,
     required DateTime date,
@@ -713,6 +928,15 @@ class FinanceRepository {
           'Saldo saving "${goal.name}" di ${pm.name} hanya tersedia ${Formatters.rupiah(avail)}.',
         );
       }
+    }
+
+    if (type == 'expense') {
+      await _validateExpenseBalance(
+        paymentMethodId: paymentMethodId,
+        date: date,
+        amount: amount,
+        savingGoalId: effectiveSavingGoalId,
+      );
     }
 
     return db.into(db.transactions).insert(
@@ -767,6 +991,16 @@ class FinanceRepository {
           'Saldo saving "${goal.name}" di ${pm.name} hanya tersedia ${Formatters.rupiah(avail)}.',
         );
       }
+    }
+
+    if (type == 'expense') {
+      await _validateExpenseBalance(
+        paymentMethodId: paymentMethodId,
+        date: date,
+        amount: amount,
+        savingGoalId: effectiveSavingGoalId,
+        excludeTransactionId: id,
+      );
     }
 
     await (db.update(db.transactions)..where((t) => t.id.equals(id))).write(

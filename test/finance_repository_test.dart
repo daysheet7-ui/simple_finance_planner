@@ -621,4 +621,124 @@ void main() {
     expect(Formatters.terbilangRupiah(7500000), 'Tujuh Juta Lima Ratus Ribu Rupiah');
     expect(Formatters.terbilangRupiah(-250000), 'Minus Dua Ratus Lima Puluh Ribu Rupiah');
   });
+
+  test('Validasi ketat pengeluaran tidak boleh melebihi saldo real maupun saldo bebas (anti minus)', () async {
+    final bcaId = await repo.createPaymentMethod(
+      name: 'BCA',
+      initialBalance: 1000000,
+      initialBalanceDate: DateTime(2026, 12, 1),
+    );
+    final needsCat =
+        (await repo.getCategories(type: 'expense', expenseSubType: 'needs'))
+            .first;
+
+    // 1. Pengeluaran melebihi saldo real (1.5jt > 1jt) HARUS ditolak & saldo tidak berubah!
+    await expectLater(
+      repo.addTransaction(
+        type: 'expense',
+        date: DateTime(2026, 12, 10),
+        description: 'Beli HP melebihi saldo',
+        categoryId: needsCat.id,
+        amount: 1500000,
+        paymentMethodId: bcaId,
+      ),
+      throwsA(
+        isA<FinanceValidationException>().having(
+          (e) => e.message,
+          'message',
+          contains('tidak mencukupi'),
+        ),
+      ),
+    );
+    var bca = (await repo.getPaymentMethodBalances())
+        .firstWhere((b) => b.paymentMethod.id == bcaId);
+    expect(bca.realBalance, 1000000);
+
+    // 2. Alokasikan 600rb ke Saving -> saldo bebas tinggal 400rb, saldo real 1jt
+    final goalId = await repo.createSavingGoal(
+      name: 'Dana Darurat',
+      targetAmount: 5000000,
+    );
+    await repo.addSavingEntry(
+      date: DateTime(2026, 12, 11),
+      description: 'Sisihkan saving',
+      savingGoalId: goalId,
+      amount: 600000,
+      paymentMethodId: bcaId,
+    );
+
+    // Pengeluaran biasa 500rb (> saldo bebas 400rb) tanpa "Pakai Saldo Saving" HARUS ditolak!
+    await expectLater(
+      repo.addTransaction(
+        type: 'expense',
+        date: DateTime(2026, 12, 12),
+        description: 'Belanja melebihi saldo bebas',
+        categoryId: needsCat.id,
+        amount: 500000,
+        paymentMethodId: bcaId,
+      ),
+      throwsA(
+        isA<FinanceValidationException>().having(
+          (e) => e.message,
+          'message',
+          contains('Saldo bebas'),
+        ),
+      ),
+    );
+
+    // Pengeluaran biasa 300rb (<= saldo bebas 400rb) HARUS berhasil -> sisa bebas 100rb, real 700rb
+    final txId = await repo.addTransaction(
+      type: 'expense',
+      date: DateTime(2026, 12, 12),
+      description: 'Makan & belanja',
+      categoryId: needsCat.id,
+      amount: 300000,
+      paymentMethodId: bcaId,
+    );
+    bca = (await repo.getPaymentMethodBalances())
+        .firstWhere((b) => b.paymentMethod.id == bcaId);
+    expect(bca.realBalance, 700000);
+    expect(bca.freeBalance, 100000);
+
+    // 3. Edit pengeluaran 300rb -> 400rb (pas saldo bebas awal 400rb) HARUS berhasil!
+    await repo.updateTransaction(
+      id: txId,
+      type: 'expense',
+      date: DateTime(2026, 12, 12),
+      description: 'Makan & belanja (revisi)',
+      categoryId: needsCat.id,
+      amount: 400000,
+      paymentMethodId: bcaId,
+    );
+    // Edit ke 450rb (> 400rb) HARUS ditolak!
+    await expectLater(
+      repo.updateTransaction(
+        id: txId,
+        type: 'expense',
+        date: DateTime(2026, 12, 12),
+        description: 'Makan & belanja (over)',
+        categoryId: needsCat.id,
+        amount: 450000,
+        paymentMethodId: bcaId,
+      ),
+      throwsA(isA<FinanceValidationException>()),
+    );
+
+    // 4. Batch Scan Struk Pecah Item melebihi sisa saldo bebas (0) -> ditolak atomik, 0 item tersimpan!
+    await expectLater(
+      repo.addExpenseBatch(
+        date: DateTime(2026, 12, 13),
+        paymentMethodId: bcaId,
+        items: [
+          (description: 'Item A', categoryId: needsCat.id, amount: 50000),
+          (description: 'Item B', categoryId: needsCat.id, amount: 50000),
+        ],
+      ),
+      throwsA(isA<FinanceValidationException>()),
+    );
+    bca = (await repo.getPaymentMethodBalances())
+        .firstWhere((b) => b.paymentMethod.id == bcaId);
+    expect(bca.realBalance, 600000);
+    expect(bca.freeBalance, 0);
+  });
 }

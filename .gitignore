@@ -33,6 +33,7 @@ migrate_working_dir/
 /build/
 /coverage/
 /release/
+/poster/
 
 # Symbolication related
 app.*.symbols

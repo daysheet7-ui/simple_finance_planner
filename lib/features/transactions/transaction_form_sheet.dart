@@ -388,7 +388,9 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                       (b) => DropdownMenuItem<int>(
                         value: b.paymentMethod.id,
                         child: Text(
-                          '${b.paymentMethod.name} (Saldo: ${Formatters.rupiah(b.realBalance)})',
+                          b.totalSavingAllocated > 0 && _type == 'expense'
+                              ? '${b.paymentMethod.name} (Bebas: ${Formatters.rupiah(b.freeBalance)} • Total: ${Formatters.rupiah(b.realBalance)})'
+                              : '${b.paymentMethod.name} (Saldo: ${Formatters.rupiah(b.realBalance)})',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -406,6 +408,88 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                 validator: (val) =>
                     val == null ? 'Pilih payment method terlebih dahulu' : null,
               ),
+
+              // Live warning box jika nominal pengeluaran melebihi saldo yang bisa dipakai
+              if (_type == 'expense' && _selectedPaymentMethodId != null)
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _amountCtrl,
+                  builder: (context, _, _) {
+                    final enteredAmount = Formatters.parseRupiah(_amountCtrl.text);
+                    if (enteredAmount <= 0) return const SizedBox.shrink();
+                    final pickedList = balances.where(
+                      (b) => b.paymentMethod.id == _selectedPaymentMethodId,
+                    );
+                    if (pickedList.isEmpty) return const SizedBox.shrink();
+                    final picked = pickedList.first;
+                    if (Formatters.isoDate(_selectedDate)
+                            .compareTo(picked.paymentMethod.initialBalanceDate) <
+                        0) {
+                      return const SizedBox.shrink();
+                    }
+                    // Jika sedang edit transaksi expense di payment method yang sama, kembalikan nominal lamanya dulu
+                    var oldCredit = 0;
+                    final existingTx = widget.existingItem?.transaction;
+                    if (existingTx != null &&
+                        existingTx.type == 'expense' &&
+                        existingTx.paymentMethodId == _selectedPaymentMethodId &&
+                        existingTx.date.compareTo(
+                              picked.paymentMethod.initialBalanceDate,
+                            ) >=
+                            0) {
+                      oldCredit = existingTx.amount;
+                    }
+                    final availReal = picked.realBalance + oldCredit;
+                    final availFree = picked.freeBalance +
+                        (existingTx?.savingGoalId == null ? oldCredit : 0);
+
+                    String? warningMsg;
+                    if (enteredAmount > availReal) {
+                      final kurang = enteredAmount - availReal;
+                      warningMsg =
+                          'Uang kurang ${Formatters.rupiah(kurang)}! Saldo ${picked.paymentMethod.name} hanya ${Formatters.rupiah(availReal)}.';
+                    } else if (!_useSaving && enteredAmount > availFree) {
+                      final kurang = enteredAmount - availFree;
+                      warningMsg =
+                          'Saldo bebas ${picked.paymentMethod.name} hanya ${Formatters.rupiah(availFree)} (kurang ${Formatters.rupiah(kurang)}). Sisanya terkunci di Saving — aktifkan "Pakai Saldo Saving?" jika ingin memakainya.';
+                    }
+                    if (warningMsg == null) return const SizedBox.shrink();
+
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Container(
+                        padding: const EdgeInsets.all(11),
+                        decoration: BoxDecoration(
+                          color: AppColors.expense.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.expense.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 18,
+                              color: AppColors.expense,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                warningMsg,
+                                style: const TextStyle(
+                                  color: AppColors.expense,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
 
               // Opsi Pakai Saldo Saving (khusus Expenses) + Hide/Show Lokasi Saldo Saving
               if (_type == 'expense') ...[
@@ -767,21 +851,64 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
       if (mounted) Navigator.pop(context);
     } on FinanceValidationException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message),
-            backgroundColor: AppColors.expense,
-          ),
+        await _showValidationAlert(
+          title: e.message.toLowerCase().contains('saldo')
+              ? 'Saldo Tidak Mencukupi'
+              : 'Tidak Dapat Menyimpan',
+          message: e.message,
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan transaksi: $e')),
+        await _showValidationAlert(
+          title: 'Gagal Menyimpan Transaksi',
+          message: '$e',
         );
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  Future<void> _showValidationAlert({
+    required String title,
+    required String message,
+  }) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: AppColors.expense.withValues(alpha: 0.12),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.account_balance_wallet_outlined,
+            color: AppColors.expense,
+            size: 26,
+          ),
+        ),
+        title: Text(
+          title,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          message,
+          style: const TextStyle(height: 1.4),
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.expense,
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Mengerti'),
+          ),
+        ],
+      ),
+    );
   }
 }
