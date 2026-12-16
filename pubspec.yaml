@@ -2,7 +2,7 @@ name: simple_financial_planner
 description: "Offline-first personal financial planner with SQLite, saving goals, budgeting, Excel and PDF export."
 publish_to: 'none'
 
-version: 1.1.0+9
+version: 1.1.0+10
 
 environment:
   sdk: ^3.14.2
