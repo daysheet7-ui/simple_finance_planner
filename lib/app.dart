@@ -37,6 +37,7 @@ class SimpleFinancialPlannerApp extends ConsumerWidget {
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
       locale: appStrings.locale,
+      scrollBehavior: const _SolidEdgeScrollBehavior(),
       builder: (context, child) {
         // Batasi ekstrem font-scaling sistem secara adaptif berdasarkan lebar layar
         // (maks 1.10x di layar ultra-kecil <350dp, maks 1.22x di layar standar/besar)
@@ -516,5 +517,25 @@ class _QuickCatatTile extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Hilangkan efek rubber-stretch overscroll Android 12+ agar saat scroll mentok
+/// di batas bawah/atas, layar berhenti kokoh tanpa melar/terangkat naik.
+class _SolidEdgeScrollBehavior extends MaterialScrollBehavior {
+  const _SolidEdgeScrollBehavior();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return child;
+  }
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const ClampingScrollPhysics();
   }
 }

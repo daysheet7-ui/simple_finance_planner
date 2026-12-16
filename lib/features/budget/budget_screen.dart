@@ -148,15 +148,17 @@ class BudgetScreen extends ConsumerWidget {
     ];
 
     return ListView.builder(
-      physics: const AlwaysScrollableScrollPhysics(),
+      physics: const ClampingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
       cacheExtent: 650,
       padding: EdgeInsets.fromLTRB(
         ResponsiveLayout.horizontalPadding(context),
         8,
         ResponsiveLayout.horizontalPadding(context),
         ResponsiveLayout.isTabletOrLarger(context)
-            ? 36
-            : MediaQuery.paddingOf(context).bottom + 94,
+            ? 28
+            : MediaQuery.paddingOf(context).bottom + 14,
       ),
       itemCount: items.length,
       itemBuilder: (ctx, idx) => ResponsiveSliverItem(

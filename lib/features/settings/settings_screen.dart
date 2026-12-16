@@ -83,11 +83,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: ListView(
+        physics: const ClampingScrollPhysics(),
         cacheExtent: 650,
         padding: EdgeInsets.only(
           bottom: ResponsiveLayout.isTabletOrLarger(context)
-              ? 40
-              : MediaQuery.paddingOf(context).bottom + 98,
+              ? 32
+              : MediaQuery.paddingOf(context).bottom + 14,
         ),
         children: [
           // Header Profil menyatu mulus dengan latar hijau Livin' (tanpa kotak pemisah kasar)

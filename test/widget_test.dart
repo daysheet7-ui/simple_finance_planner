@@ -8,6 +8,7 @@ import 'package:simple_financial_planner/app.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/stacked_bank_card_deck.dart';
 import 'package:simple_financial_planner/data/database/app_database.dart';
+import 'package:simple_financial_planner/data/repositories/finance_repository.dart';
 import 'package:simple_financial_planner/features/dashboard/widgets/planned_actual_bar_chart.dart';
 import 'package:simple_financial_planner/providers/app_providers.dart';
 
@@ -112,7 +113,10 @@ void main() {
     await tester.tap(find.text('Pecah Item (5)'));
     await tester.pumpAndSettle();
     expect(find.text('Tambah Item Lain'), findsOneWidget);
-    // Uji tombol Batal membersihkan hasil scan
+    // Uji tombol Batal tidak ketutupan navbar & membersihkan hasil scan
+    final scanNavRect = tester.getRect(find.byType(ModernBottomNavBar));
+    final batalRect = tester.getRect(find.text('Batal'));
+    expect(batalRect.bottom, lessThanOrEqualTo(scanNavRect.top - 4.0));
     await tester.tap(find.text('Batal'));
     await tester.pumpAndSettle();
     expect(find.text('INDOMARET SUDIRMAN 2'), findsNothing);
@@ -164,14 +168,44 @@ void main() {
     await tester.pumpAndSettle();
 
     // Tab Aktivitas & kembali ke Beranda
-    for (final label in ['Aktivitas', 'Beranda']) {
-      await tester.tap(find.descendant(
-        of: find.byType(ModernBottomNavBar),
-        matching: find.text(label),
-      ));
-      await tester.pumpAndSettle();
-    }
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Aktivitas'),
+    ));
+    await tester.pumpAndSettle();
+
+    // Verifikasi posisi FAB (+) di tab Aktivitas: tepat di atas kapsul toolbar (14px), tidak terlalu tinggi & tidak overlap
+    final navRect = tester.getRect(find.byType(ModernBottomNavBar));
+    final fabIconFinder = find.byWidgetPredicate(
+      (w) => w is Icon && w.icon == Icons.add_rounded && w.size == 27,
+    );
+    final fabCircleFinder = find.ancestor(
+      of: fabIconFinder,
+      matching: find.byType(InkWell),
+    ).first;
+    final fabCircleRect = tester.getRect(fabCircleFinder);
+    final fabCircleGap = navRect.top - fabCircleRect.bottom;
+    expect(fabCircleGap, greaterThanOrEqualTo(10.0));
+    expect(fabCircleGap, lessThanOrEqualTo(20.0));
+
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Beranda'),
+    ));
+    await tester.pumpAndSettle();
     expect(find.text('Dompet'), findsOneWidget);
+
+    // Scroll Beranda ke paling bawah & cek jarak Copyright ke kapsul toolbar rapi tanpa space kosong berlebih
+    final dashList = find.byType(ListView).first;
+    final dashScrollable = tester.state<ScrollableState>(
+      find.descendant(of: dashList, matching: find.byType(Scrollable)).first,
+    );
+    dashScrollable.position.jumpTo(dashScrollable.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    final copyrightRect = tester.getRect(find.textContaining('Copyright'));
+    final copyrightGap = navRect.top - copyrightRect.bottom;
+    expect(copyrightGap, greaterThanOrEqualTo(10.0));
+    expect(copyrightGap, lessThanOrEqualTo(32.0));
   });
 
   testWidgets('Tablet layout (900x800) uses NavigationRail without overflow',
@@ -234,5 +268,85 @@ void main() {
       ));
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets(
+      'Tapping item in Beranda Aktivitas Terbaru opens Detail Sheet with Ubah Data & Hapus actions',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final repo = FinanceRepository(testDb);
+    final methods = await repo.getPaymentMethods();
+    final incomeCats = await repo.getCategories(type: 'income');
+    final expenseCats = await repo.getCategories(type: 'expense');
+    final today = DateTime.now();
+
+    await repo.addTransaction(
+      type: 'income',
+      date: today,
+      description: 'Bonus Proyek UI',
+      categoryId: incomeCats.first.id,
+      amount: 1000000,
+      paymentMethodId: methods.first.id,
+    );
+    await repo.addTransaction(
+      type: 'expense',
+      date: today,
+      description: 'Belanja Bahan Masakan Mingguan',
+      categoryId: expenseCats.first.id,
+      amount: 90000,
+      paymentMethodId: methods.first.id,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+        ],
+        child: const SimpleFinancialPlannerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Scroll Beranda ke paling bawah agar Aktivitas Terbaru tampil
+    final dashList = find.byType(ListView).first;
+    final dashScrollable = tester.state<ScrollableState>(
+      find.descendant(of: dashList, matching: find.byType(Scrollable)).first,
+    );
+    dashScrollable.position.jumpTo(dashScrollable.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Belanja Bahan Masakan Mingguan'), findsOneWidget);
+
+    // Klik item aktivitas -> buka Detail Transaksi
+    await tester.tap(find.text('Belanja Bahan Masakan Mingguan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Detail Transaksi'), findsOneWidget);
+    expect(find.text('Ubah Data'), findsOneWidget);
+    expect(find.text('Hapus'), findsOneWidget);
+
+    // Uji tombol Ubah Data membuka form edit
+    await tester.tap(find.text('Ubah Data'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Transaksi'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded).first);
+    await tester.pumpAndSettle();
+
+    // Klik lagi lalu hapus lewat Detail Transaksi
+    await tester.tap(find.text('Belanja Bahan Masakan Mingguan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hapus'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hapus Transaksi?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Hapus'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Belanja Bahan Masakan Mingguan'), findsNothing);
   });
 }

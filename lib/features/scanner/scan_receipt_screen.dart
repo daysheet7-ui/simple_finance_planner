@@ -562,13 +562,14 @@ TERIMA KASIH
         children: [
           Expanded(
             child: ListView(
+              physics: const ClampingScrollPhysics(),
               padding: EdgeInsets.fromLTRB(
                 ResponsiveLayout.horizontalPadding(context),
                 8,
                 ResponsiveLayout.horizontalPadding(context),
                 widget.embedded
-                    ? MediaQuery.paddingOf(context).bottom + 96
-                    : 28,
+                    ? MediaQuery.paddingOf(context).bottom + 16
+                    : 24,
               ),
               children: [
                 Center(
@@ -1393,7 +1394,7 @@ TERIMA KASIH
                 16,
                 12,
                 16,
-                widget.embedded ? 74 : 14,
+                widget.embedded ? 10 : 14,
               ),
               decoration: BoxDecoration(
                 color: isDark ? AppColors.darkSurface : Colors.white,

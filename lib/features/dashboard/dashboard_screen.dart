@@ -16,6 +16,7 @@ import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
 import '../saving/saving_screen.dart';
 import '../statement/bank_statement_screen.dart';
+import '../transactions/activity_detail_sheet.dart';
 import '../transactions/transaction_form_sheet.dart';
 import 'home_accounts_config_screen.dart';
 import 'widgets/category_bar_chart.dart';
@@ -30,6 +31,13 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   String _selectedAccountTab = 'Semua';
+  final _recentActivitiesScrollCtrl = ScrollController();
+
+  @override
+  void dispose() {
+    _recentActivitiesScrollCtrl.dispose();
+    super.dispose();
+  }
 
   static const _accountTabs = [
     ('Semua', 'wallet'),
@@ -213,7 +221,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
               ),
           (_) => const Padding(
-                padding: EdgeInsets.only(top: 20),
+                padding: EdgeInsets.only(top: 14),
                 child: DaysheetCopyrightFooter(),
               ),
         ],
@@ -241,13 +249,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: RefreshIndicator(
           onRefresh: () async => notifyDataChanged(ref),
           child: ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
+            physics: const ClampingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
             cacheExtent: 650,
             padding: EdgeInsets.fromLTRB(
               hPad,
               10,
               hPad,
-              isWide ? 36 : MediaQuery.paddingOf(context).bottom + 94,
+              isWide ? 24 : MediaQuery.paddingOf(context).bottom + 12,
             ),
             itemCount: dashboardItems.length,
             itemBuilder: (ctx, idx) => ResponsiveSliverItem(
@@ -1597,22 +1607,44 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 return Column(
                   children: [
                     if (index > 0) const Divider(height: 1),
-                    _buildRecentActivityRow(theme, activities[index]),
+                    _buildRecentActivityRow(context, theme, activities[index]),
                   ],
                 );
               }),
             )
           else
             SizedBox(
-              height: 5 * 76.0,
-              child: Scrollbar(
-                thumbVisibility: true,
-                child: ListView.separated(
-                  physics: const ClampingScrollPhysics(),
-                  itemCount: activities.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) =>
-                      _buildRecentActivityRow(theme, activities[index]),
+              // Persis 5 baris (75px) + 4 divider (1px) = 379px tanpa ruang kosong bawah
+              height: 5 * 75.0 + 4.0,
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                removeBottom: true,
+                removeLeft: true,
+                removeRight: true,
+                child: RawScrollbar(
+                  controller: _recentActivitiesScrollCtrl,
+                  thumbVisibility: true,
+                  thickness: 4.5,
+                  radius: const Radius.circular(999),
+                  padding: EdgeInsets.zero,
+                  mainAxisMargin: 0,
+                  crossAxisMargin: 0,
+                  thumbColor: isDark
+                      ? Colors.white.withValues(alpha: 0.28)
+                      : AppColors.primary.withValues(alpha: 0.30),
+                  child: ListView.separated(
+                    controller: _recentActivitiesScrollCtrl,
+                    padding: const EdgeInsets.only(right: 12),
+                    physics: const ClampingScrollPhysics(),
+                    itemCount: activities.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (itemCtx, index) => _buildRecentActivityRow(
+                      itemCtx,
+                      theme,
+                      activities[index],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1621,7 +1653,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildRecentActivityRow(ThemeData theme, ActivityFeedItem item) {
+  Widget _buildRecentActivityRow(
+    BuildContext context,
+    ThemeData theme,
+    ActivityFeedItem item,
+  ) {
     final isIncome = item.activityType == ActivityType.income;
     final isSaving = item.activityType == ActivityType.saving;
     final isSavingWithdraw = item.activityType == ActivityType.savingWithdraw;
@@ -1636,10 +1672,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final prefix =
         isIncome ? '+' : ((isSaving || isSavingTransfer) ? '' : '-');
 
-    return SizedBox(
-      height: 75,
-      child: Row(
-        children: [
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => showActivityDetailByFeedItem(context, ref, item),
+        child: SizedBox(
+          height: 75,
+          child: Row(
+            children: [
           Container(
             width: 42,
             height: 42,
@@ -1743,6 +1784,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ],
           ),
         ],
+      ),
+    ),
       ),
     );
   }

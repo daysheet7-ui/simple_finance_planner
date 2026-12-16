@@ -9,7 +9,9 @@ import '../../core/widgets/rooster_bank_icon.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
 import '../../providers/app_providers.dart';
+import '../saving/saving_screen.dart';
 import '../scanner/scan_receipt_screen.dart';
+import 'activity_detail_sheet.dart';
 import 'transaction_form_sheet.dart';
 
 enum _TxKindFilter { all, income, needs, wants }
@@ -320,7 +322,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ),
       floatingActionButton: Padding(
         padding: EdgeInsets.only(
-          bottom: isWide ? 0 : MediaQuery.paddingOf(context).bottom + 64,
+          bottom: isWide
+              ? 0
+              : (MediaQuery.paddingOf(context).bottom -
+                      MediaQuery.viewPaddingOf(context).bottom -
+                      2)
+                  .clamp(0.0, double.infinity),
         ),
         child: _TxMiniSpeedDialFab(
           dateSuffix: _selectedDate != null
@@ -464,13 +471,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         (isEmpty ? 1 : (visibleTx.length + visibleSavings.length));
 
     return ListView.builder(
-      physics: const AlwaysScrollableScrollPhysics(),
+      physics: const ClampingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
       cacheExtent: 650,
       padding: EdgeInsets.fromLTRB(
         ResponsiveLayout.horizontalPadding(context),
         6,
         ResponsiveLayout.horizontalPadding(context),
-        MediaQuery.paddingOf(context).bottom + 150,
+        MediaQuery.paddingOf(context).bottom + 76,
       ),
       itemCount: totalCount,
       itemBuilder: (ctx, index) {
@@ -531,7 +540,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               isSelected: isSelected,
               onToggleSelect: () => _toggleTxSelection(item.transaction.id),
               onLongPress: () => _toggleTxSelection(item.transaction.id),
-              onTap: () => _openForm(
+              onTap: () => showTransactionDetailSheet(ctx, ref, item),
+              onEdit: () => _openForm(
                 ctx,
                 initialType: item.transaction.type,
                 existing: item,
@@ -550,6 +560,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             isSelected: isSavSelected,
             onToggleSelect: () => _toggleSavingSelection(savItem.entry.id),
             onLongPress: () => _toggleSavingSelection(savItem.entry.id),
+            onTap: () => showSavingDetailSheet(ctx, ref, savItem),
+            onEdit: savItem.entry.entryType == 'transfer'
+                ? null
+                : () => SavingScreen.openEditSavingEntrySheet(
+                      ctx,
+                      ref,
+                      existing: savItem,
+                    ),
             onDelete: () => _confirmDeleteSaving(ctx, savItem),
           ),
         );
@@ -1711,6 +1729,7 @@ class _ActivityTxTile extends StatelessWidget {
     required this.item,
     required this.onTap,
     required this.onDelete,
+    this.onEdit,
     this.selectionMode = false,
     this.isSelected = false,
     this.onToggleSelect,
@@ -1719,6 +1738,7 @@ class _ActivityTxTile extends StatelessWidget {
 
   final TransactionViewItem item;
   final VoidCallback onTap;
+  final VoidCallback? onEdit;
   final VoidCallback onDelete;
   final bool selectionMode;
   final bool isSelected;
@@ -1858,7 +1878,7 @@ class _ActivityTxTile extends StatelessWidget {
                   ),
                   onSelected: (v) {
                     if (v == 'edit') {
-                      onTap();
+                      (onEdit ?? onTap)();
                     } else if (v == 'delete') {
                       onDelete();
                     }
@@ -1940,6 +1960,8 @@ class _ActivitySavingTile extends StatelessWidget {
   const _ActivitySavingTile({
     required this.item,
     required this.onDelete,
+    this.onTap,
+    this.onEdit,
     this.selectionMode = false,
     this.isSelected = false,
     this.onToggleSelect,
@@ -1947,6 +1969,8 @@ class _ActivitySavingTile extends StatelessWidget {
   });
   final SavingEntryViewItem item;
   final VoidCallback onDelete;
+  final VoidCallback? onTap;
+  final VoidCallback? onEdit;
   final bool selectionMode;
   final bool isSelected;
   final VoidCallback? onToggleSelect;
@@ -1983,7 +2007,7 @@ class _ActivitySavingTile extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: selectionMode ? onToggleSelect : null,
+        onTap: selectionMode ? onToggleSelect : onTap,
         onLongPress: selectionMode ? null : onLongPress,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
@@ -2091,10 +2115,25 @@ class _ActivitySavingTile extends StatelessWidget {
                         .withValues(alpha: 0.75),
                   ),
                   onSelected: (v) {
-                    if (v == 'delete') onDelete();
+                    if (v == 'edit') {
+                      onEdit?.call();
+                    } else if (v == 'delete') {
+                      onDelete();
+                    }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
+                  itemBuilder: (_) => [
+                    if (onEdit != null)
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit_outlined, size: 17),
+                            SizedBox(width: 10),
+                            Text('Edit'),
+                          ],
+                        ),
+                      ),
+                    const PopupMenuItem(
                       value: 'delete',
                       child: Row(
                         children: [
@@ -2297,31 +2336,52 @@ class _TxMiniSpeedDialFabState extends State<_TxMiniSpeedDialFab> {
                 )
               : const SizedBox.shrink(key: ValueKey('tx_fab_closed')),
         ),
-        Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () => setState(() => _expanded = !_expanded),
-            child: Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: AppColors.brandGradient(context),
-                boxShadow: AppColors.brandGlowShadow(context),
-              ),
-              child: AnimatedRotation(
-                duration: const Duration(milliseconds: 220),
-                turns: _expanded ? 0.125 : 0.0,
-                child: const Icon(
-                  Icons.add_rounded,
-                  color: Colors.white,
-                  size: 26,
+        Builder(
+          builder: (ctx) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            return Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isDark ? AppColors.primaryLight : Colors.white,
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.22)
+                          : const Color(0xFFB0E4D2),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: isDark
+                            ? Colors.black.withValues(alpha: 0.42)
+                            : const Color(0xFF064E3B).withValues(alpha: 0.22),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: AnimatedRotation(
+                    duration: const Duration(milliseconds: 220),
+                    turns: _expanded ? 0.125 : 0.0,
+                    child: Icon(
+                      Icons.add_rounded,
+                      color: isDark
+                          ? const Color(0xFF052019)
+                          : AppColors.primaryDeep,
+                      size: 27,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ],
     );

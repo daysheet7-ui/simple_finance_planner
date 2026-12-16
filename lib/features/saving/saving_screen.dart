@@ -14,6 +14,20 @@ import '../../providers/app_providers.dart';
 class SavingScreen extends ConsumerWidget {
   const SavingScreen({super.key});
 
+  /// Helper publik agar halaman lain (Beranda / Aktivitas) bisa membuka form edit
+  /// Setoran atau Withdraw Saving secara langsung.
+  static Future<void> openEditSavingEntrySheet(
+    BuildContext context,
+    WidgetRef ref, {
+    required SavingEntryViewItem existing,
+  }) {
+    return const SavingScreen()._openSavingEntryForm(
+      context,
+      ref,
+      existing: existing,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final goalsAsync = ref.watch(savingGoalSummariesProvider);
@@ -2336,31 +2350,52 @@ class _ExpandableMiniActionFabState extends State<_ExpandableMiniActionFab> {
                 )
               : const SizedBox.shrink(key: ValueKey('saving_fab_closed')),
         ),
-        Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () => setState(() => _expanded = !_expanded),
-            child: Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: AppColors.brandGradient(context),
-                boxShadow: AppColors.brandGlowShadow(context),
-              ),
-              child: AnimatedRotation(
-                duration: const Duration(milliseconds: 220),
-                turns: _expanded ? 0.125 : 0.0,
-                child: const Icon(
-                  Icons.add_rounded,
-                  color: Colors.white,
-                  size: 26,
+        Builder(
+          builder: (ctx) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            return Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isDark ? AppColors.primaryLight : Colors.white,
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.22)
+                          : const Color(0xFFB0E4D2),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: isDark
+                            ? Colors.black.withValues(alpha: 0.42)
+                            : const Color(0xFF064E3B).withValues(alpha: 0.22),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: AnimatedRotation(
+                    duration: const Duration(milliseconds: 220),
+                    turns: _expanded ? 0.125 : 0.0,
+                    child: Icon(
+                      Icons.add_rounded,
+                      color: isDark
+                          ? const Color(0xFF052019)
+                          : AppColors.primaryDeep,
+                      size: 27,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ],
     );

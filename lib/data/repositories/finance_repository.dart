@@ -690,6 +690,35 @@ class FinanceRepository {
         .toList();
   }
 
+  Future<SavingEntryViewItem?> getSavingEntryViewItemById(int id) async {
+    final entry = await (db.select(db.savingEntries)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+    if (entry == null) return null;
+
+    final goal = await (db.select(db.savingGoals)
+          ..where((t) => t.id.equals(entry.savingGoalId)))
+        .getSingleOrNull();
+    final pm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(entry.paymentMethodId)))
+        .getSingleOrNull();
+    if (goal == null || pm == null) return null;
+
+    PaymentMethod? destPm;
+    if (entry.destinationPaymentMethodId != null) {
+      destPm = await (db.select(db.paymentMethods)
+            ..where((t) => t.id.equals(entry.destinationPaymentMethodId!)))
+          .getSingleOrNull();
+    }
+
+    return SavingEntryViewItem(
+      entry: entry,
+      goal: goal,
+      paymentMethod: pm,
+      destinationPaymentMethod: destPm,
+    );
+  }
+
   // ===========================================================================
   // TRANSACTIONS (INCOME & EXPENSES)
   // ===========================================================================
@@ -1082,6 +1111,34 @@ class FinanceRepository {
         savingGoal: tx.savingGoalId != null ? goals[tx.savingGoalId!] : null,
       );
     }).toList();
+  }
+
+  Future<TransactionViewItem?> getTransactionViewItemById(int id) async {
+    final tx = await (db.select(db.transactions)..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+    if (tx == null) return null;
+
+    final cat = await (db.select(db.categories)
+          ..where((t) => t.id.equals(tx.categoryId)))
+        .getSingleOrNull();
+    final pm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(tx.paymentMethodId)))
+        .getSingleOrNull();
+    if (cat == null || pm == null) return null;
+
+    SavingGoal? goal;
+    if (tx.savingGoalId != null) {
+      goal = await (db.select(db.savingGoals)
+            ..where((t) => t.id.equals(tx.savingGoalId!)))
+          .getSingleOrNull();
+    }
+
+    return TransactionViewItem(
+      transaction: tx,
+      category: cat,
+      paymentMethod: pm,
+      savingGoal: goal,
+    );
   }
 
   // ===========================================================================

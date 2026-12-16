@@ -314,6 +314,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                 initialValue: activeCats.any((c) => c.id == _selectedCategoryId)
                     ? _selectedCategoryId
                     : null,
+                isExpanded: true,
                 decoration: InputDecoration(
                   labelText: _type == 'income'
                       ? 'Kategori Income'
@@ -324,7 +325,11 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                     .map(
                       (c) => DropdownMenuItem<int>(
                         value: c.id,
-                        child: Text(c.name),
+                        child: Text(
+                          c.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     )
                     .toList(),
@@ -488,31 +493,34 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: const Text(
-                          'Pakai Saldo Saving?',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: const Text(
-                          'Memotong saldo real dompet keuangan & saldo saving target terpilih',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        value: _useSaving,
-                        onChanged: (val) {
-                          setState(() {
-                            _useSaving = val;
-                            if (val) {
-                              _showSavingLocations = true;
-                              if (_selectedSavingGoalId == null &&
-                                  _availableSavings.isNotEmpty) {
-                                _selectedSavingGoalId =
-                                    _availableSavings.first.goal.id;
+                      Material(
+                        type: MaterialType.transparency,
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: const Text(
+                            'Pakai Saldo Saving?',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: const Text(
+                            'Memotong saldo real dompet keuangan & saldo saving target terpilih',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          value: _useSaving,
+                          onChanged: (val) {
+                            setState(() {
+                              _useSaving = val;
+                              if (val) {
+                                _showSavingLocations = true;
+                                if (_selectedSavingGoalId == null &&
+                                    _availableSavings.isNotEmpty) {
+                                  _selectedSavingGoalId =
+                                      _availableSavings.first.goal.id;
+                                }
                               }
-                            }
-                          });
-                        },
+                            });
+                          },
+                        ),
                       ),
                       if (_useSaving) ...[
                         const SizedBox(height: 6),
