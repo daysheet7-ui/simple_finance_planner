@@ -68,7 +68,10 @@ class UpdateService {
       final currentBuild = int.tryParse(pkg.buildNumber) ?? 1;
 
       final response = await http
-          .get(manifestUri!)
+          .get(
+            manifestUri!,
+            headers: const {'Cache-Control': 'no-cache'},
+          )
           .timeout(const Duration(seconds: 5));
 
       if (response.statusCode != 200) {

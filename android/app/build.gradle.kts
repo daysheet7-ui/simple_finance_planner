@@ -74,3 +74,14 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Samakan versionCode antara APK Universal dan Split-per-ABI (hilangkan offset +1000/+2000/+4000)
+// memakai API resmi AGP 9.0 (androidComponents) agar auto-update & timpa install lintas APK konsisten.
+androidComponents {
+    onVariants { variant ->
+        val unifiedCode = flutter.versionCode
+        variant.outputs.forEach { output ->
+            output.versionCode.set(unifiedCode)
+        }
+    }
+}
