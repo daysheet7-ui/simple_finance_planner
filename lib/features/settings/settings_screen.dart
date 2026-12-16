@@ -735,44 +735,384 @@ Future<void> showUpdateDialog(BuildContext context, AppUpdateInfo info) {
   return showDialog<void>(
     context: context,
     barrierDismissible: !info.forceUpdate,
-    builder: (ctx) => AlertDialog(
-      title: Text('Update Tersedia (v${info.latestVersion})'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Versi terpasang: ${info.currentVersion}'),
-          const SizedBox(height: 8),
-          const Text(
-            'Data SQLite lokal Anda tetap aman selama menginstall file update di atas versi lama (tanpa uninstall).',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+    builder: (_) => _InAppUpdateDialog(info: info),
+  );
+}
+
+class _InAppUpdateDialog extends StatefulWidget {
+  const _InAppUpdateDialog({required this.info});
+
+  final AppUpdateInfo info;
+
+  @override
+  State<_InAppUpdateDialog> createState() => _InAppUpdateDialogState();
+}
+
+class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
+  bool _downloading = false;
+  bool _cancelled = false;
+  bool _needsPermission = false;
+  int _receivedBytes = 0;
+  int _totalBytes = -1;
+  String? _downloadedApkPath;
+  String? _errorMessage;
+
+  String _formatMb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(1);
+
+  Future<void> _startInAppUpdate() async {
+    if (!UpdateService.canDownloadAndInstallInApp) {
+      await UpdateService.openDownloadUrl(widget.info.downloadUrl);
+      if (mounted && !widget.info.forceUpdate) {
+        Navigator.pop(context);
+      }
+      return;
+    }
+
+    setState(() {
+      _downloading = true;
+      _cancelled = false;
+      _needsPermission = false;
+      _receivedBytes = 0;
+      _totalBytes = -1;
+      _errorMessage = null;
+    });
+
+    try {
+      final path = await UpdateService.downloadUpdateApk(
+        url: widget.info.downloadUrl,
+        onProgress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            _receivedBytes = received;
+            _totalBytes = total;
+          });
+        },
+        isCancelled: () => _cancelled || !mounted,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _downloadedApkPath = path;
+      });
+      await _launchInstaller(path);
+    } catch (e) {
+      if (!mounted) return;
+      if (UpdateService.isCancelled(e)) {
+        setState(() {
+          _downloading = false;
+          _receivedBytes = 0;
+          _totalBytes = -1;
+        });
+        return;
+      }
+      setState(() {
+        _downloading = false;
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _launchInstaller(String apkPath) async {
+    try {
+      final status = await UpdateService.installDownloadedApk(apkPath);
+      if (!mounted) return;
+      if (status == ApkInstallLaunchStatus.needsPermission) {
+        setState(() {
+          _needsPermission = true;
+          _errorMessage = null;
+        });
+      } else {
+        setState(() {
+          _needsPermission = false;
+          _errorMessage = null;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelled = true;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = widget.info;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final canInApp = UpdateService.canDownloadAndInstallInApp;
+    final hasKnownTotal = _totalBytes > 0;
+    final progress = hasKnownTotal
+        ? (_receivedBytes / _totalBytes).clamp(0.0, 1.0)
+        : null;
+    final percentText =
+        progress != null ? '${(progress * 100).round()}%' : '...';
+
+    return PopScope(
+      canPop: !info.forceUpdate && !_downloading,
+      child: AlertDialog(
+        title: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: const Icon(
+                Icons.system_update_rounded,
+                color: AppColors.primary,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Update Tersedia (v${info.latestVersion})',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Terpasang: ${info.currentVersion}  →  Build ${info.latestBuildNumber}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.darkSurfaceElevated
+                      : AppColors.skySoftCard,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color:
+                        isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.verified_user_rounded,
+                      size: 16,
+                      color:
+                          isDark ? AppColors.primaryLight : AppColors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Data SQLite lokal Anda tetap 100% aman (timpa langsung tanpa uninstall).',
+                        style: TextStyle(
+                          fontSize: 11.8,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (info.changelog.isNotEmpty && !_downloading) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Perubahan baru:',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+                const SizedBox(height: 5),
+                ...info.changelog.map(
+                  (c) => Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(
+                      '• $c',
+                      style: const TextStyle(fontSize: 12.2, height: 1.35),
+                    ),
+                  ),
+                ),
+              ],
+              if (_downloading) ...[
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Mengunduh pembaruan...',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      percentText,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color:
+                            isDark ? AppColors.primaryLight : AppColors.primary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 8,
+                    backgroundColor: isDark
+                        ? AppColors.darkSurfaceElevated
+                        : AppColors.skyTint,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  hasKnownTotal
+                      ? '${_formatMb(_receivedBytes)} MB / ${_formatMb(_totalBytes)} MB'
+                      : '${_formatMb(_receivedBytes)} MB terunduh...',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+              if (_needsPermission && !_downloading) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.warning.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: const Text(
+                    'File update sudah selesai diunduh! Aktifkan izin "Izinkan dari sumber ini" agar fimo by daysheet dapat memasang pembaruan langsung, lalu tekan "Install Sekarang".',
+                    style: TextStyle(fontSize: 12, height: 1.35),
+                  ),
+                ),
+              ],
+              if (_downloadedApkPath != null &&
+                  !_downloading &&
+                  !_needsPermission &&
+                  _errorMessage == null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.income.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.check_circle_rounded,
+                        size: 18,
+                        color: AppColors.income,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Unduhan selesai! Jika jendela instalasi belum muncul, tekan "Install Sekarang".',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (_errorMessage != null && !_downloading) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.expense.withValues(alpha: 0.11),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _errorMessage!,
+                    style: const TextStyle(
+                      color: AppColors.expense,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
-          if (info.changelog.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            const Text('Perubahan baru:',
-                style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            ...info.changelog.map((c) => Text('• $c')),
+        ),
+        actions: [
+          if (_downloading)
+            TextButton(
+              onPressed: () {
+                setState(() => _cancelled = true);
+              },
+              child: const Text('Batal Unduh'),
+            )
+          else ...[
+            if (!info.forceUpdate)
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Nanti'),
+              ),
+            if (_errorMessage != null)
+              TextButton(
+                onPressed: () =>
+                    UpdateService.openDownloadUrl(info.downloadUrl),
+                child: const Text('Via Browser'),
+              ),
+            if (_needsPermission)
+              OutlinedButton.icon(
+                onPressed: () => UpdateService.openInstallPermissionSettings(),
+                icon: const Icon(Icons.settings_rounded, size: 16),
+                label: const Text('Buka Izin'),
+              ),
+            if (_downloadedApkPath != null)
+              FilledButton.icon(
+                onPressed: () => _launchInstaller(_downloadedApkPath!),
+                icon: const Icon(Icons.install_mobile_rounded, size: 18),
+                label: const Text('Install Sekarang'),
+              )
+            else
+              FilledButton.icon(
+                onPressed: _startInAppUpdate,
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: Text(
+                  canInApp ? 'Perbarui Sekarang' : 'Download Update',
+                ),
+              ),
           ],
         ],
       ),
-      actions: [
-        if (!info.forceUpdate)
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Nanti'),
-          ),
-        FilledButton.icon(
-          onPressed: () async {
-            await UpdateService.openDownloadUrl(info.downloadUrl);
-            if (ctx.mounted && !info.forceUpdate) Navigator.pop(ctx);
-          },
-          icon: const Icon(Icons.download_rounded),
-          label: const Text('Download Update'),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 }
 
 class _SectionHeader extends StatelessWidget {

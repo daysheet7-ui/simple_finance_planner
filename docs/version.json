@@ -1,16 +1,20 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5010,
-  "release_date": "2026-12-16",
+  "latest_build_number": 5011,
+  "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Rebranding resmi ke fimo by daysheet dengan tema hijau modern & font Inter 100% offline",
-    "Toolbar kapsul geser bergaya modern, slider kapsul di seluruh pengaturan & form, serta 3 avatar cepat",
-    "Scan Struk Hybrid: bingkai kamera + flash + Auto-Crop ML Kit Offline & opsi AI Vision + tombol Batal",
-    "Aktivitas: hapus massal dengan ceklis (Pilih / Pilih Semua), geser kiri, & tombol hapus di Edit Transaksi",
-    "Fitur ganti bahasa Indonesia (ID) & English (EN) secara instan tanpa restart",
-    "Laporan Keuangan PDF & Rekening Koran diseragamkan bertema Emerald-Sage tenang + Terbilang"
+    "Pembaruan aplikasi langsung di dalam APK (progress bar download + auto-popup install tanpa pindah ke GitHub/Browser)",
+    "Rebranding resmi fimo by daysheet dengan tema hijau modern & font Inter 100% offline",
+    "Toolbar kapsul geser, slider kapsul di seluruh pengaturan & form, serta ganti bahasa Indonesia (ID) & English (EN)",
+    "Scan Struk Hybrid (Kamera + Flash + Auto-Crop Offline & opsional AI Vision) + tombol Batal",
+    "Aktivitas: hapus massal dengan ceklis (Pilih / Pilih Semua), swipe kiri, & header tanggal presisi",
+    "Rekening Koran & Export PDF seragam bertema Emerald-Sage tenang + Terbilang"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
+  "android_abi_urls": {
+    "arm64-v8a": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner-v1.1.0-arm64-v8a.apk",
+    "armeabi-v7a": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner-v1.1.0-armeabi-v7a.apk"
+  },
   "ios_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest"
 }

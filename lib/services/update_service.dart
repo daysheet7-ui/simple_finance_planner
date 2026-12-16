@@ -7,6 +7,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config/app_config.dart';
+import 'apk_updater_helper.dart';
+
+export 'apk_updater_helper.dart' show ApkInstallLaunchStatus;
 
 class AppUpdateInfo {
   const AppUpdateInfo({
@@ -114,10 +117,26 @@ class UpdateService {
               .toList()
           : <String>[];
 
-      final rawDownloadUrl =
+      var rawDownloadUrl =
           (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
               ? (data['ios_download_url'] ?? '').toString().trim()
               : (data['android_download_url'] ?? '').toString().trim();
+
+      // Di Android, pilih otomatis APK khusus arsitektur CPU (arm64-v8a / armeabi-v7a)
+      // jika tersedia di version.json agar unduhan in-app ~2.5x lebih cepat & hemat kuota!
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final abiUrls = data['android_abi_urls'];
+        if (abiUrls is Map) {
+          final preferredAbi = await getPreferredAndroidAbi();
+          if (preferredAbi != null) {
+            final abiRaw = (abiUrls[preferredAbi] ?? '').toString().trim();
+            if (_isValidHttpsUri(Uri.tryParse(abiRaw))) {
+              rawDownloadUrl = abiRaw;
+            }
+          }
+        }
+      }
+
       final dlUri = Uri.tryParse(rawDownloadUrl);
       final safeDownloadUrl = _isValidHttpsUri(dlUri) ? rawDownloadUrl : '';
 
@@ -146,6 +165,30 @@ class UpdateService {
     final uri = Uri.tryParse(trimmed);
     if (!_isValidHttpsUri(uri)) return false;
     return launchUrl(uri!, mode: LaunchMode.externalApplication);
+  }
+
+  static bool get canDownloadAndInstallInApp => isInAppApkInstallSupported;
+
+  static Future<String> downloadUpdateApk({
+    required String url,
+    required void Function(int receivedBytes, int totalBytes) onProgress,
+    required bool Function() isCancelled,
+  }) {
+    return downloadApkToCache(
+      url: url,
+      onProgress: onProgress,
+      isCancelled: isCancelled,
+    );
+  }
+
+  static bool isCancelled(Object error) => isDownloadCancelledError(error);
+
+  static Future<ApkInstallLaunchStatus> installDownloadedApk(String apkPath) {
+    return triggerNativeApkInstall(apkPath);
+  }
+
+  static Future<void> openInstallPermissionSettings() {
+    return openAndroidInstallPermissionSettings();
   }
 
   static int _compareSemver(String a, String b) {

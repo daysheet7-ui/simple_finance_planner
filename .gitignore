@@ -32,7 +32,9 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
-/release/
+/# Build outputs & local secrets
+android/build/
+release/
 /poster/
 
 # Symbolication related
