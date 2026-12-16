@@ -4,14 +4,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/sliding_pill_control.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
 import '../../providers/app_providers.dart';
+import '../../services/receipt_ai_service.dart';
 import '../../services/receipt_ocr_service.dart';
 import '../../services/receipt_parser.dart';
+import 'gemini_key_sheet.dart';
+import 'receipt_camera_screen.dart';
 
 enum _ReceiptSaveMode { combined, splitItems }
+
+enum _QuickScanInput { pasteText, sampleReceipt }
 
 class _EditableReceiptItem {
   _EditableReceiptItem({
@@ -20,6 +26,7 @@ class _EditableReceiptItem {
     required this.subType,
     required this.categoryId,
     this.quantity = 1,
+    this.unitPrice,
   })  : included = true,
         nameCtrl = TextEditingController(text: name),
         amountCtrl = TextEditingController(
@@ -31,6 +38,7 @@ class _EditableReceiptItem {
   String subType; // 'needs' | 'wants'
   int? categoryId;
   int quantity;
+  int? unitPrice;
   bool included;
 
   int get amount => Formatters.parseRupiah(amountCtrl.text);
@@ -45,7 +53,13 @@ class _EditableReceiptItem {
 /// - Membaca toko, tanggal, total, dan daftar isi item belanjaan
 /// - 2 mode simpan: Gabung 1 Transaksi atau Pecah per Item (bisa pisah Needs & Wants!)
 class ScanReceiptScreen extends ConsumerStatefulWidget {
-  const ScanReceiptScreen({super.key});
+  const ScanReceiptScreen({
+    super.key,
+    this.embedded = false,
+  });
+
+  /// true ketika tampil langsung sebagai tab di bottom navigation bar (tanpa tombol back).
+  final bool embedded;
 
   @override
   ConsumerState<ScanReceiptScreen> createState() => _ScanReceiptScreenState();
@@ -74,7 +88,10 @@ TERIMA KASIH
   bool _scanning = false;
   bool _saving = false;
   ParsedReceipt? _parsed;
+  String? _fallbackNotice;
   _ReceiptSaveMode _saveMode = _ReceiptSaveMode.combined;
+  ReceiptImageSource _selectedMediaAction = ReceiptImageSource.camera;
+  _QuickScanInput _selectedQuickAction = _QuickScanInput.pasteText;
 
   DateTime _selectedDate = DateTime.now();
   int? _selectedPaymentMethodId;
@@ -105,6 +122,17 @@ TERIMA KASIH
     _editableItems.clear();
   }
 
+  void _cancelParsedReceipt() {
+    setState(() {
+      _parsed = null;
+      _fallbackNotice = null;
+      _saveMode = _ReceiptSaveMode.combined;
+      _combinedDescCtrl.clear();
+      _combinedAmountCtrl.clear();
+      _clearEditableItems();
+    });
+  }
+
   int? _defaultCategoryForSubType(
     String subType,
     List<Category> needsCats,
@@ -120,11 +148,13 @@ TERIMA KASIH
     ParsedReceipt result,
     List<Category> needsCats,
     List<Category> wantsCats,
-    List<PaymentMethodBalanceSummary> balances,
-  ) {
+    List<PaymentMethodBalanceSummary> balances, {
+    String? fallbackNotice,
+  }) {
     _clearEditableItems();
 
     _parsed = result;
+    _fallbackNotice = fallbackNotice;
     _selectedDate = result.date;
     _selectedPaymentMethodId ??=
         balances.isNotEmpty ? balances.first.paymentMethod.id : null;
@@ -145,6 +175,7 @@ TERIMA KASIH
           name: label,
           amount: item.totalPrice,
           quantity: item.quantity,
+          unitPrice: item.unitPrice,
           subType: item.suggestedSubType,
           categoryId: _defaultCategoryForSubType(
             item.suggestedSubType,
@@ -160,6 +191,29 @@ TERIMA KASIH
     setState(() {});
   }
 
+  Future<void> _selectScanEngine(ReceiptScanEngine target) async {
+    if (target == ReceiptScanEngine.offline) {
+      await ref
+          .read(receiptScanEngineProvider.notifier)
+          .setEngine(ReceiptScanEngine.offline);
+      return;
+    }
+
+    final savedKey = ref.read(geminiApiKeyProvider);
+    if (!ReceiptAiService.hasUsableKey(savedKey)) {
+      await showReceiptEngineSettingsSheet(
+        context,
+        ref,
+        autoSelectAiOnSave: true,
+      );
+      return;
+    }
+
+    await ref
+        .read(receiptScanEngineProvider.notifier)
+        .setEngine(ReceiptScanEngine.aiVision);
+  }
+
   Future<void> _scanFromSource(
     ReceiptImageSource source,
     List<Category> needsCats,
@@ -171,31 +225,62 @@ TERIMA KASIH
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Scan kamera/galeri offline (ML Kit) aktif di Android/iOS APK. Di Web preview kamu bisa klik "Contoh Struk" atau "Tempel Teks"!',
+            'Scan kamera/galeri aktif di Android/iOS APK. Di Web preview kamu bisa klik "Coba Contoh Struk" atau "Tempel Teks"!',
           ),
         ),
       );
       return;
     }
 
-    setState(() => _scanning = true);
+    final engine = ref.read(receiptScanEngineProvider);
+    final resolvedKey =
+        ReceiptAiService.resolveApiKey(ref.read(geminiApiKeyProvider));
+
     try {
-      final result = await ReceiptOcrService.pickAndScan(source);
-      if (!mounted) return;
-      if (result == null) {
-        setState(() => _scanning = false);
-        return;
+      String? galleryPath;
+      if (source == ReceiptImageSource.gallery) {
+        setState(() => _scanning = true);
+        galleryPath = await ReceiptOcrService.pickGalleryImagePath();
+        if (mounted) setState(() => _scanning = false);
+        if (galleryPath == null || !mounted) return;
       }
-      if (result.rawText.trim().isEmpty) {
+
+      final outcome = await Navigator.of(context).push<ReceiptCameraOutcome>(
+        MaterialPageRoute<ReceiptCameraOutcome>(
+          builder: (_) => ReceiptCameraScreen(
+            initialEngine: engine,
+            resolvedApiKey: resolvedKey,
+            initialGalleryImagePath: galleryPath,
+            onEngineChanged: (nextEngine) {
+              ref
+                  .read(receiptScanEngineProvider.notifier)
+                  .setEngine(nextEngine);
+            },
+          ),
+        ),
+      );
+
+      if (!mounted || outcome == null) return;
+
+      final result = outcome.receipt;
+      if (result.rawText.trim().isEmpty &&
+          result.totalAmount <= 0 &&
+          result.items.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Teks pada foto tidak terbaca jelas. Coba foto ulang dengan cahaya terang & fokus tajam.',
+              'Teks pada struk tidak terbaca jelas. Coba arahkan lebih dekat ke dalam bingkai & nyalakan flash jika redup.',
             ),
           ),
         );
       } else {
-        _applyParsedReceipt(result, needsCats, wantsCats, balances);
+        _applyParsedReceipt(
+          result,
+          needsCats,
+          wantsCats,
+          balances,
+          fallbackNotice: outcome.fallbackNotice,
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -240,7 +325,10 @@ TERIMA KASIH
     );
     textCtrl.dispose();
     if (submitted == null || submitted.trim().isEmpty || !mounted) return;
-    final parsed = ReceiptParser.parseFromRawText(submitted);
+    final parsed = ReceiptParser.parseFromRawText(
+      submitted,
+      engineLabel: 'Teks Manual',
+    );
     _applyParsedReceipt(parsed, needsCats, wantsCats, balances);
   }
 
@@ -260,7 +348,7 @@ TERIMA KASIH
   Future<void> _saveToDatabase() async {
     if (_selectedPaymentMethodId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih Payment Method terlebih dahulu.')),
+        const SnackBar(content: Text('Pilih Dompet Keuangan terlebih dahulu.')),
       );
       return;
     }
@@ -287,7 +375,15 @@ TERIMA KASIH
         );
         notifyDataChanged(ref);
         if (!mounted) return;
-        Navigator.of(context).pop(true);
+        if (widget.embedded) {
+          setState(() {
+            _parsed = null;
+            _fallbackNotice = null;
+            _clearEditableItems();
+          });
+        } else {
+          Navigator.of(context).pop(true);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -330,7 +426,15 @@ TERIMA KASIH
         final savedCount = batchItems.length;
         notifyDataChanged(ref);
         if (!mounted) return;
-        Navigator.of(context).pop(true);
+        if (widget.embedded) {
+          setState(() {
+            _parsed = null;
+            _fallbackNotice = null;
+            _clearEditableItems();
+          });
+        } else {
+          Navigator.of(context).pop(true);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -395,10 +499,15 @@ TERIMA KASIH
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final s = ref.watch(appStringsProvider);
     final needsCats = ref.watch(needsCategoriesProvider).valueOrNull ?? const [];
     final wantsCats = ref.watch(wantsCategoriesProvider).valueOrNull ?? const [];
     final balances =
         ref.watch(paymentMethodBalancesProvider).valueOrNull ?? const [];
+    final scanEngine = ref.watch(receiptScanEngineProvider);
+    final savedApiKey = ref.watch(geminiApiKeyProvider);
+    final hasAiKey = ReceiptAiService.hasUsableKey(savedApiKey);
+    final isAiMode = scanEngine == ReceiptScanEngine.aiVision && hasAiKey;
 
     if (_selectedPaymentMethodId == null && balances.isNotEmpty) {
       _selectedPaymentMethodId = balances.first.paymentMethod.id;
@@ -409,8 +518,45 @@ TERIMA KASIH
     final splitTotal = checkedItems.fold<int>(0, (s, e) => s + e.amount);
 
     return Scaffold(
+      backgroundColor: widget.embedded ? Colors.transparent : null,
       appBar: AppBar(
-        title: const Text('Scan Struk Offline'),
+        automaticallyImplyLeading: !widget.embedded,
+        backgroundColor: widget.embedded ? Colors.transparent : null,
+        foregroundColor: widget.embedded ? Colors.white : null,
+        iconTheme: widget.embedded
+            ? const IconThemeData(color: Colors.white)
+            : null,
+        titleTextStyle: widget.embedded
+            ? const TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+                letterSpacing: -0.5,
+              )
+            : null,
+        title: Text(s.tr('Scan Struk', 'Scan Receipt')),
+        actions: [
+          Padding(
+            padding: EdgeInsets.only(
+              right: (ResponsiveLayout.horizontalPadding(context) - 9)
+                  .clamp(4.0, 24.0),
+            ),
+            child: IconButton(
+              tooltip: s.tr(
+                'Pengaturan Mode Scan & AI Key',
+                'Scan Mode & AI Key Settings',
+              ),
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                isAiMode ? Icons.auto_awesome_rounded : Icons.tune_rounded,
+                size: 22,
+              ),
+              onPressed: () => showReceiptEngineSettingsSheet(context, ref),
+            ),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -420,7 +566,9 @@ TERIMA KASIH
                 ResponsiveLayout.horizontalPadding(context),
                 8,
                 ResponsiveLayout.horizontalPadding(context),
-                28,
+                widget.embedded
+                    ? MediaQuery.paddingOf(context).bottom + 96
+                    : 28,
               ),
               children: [
                 Center(
@@ -429,191 +577,210 @@ TERIMA KASIH
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 1. Hero Scan Card (Kamera / Galeri / Contoh Struk)
+                        // 1. Hero Scan Card Putih Bersih (kontras di atas background emerald)
                         Container(
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
-                            gradient: AppColors.brandGradient(context),
+                            color: isDark ? AppColors.darkSurface : Colors.white,
                             borderRadius: BorderRadius.circular(24),
-                            boxShadow: AppColors.brandGlowShadow(context),
+                            border: Border.all(
+                              color: isDark
+                                  ? AppColors.darkBorder
+                                  : AppColors.lightBorder,
+                            ),
+                            boxShadow: AppColors.floatingCardShadow(context),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 9,
-                                      vertical: 3.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.22),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Text(
-                                      '100% OFFLINE • GRATIS',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w800,
+                                  Flexible(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
                                       ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              const Text(
-                                'Baca Total & Isi Struk Otomatis',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              const Text(
-                                'Diproses langsung di HP tanpa internet & tanpa server. Mendukung struk minimarket, kafe, hingga bukti QRIS.',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: FilledButton.icon(
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: Colors.white,
-                                        foregroundColor: AppColors.primary,
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? AppColors.darkSurfaceElevated
+                                            : AppColors.skyTint,
+                                        borderRadius: BorderRadius.circular(10),
                                       ),
-                                      onPressed: _scanning
-                                          ? null
-                                          : () => _scanFromSource(
-                                                ReceiptImageSource.camera,
-                                                needsCats,
-                                                wantsCats,
-                                                balances,
-                                              ),
-                                      icon: const Icon(
-                                        Icons.camera_alt_rounded,
-                                        size: 18,
-                                      ),
-                                      label: const Text('Kamera'),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: FilledButton.icon(
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor:
-                                            Colors.white.withValues(alpha: 0.20),
-                                        foregroundColor: Colors.white,
-                                      ),
-                                      onPressed: _scanning
-                                          ? null
-                                          : () => _scanFromSource(
-                                                ReceiptImageSource.gallery,
-                                                needsCats,
-                                                wantsCats,
-                                                balances,
-                                              ),
-                                      icon: const Icon(
-                                        Icons.photo_library_rounded,
-                                        size: 18,
-                                      ),
-                                      label: const Text('Galeri'),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: Colors.white,
-                                        backgroundColor:
-                                            Colors.white.withValues(alpha: 0.16),
-                                        side: BorderSide(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.40),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 9,
-                                        ),
-                                      ),
-                                      onPressed: _scanning
-                                          ? null
-                                          : () => _openPasteTextDialog(
-                                                needsCats,
-                                                wantsCats,
-                                                balances,
-                                              ),
-                                      icon: const Icon(
-                                        Icons.paste_rounded,
-                                        size: 15,
-                                        color: Colors.white,
-                                      ),
-                                      label: const Text(
-                                        'Tempel Teks',
+                                      child: Text(
+                                        isAiMode
+                                            ? 'AI VISION • GEMINI FLASH'
+                                            : '100% OFFLINE • AUTO-CROP',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
+                                          color: isDark
+                                              ? AppColors.primaryLight
+                                              : AppColors.primary,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
                                         ),
                                       ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: Colors.white,
-                                        backgroundColor:
-                                            Colors.white.withValues(alpha: 0.16),
-                                        side: BorderSide(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.40),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 9,
-                                        ),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: () =>
+                                        showReceiptEngineSettingsSheet(
+                                      context,
+                                      ref,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 3,
                                       ),
-                                      onPressed: _scanning
-                                          ? null
-                                          : () => _applyParsedReceipt(
-                                                ReceiptParser.parseFromRawText(
-                                                  _sampleReceiptIndomaret,
-                                                ),
-                                                needsCats,
-                                                wantsCats,
-                                                balances,
-                                              ),
-                                      icon: const Icon(
-                                        Icons.receipt_long_rounded,
-                                        size: 15,
-                                        color: Colors.white,
-                                      ),
-                                      label: const Text(
-                                        'Coba Contoh Struk',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.vpn_key_rounded,
+                                            color: isDark
+                                                ? AppColors.primaryLight
+                                                : AppColors.primary,
+                                            size: 13.5,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            hasAiKey ? 'AI Siap' : 'Atur AI',
+                                            style: TextStyle(
+                                              color: isDark
+                                                  ? AppColors.primaryLight
+                                                  : AppColors.primary,
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
                                 ],
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Baca Total & Isi Struk Otomatis',
+                                style: TextStyle(
+                                  color: theme.colorScheme.onSurface,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                isAiMode
+                                    ? 'Bingkai foto + Auto-Crop + Gemini AI membaca detail huruf & item sangat akurat (otomatis fallback Offline bila tanpa sinyal).'
+                                    : 'Bingkai kotak tengah + Flash + Auto-Crop & Contrast Boost + ML Kit langsung di HP tanpa internet.',
+                                style: TextStyle(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontSize: 12.2,
+                                  height: 1.38,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              // Pilihan Mode Scan (Ellipse Slider bisa digeser): Bawaan (Offline) vs AI Vision
+                              SlidingPillControl<ReceiptScanEngine>(
+                                height: 44,
+                                fontSize: 12.2,
+                                selectedValue: isAiMode
+                                    ? ReceiptScanEngine.aiVision
+                                    : ReceiptScanEngine.offline,
+                                options: [
+                                  SlidingPillOption(
+                                    value: ReceiptScanEngine.offline,
+                                    label: s.tr(
+                                      'Bawaan (Offline)',
+                                      'Built-in (Offline)',
+                                    ),
+                                    icon: Icons.offline_bolt_rounded,
+                                  ),
+                                  const SlidingPillOption(
+                                    value: ReceiptScanEngine.aiVision,
+                                    label: 'AI Vision',
+                                    icon: Icons.auto_awesome_rounded,
+                                  ),
+                                ],
+                                onChanged: (engine) => _selectScanEngine(engine),
+                              ),
+                              const SizedBox(height: 11),
+                              // Slider menyatu: Kamera | Galeri (bisa di-tap maupun digeser)
+                              SlidingPillControl<ReceiptImageSource>(
+                                height: 44,
+                                fontSize: 12.5,
+                                enabled: !_scanning,
+                                selectedValue: _selectedMediaAction,
+                                options: [
+                                  SlidingPillOption(
+                                    value: ReceiptImageSource.camera,
+                                    label: s.tr('Kamera', 'Camera'),
+                                    icon: Icons.camera_alt_rounded,
+                                  ),
+                                  SlidingPillOption(
+                                    value: ReceiptImageSource.gallery,
+                                    label: s.tr('Galeri', 'Gallery'),
+                                    icon: Icons.photo_library_rounded,
+                                  ),
+                                ],
+                                onChanged: (src) =>
+                                    setState(() => _selectedMediaAction = src),
+                                onCommitted: (src) => _scanFromSource(
+                                  src,
+                                  needsCats,
+                                  wantsCats,
+                                  balances,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              // Slider menyatu: Tempel Teks | Coba Contoh Struk (bisa di-tap maupun digeser)
+                              SlidingPillControl<_QuickScanInput>(
+                                height: 42,
+                                fontSize: 12.0,
+                                enabled: !_scanning,
+                                selectedValue: _selectedQuickAction,
+                                options: [
+                                  SlidingPillOption(
+                                    value: _QuickScanInput.pasteText,
+                                    label: s.tr('Tempel Teks', 'Paste Text'),
+                                    icon: Icons.paste_rounded,
+                                  ),
+                                  SlidingPillOption(
+                                    value: _QuickScanInput.sampleReceipt,
+                                    label: s.tr(
+                                      'Coba Contoh Struk',
+                                      'Try Sample',
+                                    ),
+                                    icon: Icons.receipt_long_rounded,
+                                  ),
+                                ],
+                                onChanged: (act) =>
+                                    setState(() => _selectedQuickAction = act),
+                                onCommitted: (act) {
+                                  if (act == _QuickScanInput.pasteText) {
+                                    _openPasteTextDialog(
+                                      needsCats,
+                                      wantsCats,
+                                      balances,
+                                    );
+                                  } else {
+                                    _applyParsedReceipt(
+                                      ReceiptParser.parseFromRawText(
+                                        _sampleReceiptIndomaret,
+                                      ),
+                                      needsCats,
+                                      wantsCats,
+                                      balances,
+                                    );
+                                  }
+                                },
                               ),
                             ],
                           ),
@@ -679,11 +846,105 @@ TERIMA KASIH
                                                     .onSurfaceVariant,
                                               ),
                                             ),
+                                            const SizedBox(height: 5),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              children: [
+                                                Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 2.5,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: (_parsed!
+                                                                .engineLabel
+                                                                .contains('AI')
+                                                            ? AppColors.primary
+                                                            : AppColors.income)
+                                                        .withValues(alpha: 0.12),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      8,
+                                                    ),
+                                                  ),
+                                                  child: Text(
+                                                    _parsed!.engineLabel,
+                                                    style: TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: _parsed!
+                                                              .engineLabel
+                                                              .contains('AI')
+                                                          ? AppColors.primary
+                                                          : AppColors.income,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (_parsed!.notes != null &&
+                                                    _parsed!.notes!.isNotEmpty)
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2.5,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: theme.colorScheme
+                                                          .surfaceContainerHighest,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        8,
+                                                      ),
+                                                    ),
+                                                    child: Text(
+                                                      _parsed!.notes!,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: theme
+                                                          .textTheme.labelSmall,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
                                           ],
                                         ),
                                       ),
                                     ],
                                   ),
+                                  if (_fallbackNotice != null) ...[
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 11,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.warning
+                                            .withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.info_outline_rounded,
+                                            size: 16,
+                                            color: AppColors.warning,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              _fallbackNotice!,
+                                              style: theme.textTheme.bodySmall,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                   const SizedBox(height: 14),
                                   // Tanggal
                                   InkWell(
@@ -719,7 +980,7 @@ TERIMA KASIH
                                     initialValue: _selectedPaymentMethodId,
                                     isExpanded: true,
                                     decoration: const InputDecoration(
-                                      labelText: 'Payment Method',
+                                      labelText: 'Dompet Keuangan',
                                       prefixIcon: Icon(
                                         Icons.account_balance_wallet_rounded,
                                         size: 19,
@@ -746,27 +1007,28 @@ TERIMA KASIH
                           ),
                           const SizedBox(height: 14),
 
-                          // 3. Pilih Mode Simpan: Gabung vs Pecah per Item
-                          SegmentedButton<_ReceiptSaveMode>(
-                            showSelectedIcon: false,
-                            segments: [
-                              const ButtonSegment(
+                          // 3. Pilih Mode Simpan (Ellipse Slider bisa digeser): Gabung vs Pecah per Item
+                          SlidingPillControl<_ReceiptSaveMode>(
+                            height: 44,
+                            fontSize: 12.6,
+                            selectedValue: _saveMode,
+                            options: [
+                              SlidingPillOption(
                                 value: _ReceiptSaveMode.combined,
-                                icon: Icon(Icons.receipt_rounded, size: 17),
-                                label: Text('Gabung (1)'),
+                                icon: Icons.receipt_rounded,
+                                label: s.tr('Gabung (1)', 'Combined (1)'),
                               ),
-                              ButtonSegment(
+                              SlidingPillOption(
                                 value: _ReceiptSaveMode.splitItems,
-                                icon: const Icon(Icons.checklist_rounded,
-                                    size: 17),
-                                label: Text(
+                                icon: Icons.checklist_rounded,
+                                label: s.tr(
                                   'Pecah Item (${_editableItems.length})',
+                                  'Split Items (${_editableItems.length})',
                                 ),
                               ),
                             ],
-                            selected: {_saveMode},
-                            onSelectionChanged: (set) =>
-                                setState(() => _saveMode = set.first),
+                            onChanged: (mode) =>
+                                setState(() => _saveMode = mode),
                           ),
                           const SizedBox(height: 14),
 
@@ -800,48 +1062,30 @@ TERIMA KASIH
                                       ),
                                     ),
                                     const SizedBox(height: 12),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: ChoiceChip(
-                                            label: const Center(
-                                                child: Text('Needs')),
-                                            selected:
-                                                _combinedSubType == 'needs',
-                                            onSelected: (_) {
-                                              setState(() {
-                                                _combinedSubType = 'needs';
-                                                _combinedCategoryId =
-                                                    _defaultCategoryForSubType(
-                                                  'needs',
-                                                  needsCats,
-                                                  wantsCats,
-                                                );
-                                              });
-                                            },
-                                          ),
+                                    SlidingPillControl<String>(
+                                      height: 42,
+                                      selectedValue: _combinedSubType,
+                                      options: const [
+                                        SlidingPillOption(
+                                          value: 'needs',
+                                          label: 'Needs',
                                         ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: ChoiceChip(
-                                            label: const Center(
-                                                child: Text('Wants')),
-                                            selected:
-                                                _combinedSubType == 'wants',
-                                            onSelected: (_) {
-                                              setState(() {
-                                                _combinedSubType = 'wants';
-                                                _combinedCategoryId =
-                                                    _defaultCategoryForSubType(
-                                                  'wants',
-                                                  needsCats,
-                                                  wantsCats,
-                                                );
-                                              });
-                                            },
-                                          ),
+                                        SlidingPillOption(
+                                          value: 'wants',
+                                          label: 'Wants',
                                         ),
                                       ],
+                                      onChanged: (nextSub) {
+                                        setState(() {
+                                          _combinedSubType = nextSub;
+                                          _combinedCategoryId =
+                                              _defaultCategoryForSubType(
+                                            nextSub,
+                                            needsCats,
+                                            wantsCats,
+                                          );
+                                        });
+                                      },
                                     ),
                                     const SizedBox(height: 12),
                                     Builder(
@@ -983,51 +1227,43 @@ TERIMA KASIH
                                               ThousandsSeparatorInputFormatter(),
                                             ],
                                             onChanged: (_) => setState(() {}),
-                                            decoration: const InputDecoration(
+                                            decoration: InputDecoration(
                                               labelText: 'Nominal',
                                               prefixText: 'Rp ',
+                                              helperText: item.unitPrice !=
+                                                          null &&
+                                                      item.quantity > 1
+                                                  ? '${item.quantity} × ${Formatters.rupiah(item.unitPrice!)}'
+                                                  : null,
                                               isDense: true,
                                             ),
                                           ),
                                           const SizedBox(height: 8),
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: ChoiceChip(
-                                                  label: const Center(
-                                                      child: Text('Needs')),
-                                                  selected:
-                                                      item.subType == 'needs',
-                                                  onSelected: (_) => setState(() {
-                                                    item.subType = 'needs';
-                                                    item.categoryId =
-                                                        _defaultCategoryForSubType(
-                                                      'needs',
-                                                      needsCats,
-                                                      wantsCats,
-                                                    );
-                                                  }),
-                                                ),
+                                          SlidingPillControl<String>(
+                                            height: 38,
+                                            fontSize: 12,
+                                            selectedValue: item.subType,
+                                            options: const [
+                                              SlidingPillOption(
+                                                value: 'needs',
+                                                label: 'Needs',
                                               ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: ChoiceChip(
-                                                  label: const Center(
-                                                      child: Text('Wants')),
-                                                  selected:
-                                                      item.subType == 'wants',
-                                                  onSelected: (_) => setState(() {
-                                                    item.subType = 'wants';
-                                                    item.categoryId =
-                                                        _defaultCategoryForSubType(
-                                                      'wants',
-                                                      needsCats,
-                                                      wantsCats,
-                                                    );
-                                                  }),
-                                                ),
+                                              SlidingPillOption(
+                                                value: 'wants',
+                                                label: 'Wants',
                                               ),
                                             ],
+                                            onChanged: (nextSub) {
+                                              setState(() {
+                                                item.subType = nextSub;
+                                                item.categoryId =
+                                                    _defaultCategoryForSubType(
+                                                  nextSub,
+                                                  needsCats,
+                                                  wantsCats,
+                                                );
+                                              });
+                                            },
                                           ),
                                           const SizedBox(height: 8),
                                           DropdownButtonFormField<int>(
@@ -1150,10 +1386,15 @@ TERIMA KASIH
             ),
           ),
 
-          // Sticky Bottom Save Bar
+          // Sticky Bottom Save Bar + Tombol Batal
           if (_parsed != null && !_scanning)
             Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                12,
+                16,
+                widget.embedded ? 74 : 14,
+              ),
               decoration: BoxDecoration(
                 color: isDark ? AppColors.darkSurface : Colors.white,
                 border: Border(
@@ -1165,27 +1406,62 @@ TERIMA KASIH
               ),
               child: SafeArea(
                 top: false,
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: FilledButton.icon(
-                    onPressed: _saving ? null : _saveToDatabase,
-                    icon: _saving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 1,
+                      child: SizedBox(
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.expense,
+                            side: BorderSide(
+                              color: AppColors.expense.withValues(alpha: 0.45),
                             ),
-                          )
-                        : const Icon(Icons.check_rounded),
-                    label: Text(
-                      _saveMode == _ReceiptSaveMode.combined
-                          ? 'Simpan Pengeluaran'
-                          : 'Simpan ${checkedItems.length} Item (${Formatters.rupiah(splitTotal)})',
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          onPressed: _saving ? null : _cancelParsedReceipt,
+                          icon: const Icon(Icons.close_rounded, size: 17),
+                          label: Text(
+                            s.tr('Batal', 'Cancel'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: SizedBox(
+                        height: 48,
+                        child: FilledButton.icon(
+                          onPressed: _saving ? null : _saveToDatabase,
+                          icon: _saving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.check_rounded, size: 19),
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _saveMode == _ReceiptSaveMode.combined
+                                  ? s.tr('Simpan Pengeluaran', 'Save Expense')
+                                  : s.tr(
+                                      'Simpan ${checkedItems.length} Item (${Formatters.rupiah(splitTotal)})',
+                                      'Save ${checkedItems.length} Items (${Formatters.rupiah(splitTotal)})',
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

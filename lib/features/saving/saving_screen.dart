@@ -5,6 +5,7 @@ import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/rooster_bank_icon.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
@@ -52,9 +53,7 @@ class SavingScreen extends ConsumerWidget {
       ),
       floatingActionButton: Padding(
         padding: EdgeInsets.only(
-          bottom: ResponsiveLayout.isTabletOrLarger(context)
-              ? 0
-              : MediaQuery.paddingOf(context).bottom + 94,
+          bottom: ResponsiveLayout.isTabletOrLarger(context) ? 0 : 4,
         ),
         child: _ExpandableMiniActionFab(
           actions: [
@@ -67,6 +66,7 @@ class SavingScreen extends ConsumerWidget {
             _MiniFabAction(
               label: 'Catat Saving',
               icon: Icons.savings_rounded,
+              iconWidget: const RoosterBankIcon(color: Colors.white, size: 18),
               color: AppColors.primary,
               onTap: () => _openSavingEntryForm(context, ref),
             ),
@@ -483,13 +483,11 @@ class SavingScreen extends ConsumerWidget {
     return ListTile(
       leading: CircleAvatar(
         backgroundColor: badgeColor.withValues(alpha: 0.14),
-        child: Icon(
-          isTransfer
-              ? Icons.swap_horiz_rounded
-              : (isWd ? Icons.output_rounded : Icons.savings_rounded),
-          color: badgeColor,
-          size: 20,
-        ),
+        child: isTransfer
+            ? Icon(Icons.swap_horiz_rounded, color: badgeColor, size: 20)
+            : (isWd
+                ? Icon(Icons.output_rounded, color: badgeColor, size: 20)
+                : RoosterBankIcon(color: badgeColor, size: 21)),
       ),
       title: Row(
         children: [
@@ -722,7 +720,7 @@ class SavingScreen extends ConsumerWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content:
-              Text('Tambahkan Payment Method di Pengaturan terlebih dahulu.'),
+              Text('Tambahkan Dompet Keuangan di Pengaturan terlebih dahulu.'),
         ),
       );
       return;
@@ -872,7 +870,7 @@ class SavingScreen extends ConsumerWidget {
                           : balances.first.paymentMethod.id,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Payment Method (Tempat Uang Disimpan)',
+                        labelText: 'Dompet Keuangan (Tempat Uang Disimpan)',
                         prefixIcon: Icon(Icons.account_balance_wallet_rounded),
                       ),
                       items: balances
@@ -1147,7 +1145,7 @@ class SavingScreen extends ConsumerWidget {
                               const DropdownMenuItem<int?>(
                                 value: null,
                                 child: Text(
-                                  'Tetap di kartu / payment method asal',
+                                  'Tetap di kartu / dompet keuangan asal',
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -1243,7 +1241,7 @@ class SavingScreen extends ConsumerWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                'Pilih Sumber Payment Method (Bisa Multiple):',
+                                'Pilih Sumber Dompet Keuangan (Bisa Multiple):',
                                 style: Theme.of(ctx)
                                     .textTheme
                                     .titleSmall
@@ -1465,7 +1463,7 @@ class SavingScreen extends ConsumerWidget {
                             if (splits.isEmpty) {
                               setSheetState(() {
                                 inlineError =
-                                    'Pilih minimal 1 payment method untuk withdraw.';
+                                    'Pilih minimal 1 dompet keuangan untuk withdraw.';
                               });
                               return;
                             }
@@ -1535,7 +1533,7 @@ class SavingScreen extends ConsumerWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-              'Minimal dibutuhkan 2 payment method aktif untuk memindahkan saldo saving.'),
+              'Minimal dibutuhkan 2 dompet keuangan aktif untuk memindahkan saldo saving.'),
         ),
       );
       return;
@@ -1610,7 +1608,7 @@ class SavingScreen extends ConsumerWidget {
                       ],
                     ),
                     Text(
-                      'Pindahkan lokasi penyimpanan saldo saving dari satu payment method ke payment method lain.',
+                      'Pindahkan lokasi penyimpanan saldo saving dari satu dompet keuangan ke dompet keuangan lain.',
                       style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
                             color: Theme.of(ctx).colorScheme.onSurfaceVariant,
                           ),
@@ -1681,7 +1679,7 @@ class SavingScreen extends ConsumerWidget {
                       initialValue: fromMethodId,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Dari Payment Method',
+                        labelText: 'Dari Dompet Keuangan',
                         prefixIcon: Icon(Icons.account_balance_wallet_outlined),
                       ),
                       items: splits
@@ -1707,7 +1705,7 @@ class SavingScreen extends ConsumerWidget {
                       initialValue: toMethodId,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Ke Payment Method Tujuan',
+                        labelText: 'Ke Dompet Keuangan Tujuan',
                         prefixIcon: Icon(Icons.swap_horiz_rounded),
                       ),
                       items: destCandidates
@@ -1941,7 +1939,7 @@ class SavingScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Split Tersimpan di Payment Method:',
+                'Split Tersimpan di Dompet Keuangan:',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
@@ -2161,7 +2159,7 @@ class _SavingGoalCard extends StatelessWidget {
               if (summary.methodSplits.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Tersimpan di Payment Method:',
+                  'Tersimpan di Dompet Keuangan:',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
@@ -2231,12 +2229,14 @@ class _MiniFabAction {
   const _MiniFabAction({
     required this.label,
     required this.icon,
+    this.iconWidget,
     required this.color,
     required this.onTap,
   });
 
   final String label;
   final IconData icon;
+  final Widget? iconWidget;
   final Color color;
   final VoidCallback onTap;
 }
@@ -2309,11 +2309,12 @@ class _ExpandableMiniActionFabState extends State<_ExpandableMiniActionFab> {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(
-                                        action.icon,
-                                        color: Colors.white,
-                                        size: 18,
-                                      ),
+                                      action.iconWidget ??
+                                          Icon(
+                                            action.icon,
+                                            color: Colors.white,
+                                            size: 18,
+                                          ),
                                       const SizedBox(width: 8),
                                       Text(
                                         action.label,

@@ -237,13 +237,13 @@ class AppDatabase extends _$AppDatabase {
 
     // Default Kategori Expenses - Needs
     final defaultNeeds = [
-      ('Makan & Minum', 'food', 0xFF2563EB),
-      ('Belanja Harian', 'grocery', 0xFF0F766E),
-      ('Tempat Tinggal / Kost', 'home', 0xFF4F46E5),
-      ('Listrik, Air & Internet', 'bolt', 0xFF06B6D4),
-      ('Transportasi', 'transport', 0xFF0284C7),
+      ('Transportasi', 'transport', 0xFF0EA5E9),
+      ('Kostan', 'home', 0xFF10B981),
+      ('Personal', 'favorite', 0xFF8B5CF6),
+      ('Kuota', 'bolt', 0xFFF59E0B),
+      ('Listrik', 'bolt', 0xFF06B6D4),
+      ('Makan & Minum', 'food', 0xFF0D9488),
       ('Kesehatan', 'health', 0xFFEF4444),
-      ('Pendidikan', 'school', 0xFF7C3AED),
     ];
     for (final item in defaultNeeds) {
       await into(categories).insert(

@@ -7,11 +7,14 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
 import '../../core/widgets/payment_bank_card.dart';
+import '../../core/widgets/rooster_bank_icon.dart';
+import '../../core/widgets/sliding_pill_control.dart';
 import '../../core/widgets/stacked_bank_card_deck.dart';
+import '../../core/widgets/user_avatar_widget.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
-import '../scanner/scan_receipt_screen.dart';
+import '../saving/saving_screen.dart';
 import '../statement/bank_statement_screen.dart';
 import '../transactions/transaction_form_sheet.dart';
 import 'home_accounts_config_screen.dart';
@@ -26,35 +29,19 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  bool _showSearchBar = false;
   String _selectedAccountTab = 'Semua';
 
   static const _accountTabs = [
-    ('Semua', Icons.account_balance_wallet_rounded),
-    ('Debit', Icons.credit_card_rounded),
-    ('Tabungan', Icons.savings_rounded),
-    ('E-Wallet', Icons.smartphone_rounded),
-    ('Tunai', Icons.payments_rounded),
+    ('Semua', 'wallet'),
+    ('Debit', 'card'),
+    ('Tabungan', 'savings'),
+    ('E-Wallet', 'ewallet'),
+    ('Tunai', 'cash'),
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    final q = ref.read(dashboardFilterProvider).searchQuery;
-    _searchController.text = q;
-    _showSearchBar = q.isNotEmpty;
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _openScanReceipt(BuildContext context) {
+  void _openSavingScreen(BuildContext context) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const ScanReceiptScreen()),
+      MaterialPageRoute<void>(builder: (_) => const SavingScreen()),
     );
   }
 
@@ -75,6 +62,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final savingsInfoAsync = ref.watch(realtimeSavingsByMethodProvider);
     final hideBalances = ref.watch(hideBalancesProvider);
     final pinnedIds = ref.watch(pinnedHomeAccountIdsProvider);
+    final userProfile = ref.watch(userProfileProvider);
     final isWide = ResponsiveLayout.isTabletOrLarger(context);
     final hPad = ResponsiveLayout.horizontalPadding(context);
 
@@ -84,44 +72,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     final balances =
         balancesAsync.valueOrNull ?? const <PaymentMethodBalanceSummary>[];
-    final totalSaving =
-        balances.fold<int>(0, (s, b) => s + b.totalSavingAllocated);
 
     final dashboardItems = <Widget Function(BuildContext)>[
       (ctx) => _buildVeloraTopBar(
             ctx,
-            activeCatFilterCount: activeCatFilterCount,
-            filter: filter,
+            userProfile: userProfile,
           ),
-      if (_showSearchBar)
-        (ctx) => Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: 'Cari berdasarkan deskripsi transaksi...',
-                  prefixIcon: const Icon(
-                    Icons.search_rounded,
-                    color: AppColors.primary,
-                  ),
-                  isDense: true,
-                  suffixIcon: filter.searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: () {
-                            _searchController.clear();
-                            ref.read(dashboardFilterProvider.notifier).state =
-                                filter.copyWith(searchQuery: '');
-                          },
-                        )
-                      : null,
-                ),
-                onChanged: (val) {
-                  ref.read(dashboardFilterProvider.notifier).state =
-                      filter.copyWith(searchQuery: val);
-                },
-              ),
-            ),
       (ctx) => Padding(
             padding: const EdgeInsets.only(top: 16),
             child: balancesAsync.when(
@@ -151,16 +107,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ),
       (ctx) => Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: _buildSaveSmarterBanner(
-              ctx,
-              totalSaving: totalSaving,
-              hideBalances: hideBalances,
-            ),
-          ),
-      (ctx) => Padding(
             padding: const EdgeInsets.only(top: 18),
-            child: _buildCompactPeriodBar(ctx, filter),
+            child: _buildCompactPeriodBar(
+              ctx,
+              filter,
+              activeCatFilterCount: activeCatFilterCount,
+            ),
           ),
       ...summaryAsync.when<List<Widget Function(BuildContext)>>(
         data: (summary) => [
@@ -283,6 +235,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     ];
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
@@ -294,7 +247,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               hPad,
               10,
               hPad,
-              isWide ? 36 : MediaQuery.paddingOf(context).bottom + 116,
+              isWide ? 36 : MediaQuery.paddingOf(context).bottom + 94,
             ),
             itemCount: dashboardItems.length,
             itemBuilder: (ctx, idx) => ResponsiveSliverItem(
@@ -306,126 +259,102 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  /// Header atas bersih ala Velora: Avatar gradien + Greeting + tombol bulat Search/Filter/Rek.Koran
+  /// Header atas bersih ala Livin': Avatar + Nama putih + 1 ikon Pengaturan putih polos (tanpa bg putih!)
   Widget _buildVeloraTopBar(
     BuildContext context, {
-    required int activeCatFilterCount,
-    required DashboardFilter filter,
+    required UserProfile userProfile,
   }) {
     final theme = Theme.of(context);
     return Row(
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: AppColors.brandGradient(context),
-            boxShadow: AppColors.brandGlowShadow(context),
-          ),
-          child: const Icon(
-            Icons.account_balance_wallet_rounded,
-            color: Colors.white,
-            size: 21,
-          ),
-        ),
-        const SizedBox(width: 12),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Halo,',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(26),
+            onTap: () => showEditProfileSheet(context, ref),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+              child: Row(
+                children: [
+                  UserAvatarWidget(
+                    profile: userProfile,
+                    size: 44,
+                    borderWidth: 2,
+                    borderColor: Colors.white.withValues(alpha: 0.85),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Halo,',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.86),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          userProfile.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                'Simple Financial',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                ),
-              ),
-            ],
-          ),
-        ),
-        _VeloraCircleIconBtn(
-          tooltip: 'Cari deskripsi',
-          icon: _showSearchBar ? Icons.close_rounded : Icons.search_rounded,
-          onTap: () {
-            setState(() {
-              _showSearchBar = !_showSearchBar;
-              if (!_showSearchBar) {
-                _searchController.clear();
-                ref.read(dashboardFilterProvider.notifier).state =
-                    filter.copyWith(searchQuery: '');
-              }
-            });
-          },
-        ),
-        const SizedBox(width: 8),
-        Badge(
-          isLabelVisible: activeCatFilterCount > 0,
-          backgroundColor: AppColors.primary,
-          label: Text('$activeCatFilterCount'),
-          child: _VeloraCircleIconBtn(
-            tooltip: 'Filter Kategori',
-            icon: Icons.tune_rounded,
-            onTap: () => _openCategoryFilterSheet(context),
-          ),
-        ),
-        const SizedBox(width: 8),
-        _VeloraCircleIconBtn(
-          tooltip: 'Rekening Koran Bulanan',
-          icon: Icons.receipt_long_outlined,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const BankStatementScreen(),
             ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        IconButton(
+          tooltip: 'Pengaturan',
+          onPressed: () => ref.read(selectedNavIndexProvider.notifier).state = 4,
+          icon: const Icon(
+            Icons.settings_outlined,
+            color: Colors.white,
+            size: 25,
           ),
         ),
       ],
     );
   }
 
-  /// 5 Tombol Aksi Cepat Bulat Lembut (ala Send / Receive / Top Up / More pada referensi Velora)
+  /// 4 Tombol Menu Cepat di dalam kartu putih bersih ala Livin' ("Transaksi Favorit")
   Widget _buildVeloraQuickActions(
     BuildContext context, {
     required List<PaymentMethodBalanceSummary> balances,
     required bool hideBalances,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final s = ref.watch(appStringsProvider);
     final actions = [
       (
-        'Masuk',
-        Icons.south_west_rounded,
+        s.tr('Masuk', 'Income'),
+        const Icon(Icons.south_west_rounded, color: AppColors.income, size: 22),
         AppColors.income,
         () => _openQuickTransaction(context, 'income'),
       ),
       (
-        'Keluar',
-        Icons.north_east_rounded,
+        s.tr('Keluar', 'Expense'),
+        const Icon(Icons.north_east_rounded, color: AppColors.expense, size: 22),
         AppColors.expense,
         () => _openQuickTransaction(context, 'expense'),
       ),
       (
-        'Scan Struk',
-        Icons.document_scanner_rounded,
-        AppColors.primary,
-        () => _openScanReceipt(context),
-      ),
-      (
-        'Saving',
-        Icons.savings_rounded,
+        s.tr('Saving', 'Saving'),
+        const RoosterBankIcon(color: AppColors.saving, size: 23),
         AppColors.saving,
-        () => ref.read(selectedNavIndexProvider.notifier).state = 2,
+        () => _openSavingScreen(context),
       ),
       (
-        'Rek. Koran',
-        Icons.receipt_long_rounded,
+        s.tr('Rek. Koran', 'Statement'),
+        const Icon(Icons.receipt_long_rounded, color: AppColors.cyan, size: 22),
         AppColors.cyan,
         () => Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -435,88 +364,95 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Menu Cepat',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: () => ref.read(selectedNavIndexProvider.notifier).state = 3,
-                borderRadius: BorderRadius.circular(10),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        ),
+        boxShadow: AppColors.floatingCardShadow(context),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                Expanded(
                   child: Text(
-                    'Budgeting →',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Theme.of(context).colorScheme.primary,
+                    s.tr('Menu Cepat', 'Quick Menu'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15.5,
+                        ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: () =>
+                      ref.read(selectedNavIndexProvider.notifier).state = 3,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(
+                      'Budgeting →',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        Row(
-          children: actions.map((item) {
-            final isDark = Theme.of(context).brightness == Brightness.dark;
-            return Expanded(
-              child: InkWell(
-                onTap: item.$4,
-                borderRadius: BorderRadius.circular(16),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? item.$3.withValues(alpha: 0.16)
-                              : Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isDark
-                                ? item.$3.withValues(alpha: 0.30)
-                                : AppColors.lightBorder,
+          Row(
+            children: actions.map((item) {
+              return Expanded(
+                child: InkWell(
+                  onTap: item.$4,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 50,
+                          height: 50,
+                          decoration: BoxDecoration(
+                            color: item.$3.withValues(alpha: isDark ? 0.18 : 0.11),
+                            shape: BoxShape.circle,
                           ),
-                          boxShadow: AppColors.floatingCardShadow(context),
+                          child: Center(child: item.$2),
                         ),
-                        child: Icon(item.$2, color: item.$3, size: 22),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        item.$1,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                      ),
-                    ],
+                        const SizedBox(height: 6),
+                        Text(
+                          item.$1,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color:
+                                        Theme.of(context).colorScheme.onSurface,
+                                  ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
+              );
+            }).toList(),
+          ),
+        ],
+      ),
     );
   }
 
@@ -529,6 +465,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accentColor = isDark ? AppColors.primaryLight : AppColors.primary;
+    final s = ref.watch(appStringsProvider);
 
     final pinnedList = pinnedIds == null
         ? balances
@@ -560,49 +497,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Rekening',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Builder(
-                            builder: (ctx) {
-                              final sumReal = balances.fold<int>(
-                                  0, (s, b) => s + b.realBalance);
-                              final sumSav = balances.fold<int>(
-                                  0, (s, b) => s + b.totalSavingAllocated);
-                              return Text(
-                                hideBalances
-                                    ? 'Total Rp •••••••'
-                                    : 'Total ${Formatters.rupiah(sumReal)} • Saving ${Formatters.compactRupiah(sumSav)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(ctx)
-                                    .textTheme
-                                    .labelSmall
-                                    ?.copyWith(
-                                      color: Theme.of(ctx)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                              );
-                            },
-                          ),
-                        ],
+                      child: Text(
+                        s.tr('Dompet', 'Wallets'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                        ),
                       ),
                     ),
                     InkWell(
@@ -612,12 +518,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       borderRadius: BorderRadius.circular(10),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 4),
+                          horizontal: 7,
+                          vertical: 4,
+                        ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'Saldo',
+                              s.tr('Saldo', 'Balance'),
                               style: TextStyle(
                                 color: accentColor,
                                 fontWeight: FontWeight.w700,
@@ -651,7 +559,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'Atur',
+                              s.tr('Atur', 'Manage'),
                               style: TextStyle(
                                 color: accentColor,
                                 fontWeight: FontWeight.w700,
@@ -702,7 +610,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
+                                IconCatalog.buildIcon(
                                   tab.$2,
                                   size: 14,
                                   color: active
@@ -746,8 +654,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     child: Center(
                       child: Text(
                         _selectedAccountTab == 'Semua'
-                            ? 'Belum ada rekening aktif. Tambahkan di Pengaturan.'
-                            : 'Tidak ada rekening bertipe $_selectedAccountTab.',
+                            ? 'Belum ada dompet keuangan aktif. Tambahkan di Pengaturan.'
+                            : 'Tidak ada dompet bertipe $_selectedAccountTab.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -761,9 +669,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     balances: visibleList,
                     hideBalances: hideBalances,
                     onCardTap: (b) => _showPaymentBalanceDetail(context, b),
-                    onTogglePrivacy: () => ref
-                        .read(hideBalancesProvider.notifier)
-                        .state = !hideBalances,
                   ),
                   if (visibleList.length > 1) ...[
                     const SizedBox(height: 8),
@@ -826,7 +731,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Lihat Semua Kartu & Rincian (${balances.length})',
+                        s.tr(
+                          'Lihat semua dompet (${balances.length})',
+                          'View all wallets (${balances.length})',
+                        ),
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
@@ -849,84 +757,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  /// Banner "Tabung Lebih Cerdas" ala Velora ("Save Smarter — Set a goal, build your future ->")
-  Widget _buildSaveSmarterBanner(
-    BuildContext context, {
-    required int totalSaving,
-    required bool hideBalances,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(22),
-      child: InkWell(
-        onTap: () => ref.read(selectedNavIndexProvider.notifier).state = 2,
-        borderRadius: BorderRadius.circular(22),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: isDark
-                  ? const [Color(0xFF1A2246), Color(0xFF251E4E)]
-                  : const [Color(0xFFEAF2FF), Color(0xFFF3ECFF)],
-            ),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: isDark
-                  ? AppColors.darkBorder
-                  : AppColors.primary.withValues(alpha: 0.14),
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Tabung Lebih Cerdas',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      hideBalances
-                          ? 'Total Saving terkumpul: Rp ••••••'
-                          : 'Total Saving terkumpul: ${Formatters.rupiah(totalSaving)}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  gradient: AppColors.brandGradient(context),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.savings_rounded,
-                  color: Colors.white,
-                  size: 21,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Modal Galeri Semua Kartu Realistis
+  /// Modal Galeri Semua Dompet Keuangan Realistis
   void _showAllCardsGallerySheet(
     BuildContext context,
     List<PaymentMethodBalanceSummary> balances,
@@ -964,7 +795,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Semua Kartu & Rekening',
+                          'Semua Dompet Keuangan',
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w800,
@@ -974,8 +805,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         const SizedBox(height: 2),
                         Text(
                           hideBalances
-                              ? 'Total Saldo: Rp ••••••• (${balances.length} kartu)'
-                              : 'Total Saldo: ${Formatters.rupiah(totalReal)} (${balances.length} kartu)',
+                              ? 'Total Saldo: Rp ••••••• (${balances.length} dompet)'
+                              : 'Total Saldo: ${Formatters.rupiah(totalReal)} (${balances.length} dompet)',
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 12.5,
@@ -1013,9 +844,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       Navigator.pop(ctx);
                       _showPaymentBalanceDetail(context, b);
                     },
-                    onTogglePrivacy: () => ref
-                        .read(hideBalancesProvider.notifier)
-                        .state = !hideBalances,
                   );
                 },
               ),
@@ -1026,7 +854,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildCompactPeriodBar(BuildContext context, DashboardFilter filter) {
+  Widget _buildCompactPeriodBar(
+    BuildContext context,
+    DashboardFilter filter, {
+    required int activeCatFilterCount,
+  }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     return Container(
@@ -1058,38 +890,56 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
               ),
               const SizedBox(width: 9),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Analytics & Ringkasan Periode',
-                  style: TextStyle(
+                  ref.watch(appStringsProvider).tr(
+                        'Analytics & Ringkasan Periode',
+                        'Analytics & Period Summary',
+                      ),
+                  style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 15,
                   ),
                 ),
               ),
+              Badge(
+                isLabelVisible: activeCatFilterCount > 0,
+                backgroundColor: AppColors.primary,
+                label: Text('$activeCatFilterCount'),
+                child: IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Filter Kategori',
+                  icon: Icon(
+                    Icons.tune_rounded,
+                    size: 19,
+                    color: isDark ? AppColors.primaryLight : AppColors.primary,
+                  ),
+                  onPressed: () => _openCategoryFilterSheet(context),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 10),
-          SegmentedButton<DashboardTimeFilterMode>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(
+          SlidingPillControl<DashboardTimeFilterMode>(
+            height: 42,
+            selectedValue: filter.timeMode,
+            options: [
+              SlidingPillOption(
                 value: DashboardTimeFilterMode.dateRange,
-                label: Text('Rentang'),
+                label: ref.watch(appStringsProvider).tr('Rentang', 'Range'),
               ),
-              ButtonSegment(
+              SlidingPillOption(
                 value: DashboardTimeFilterMode.monthYear,
-                label: Text('Bulan'),
+                label: ref.watch(appStringsProvider).tr('Bulan', 'Month'),
               ),
-              ButtonSegment(
+              SlidingPillOption(
                 value: DashboardTimeFilterMode.yearOnly,
-                label: Text('Tahun'),
+                label: ref.watch(appStringsProvider).tr('Tahun', 'Year'),
               ),
             ],
-            selected: {filter.timeMode},
-            onSelectionChanged: (set) {
+            onChanged: (mode) {
               ref.read(dashboardFilterProvider.notifier).state =
-                  filter.copyWith(timeMode: set.first);
+                  filter.copyWith(timeMode: mode);
             },
           ),
           const SizedBox(height: 10),
@@ -1334,6 +1184,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         accentColor: AppColors.saving,
         lightTint: AppColors.bentoLavender,
         icon: Icons.savings_rounded,
+        iconWidget: const RoosterBankIcon(size: 15, color: AppColors.saving),
       ),
     ];
 
@@ -1402,7 +1253,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
             decoration: BoxDecoration(
-              gradient: AppColors.brandGradient(context),
+              gradient: AppColors.emeraldHeaderGradient(context),
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(21),
               ),
@@ -1413,7 +1264,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 const Expanded(
                   child: Row(
                     children: [
-                      Icon(Icons.savings_rounded, color: Colors.white, size: 18),
+                      RoosterBankIcon(color: Colors.white, size: 18),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -1503,7 +1354,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           if (rows.isEmpty)
             const Padding(
               padding: EdgeInsets.all(16),
-              child: Text('Belum ada payment method.'),
+              child: Text('Belum ada dompet keuangan.'),
             )
           else ...[
             ...rows.asMap().entries.map((entry) {
@@ -2201,8 +2052,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     children: [
                       Row(
                         children: [
-                          Icon(
-                            Icons.savings_rounded,
+                          RoosterBankIcon(
                             size: 16,
                             color: Color(s.goal.colorHex),
                           ),
@@ -2243,49 +2093,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 }
 
-class _VeloraCircleIconBtn extends StatelessWidget {
-  const _VeloraCircleIconBtn({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: isDark ? AppColors.darkSurface : Colors.white,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-              ),
-            ),
-            child: Icon(
-              icon,
-              size: 19,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _BentoKpiTile extends StatelessWidget {
   const _BentoKpiTile({
     required this.title,
@@ -2294,6 +2101,7 @@ class _BentoKpiTile extends StatelessWidget {
     required this.accentColor,
     required this.lightTint,
     required this.icon,
+    this.iconWidget,
   });
 
   final String title;
@@ -2302,6 +2110,7 @@ class _BentoKpiTile extends StatelessWidget {
   final Color accentColor;
   final Color lightTint;
   final IconData icon;
+  final Widget? iconWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -2330,7 +2139,9 @@ class _BentoKpiTile extends StatelessWidget {
                   color: accentColor.withValues(alpha: 0.16),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, size: 15, color: accentColor),
+                child: Center(
+                  child: iconWidget ?? Icon(icon, size: 15, color: accentColor),
+                ),
               ),
               const SizedBox(width: 7),
               Expanded(

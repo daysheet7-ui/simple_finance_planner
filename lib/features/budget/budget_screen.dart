@@ -15,38 +15,23 @@ class BudgetScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final period = ref.watch(budgetPeriodSelectionProvider);
     final budgetAsync = ref.watch(budgetSummaryProvider);
+    final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: const Text('Budgeting'),
-        actions: [
-          if (budgetAsync.valueOrNull != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                  foregroundColor: AppColors.primary,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-                onPressed: () => _openAllocationEditor(
-                  context,
-                  ref,
-                  budgetAsync.valueOrNull!,
-                ),
-                icon: const Icon(Icons.edit_note_rounded, size: 18),
-                label: const Text(
-                  'Atur Budget',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                ),
-              ),
-            ),
-        ],
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        titleTextStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 21,
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+          letterSpacing: -0.5,
+        ),
+        title: Text(s.tr('Budgeting', 'Budgeting')),
       ),
       body: RefreshIndicator(
         onRefresh: () async => notifyDataChanged(ref),
@@ -169,7 +154,9 @@ class BudgetScreen extends ConsumerWidget {
         ResponsiveLayout.horizontalPadding(context),
         8,
         ResponsiveLayout.horizontalPadding(context),
-        ResponsiveLayout.isTabletOrLarger(context) ? 36 : 112,
+        ResponsiveLayout.isTabletOrLarger(context)
+            ? 36
+            : MediaQuery.paddingOf(context).bottom + 94,
       ),
       itemCount: items.length,
       itemBuilder: (ctx, idx) => ResponsiveSliverItem(
@@ -262,6 +249,7 @@ class BudgetScreen extends ConsumerWidget {
     return [
       (context) {
         final theme = Theme.of(context);
+        final s = ref.watch(appStringsProvider);
         return Padding(
           padding: const EdgeInsets.only(top: 14),
           child: Card(
@@ -271,6 +259,7 @@ class BudgetScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(
@@ -278,7 +267,7 @@ class BudgetScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Plafon Max Budget (dari Income)',
+                            s.tr('Total Nilai Penghasilan', 'Total Income Value'),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelLarge?.copyWith(
@@ -306,22 +295,26 @@ class BudgetScreen extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
-                      style: ResponsiveLayout.isSmallPhone(context)
-                          ? OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                            )
-                          : null,
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: EdgeInsets.symmetric(
+                          horizontal:
+                              ResponsiveLayout.isSmallPhone(context) ? 10 : 12,
+                          vertical: 8,
+                        ),
+                      ),
                       onPressed: () =>
                           _openIncomeSourceFilterDialog(context, ref, summary),
-                      icon: const Icon(Icons.tune_rounded, size: 16),
+                      icon: const Icon(Icons.tune_rounded, size: 15),
                       label: Text(
                         ResponsiveLayout.isSmallPhone(context)
-                            ? 'Sumber'
-                            : 'Sumber Income',
+                            ? s.tr('Sumber', 'Source')
+                            : s.tr('Sumber Income', 'Income Source'),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -350,42 +343,24 @@ class BudgetScreen extends ConsumerWidget {
                 const SizedBox(height: 10),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     _MiniMetric(
-                      label: 'Total Dialokasikan',
+                      label: s.tr('Total Dialokasikan', 'Total Allocated'),
                       value: Formatters.rupiah(summary.totalAllocated),
                       color: summary.isOverIncomeCeiling
                           ? AppColors.expense
                           : null,
                     ),
+                    const SizedBox(width: 12),
                     _MiniMetric(
                       label: summary.unallocatedIncome >= 0
-                          ? 'Sisa Plafon'
-                          : 'Melebihi Plafon',
+                          ? s.tr('Sisa Alokasi', 'Remaining Allocation')
+                          : s.tr('Melebihi Penghasilan', 'Over Income'),
                       value: Formatters.rupiah(summary.unallocatedIncome.abs()),
                       color: summary.unallocatedIncome >= 0
-                          ? AppColors.primary
+                          ? AppColors.income
                           : AppColors.expense,
-                    ),
-                    _MiniMetric(
-                      label: 'Total Terpakai',
-                      value: Formatters.rupiah(summary.totalSpent),
-                      color: summary.isTotalOverBudget
-                          ? AppColors.expense
-                          : null,
-                      subLabel: summary.totalAllocated > 0
-                          ? (summary.isTotalOverBudget
-                              ? 'Over ${Formatters.rupiah(summary.totalOverBudgetAmount)}'
-                              : 'Sisa ${Formatters.rupiah(summary.remainingBudget)}')
-                          : (summary.totalSpent > 0
-                              ? 'Over ${Formatters.rupiah(summary.totalSpent)}'
-                              : null),
-                      subColor: summary.isTotalOverBudget ||
-                              (summary.totalAllocated == 0 &&
-                                  summary.totalSpent > 0)
-                          ? AppColors.expense
-                          : AppColors.income,
+                      alignEnd: true,
                     ),
                   ],
                 ),
@@ -501,6 +476,9 @@ class BudgetScreen extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 16),
             child: _buildCategoryGroup(
               ctx,
+              ref,
+              summary: summary,
+              subType: 'needs',
               title: 'Budget Needs (Kebutuhan)',
               color: AppColors.needs,
               items: summary.needsProgresses,
@@ -510,6 +488,9 @@ class BudgetScreen extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 14),
             child: _buildCategoryGroup(
               ctx,
+              ref,
+              summary: summary,
+              subType: 'wants',
               title: 'Budget Wants (Keinginan)',
               color: AppColors.wants,
               items: summary.wantsProgresses,
@@ -519,12 +500,21 @@ class BudgetScreen extends ConsumerWidget {
   }
 
   Widget _buildCategoryGroup(
-    BuildContext context, {
+    BuildContext context,
+    WidgetRef ref, {
+    required BudgetPeriodSummary summary,
+    required String subType,
     required String title,
     required Color color,
     required List<BudgetCategoryProgress> items,
   }) {
     final theme = Theme.of(context);
+    // Hanya tampilkan kategori yang memang sudah ditambahkan ke budget oleh user
+    // sehingga Needs & Wants di menu Budget mulai 100% kosong sampai ditambah lewat tombol "+".
+    final visibleItems = items
+        .where((i) => i.allocatedAmount > 0)
+        .toList();
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -548,76 +538,213 @@ class BudgetScreen extends ConsumerWidget {
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (items.isEmpty)
-              const Text('Belum ada kategori pada grup ini.')
-            else
-              ...items.map((item) {
-                final progressColor = item.isOverBudget
-                    ? AppColors.expense
-                    : (item.ratio >= 0.8 ? AppColors.warning : color);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                const SizedBox(width: 8),
+                if (visibleItems.isNotEmpty) ...[
+                  Tooltip(
+                    message: 'Kosongkan semua budget ini',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () async {
+                        await ref
+                            .read(financeRepositoryProvider)
+                            .clearBudgetGroupAllocations(
+                              periodType: summary.periodType,
+                              year: summary.year,
+                              month: summary.month,
+                              expenseSubType: subType,
+                            );
+                        notifyDataChanged(ref);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          'Kosongkan',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.expense.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Material(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(18),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => _openQuickAddCategoryBudget(
+                      context,
+                      ref,
+                      summary: summary,
+                      subType: subType,
+                      allGroupItems: items,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            IconCatalog.fromName(item.category.iconName),
-                            size: 18,
-                            color: Color(item.category.colorHex),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              item.category.name,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                          ),
+                          Icon(Icons.add_rounded, size: 17, color: color),
+                          const SizedBox(width: 2),
                           Text(
-                            '${Formatters.rupiah(item.spentAmount)} / ${Formatters.rupiah(item.allocatedAmount)}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: item.isOverBudget
-                                  ? AppColors.expense
-                                  : theme.colorScheme.onSurface,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                            'Tambah',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: color,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(5),
-                        child: LinearProgressIndicator(
-                          value: item.allocatedAmount > 0
-                              ? item.ratio.clamp(0.0, 1.0)
-                              : (item.spentAmount > 0 ? 1.0 : 0.0),
-                          minHeight: 7,
-                          color: progressColor,
-                          backgroundColor:
-                              progressColor.withValues(alpha: 0.14),
-                        ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (visibleItems.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 16,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  subType == 'needs'
+                      ? 'Belum ada budget Needs. Tekan + Tambah (misal: Transportasi, Kostan, Personal, Kuota, Listrik).'
+                      : 'Belum ada budget Wants. Tekan + Tambah untuk membuat alokasi keinginan bulan ini.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.35,
+                  ),
+                ),
+              )
+            else
+              ...visibleItems.map((item) {
+                final progressColor = item.isOverBudget
+                    ? AppColors.expense
+                    : (item.ratio >= 0.8 ? AppColors.warning : color);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _openQuickAddCategoryBudget(
+                      context,
+                      ref,
+                      summary: summary,
+                      subType: subType,
+                      allGroupItems: items,
+                      editingItem: item,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 3,
+                        horizontal: 2,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.allocatedAmount == 0
-                            ? 'Belum dianggarkan'
-                            : (item.remaining >= 0
-                                ? 'Sisa budget: ${Formatters.rupiah(item.remaining)}'
-                                : 'Over budget: ${Formatters.rupiah(item.remaining.abs())}'),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: item.isOverBudget
-                              ? AppColors.expense
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              IconCatalog.buildIcon(
+                                item.category.iconName,
+                                size: 18,
+                                color: Color(item.category.colorHex),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  item.category.name,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              Text(
+                                '${Formatters.rupiah(item.spentAmount)} / ${Formatters.rupiah(item.allocatedAmount)}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: item.isOverBudget
+                                      ? AppColors.expense
+                                      : theme.colorScheme.onSurface,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () async {
+                                  await ref
+                                      .read(financeRepositoryProvider)
+                                      .saveBudgetAllocations(
+                                        periodType: summary.periodType,
+                                        year: summary.year,
+                                        month: summary.month,
+                                        categoryAllocations: {
+                                          item.category.id: 0,
+                                        },
+                                      );
+                                  notifyDataChanged(ref);
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(3),
+                                  child: Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 16,
+                                    color: theme.colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.75),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(5),
+                            child: LinearProgressIndicator(
+                              value: item.allocatedAmount > 0
+                                  ? item.ratio.clamp(0.0, 1.0)
+                                  : (item.spentAmount > 0 ? 1.0 : 0.0),
+                              minHeight: 7,
+                              color: progressColor,
+                              backgroundColor:
+                                  progressColor.withValues(alpha: 0.14),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.allocatedAmount == 0
+                                ? 'Belum dianggarkan (tap untuk atur)'
+                                : (item.remaining >= 0
+                                    ? 'Sisa budget: ${Formatters.rupiah(item.remaining)}'
+                                    : 'Over budget: ${Formatters.rupiah(item.remaining.abs())}'),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: item.isOverBudget
+                                  ? AppColors.expense
+                                  : (item.allocatedAmount > 0
+                                      ? AppColors.income
+                                      : theme.colorScheme.onSurfaceVariant),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 );
               }),
@@ -625,6 +752,279 @@ class BudgetScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  static const _needsPresets = [
+    ('Transportasi', 'transport', 0xFF0EA5E9),
+    ('Kostan', 'home', 0xFF10B981),
+    ('Personal', 'favorite', 0xFF8B5CF6),
+    ('Kuota', 'bolt', 0xFFF59E0B),
+    ('Listrik', 'bolt', 0xFF06B6D4),
+    ('Makan & Minum', 'food', 0xFF0D9488),
+    ('Kesehatan', 'health', 0xFFEF4444),
+  ];
+
+  static const _wantsPresets = [
+    ('Nongkrong & Kopi', 'coffee', 0xFFF59E0B),
+    ('Hiburan', 'movie', 0xFFEC4899),
+    ('Belanja Pribadi', 'shopping', 0xFFD97706),
+    ('Hobi & Game', 'game', 0xFFEF4444),
+    ('Travel', 'flight', 0xFF8B5CF6),
+  ];
+
+  /// Modal tambah/ubah 1 budget kategori cepat (dengan chip preset Transportasi, Kostan, Personal, Kuota, Listrik)
+  Future<void> _openQuickAddCategoryBudget(
+    BuildContext context,
+    WidgetRef ref, {
+    required BudgetPeriodSummary summary,
+    required String subType,
+    required List<BudgetCategoryProgress> allGroupItems,
+    BudgetCategoryProgress? editingItem,
+  }) async {
+    final nameCtrl = TextEditingController(
+      text: editingItem?.category.name ?? '',
+    );
+    final amountCtrl = TextEditingController(
+      text: (editingItem != null && editingItem.allocatedAmount > 0)
+          ? Formatters.plainNumber(editingItem.allocatedAmount)
+          : '',
+    );
+    var selectedIcon = editingItem?.category.iconName ??
+        (subType == 'needs' ? 'transport' : 'shopping');
+    var selectedColor = editingItem?.category.colorHex ??
+        (subType == 'needs' ? 0xFF0EA5E9 : 0xFFF59E0B);
+
+    final presets = subType == 'needs' ? _needsPresets : _wantsPresets;
+    final accent = subType == 'needs' ? AppColors.needs : AppColors.wants;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              MediaQuery.viewInsetsOf(ctx).bottom + 20,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    editingItem != null
+                        ? 'Ubah Budget ${editingItem.category.name}'
+                        : (subType == 'needs'
+                            ? 'Tambah Budget Needs'
+                            : 'Tambah Budget Wants'),
+                    style: const TextStyle(
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (editingItem == null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Pilihan cepat:',
+                      style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: presets.map((preset) {
+                        final isSelected = nameCtrl.text.trim().toLowerCase() ==
+                            preset.$1.toLowerCase();
+                        final chipColor = Color(preset.$3);
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () {
+                            setSheetState(() {
+                              nameCtrl.text = preset.$1;
+                              selectedIcon = preset.$2;
+                              selectedColor = preset.$3;
+                            });
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? chipColor
+                                  : chipColor.withValues(
+                                      alpha: isDark ? 0.22 : 0.13,
+                                    ),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: chipColor.withValues(
+                                  alpha: isSelected ? 1.0 : 0.35,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              preset.$1,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: isSelected
+                                    ? Colors.white
+                                    : (isDark ? Colors.white : chipColor),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: nameCtrl,
+                    enabled: editingItem == null,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      labelText: 'Nama Kategori',
+                      hintText: subType == 'needs'
+                          ? 'Misal: Transportasi, Kostan, Kuota...'
+                          : 'Misal: Kopi, Hiburan, Belanja...',
+                      prefixIcon: const Icon(Icons.label_outline_rounded),
+                    ),
+                    onChanged: (_) => setSheetState(() {}),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: amountCtrl,
+                    keyboardType: TextInputType.number,
+                    autofocus: editingItem != null,
+                    inputFormatters: [ThousandsSeparatorInputFormatter()],
+                    decoration: const InputDecoration(
+                      labelText: 'Nominal Budget Bulanan',
+                      prefixText: 'Rp ',
+                      hintText: '500.000',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      if (editingItem != null &&
+                          editingItem.allocatedAmount > 0) ...[
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.expense,
+                              side: BorderSide(
+                                color: AppColors.expense.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            onPressed: () async {
+                              await ref
+                                  .read(financeRepositoryProvider)
+                                  .saveBudgetAllocations(
+                                    periodType: summary.periodType,
+                                    year: summary.year,
+                                    month: summary.month,
+                                    categoryAllocations: {
+                                      editingItem.category.id: 0,
+                                    },
+                                  );
+                              notifyDataChanged(ref);
+                              if (ctx.mounted) Navigator.pop(ctx);
+                            },
+                            child: const Text('Hapus Budget'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: accent,
+                          ),
+                          onPressed: () async {
+                            final catName = nameCtrl.text.trim();
+                            final nominal =
+                                Formatters.parseRupiah(amountCtrl.text);
+                            if (catName.isEmpty) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Isi atau pilih nama kategori terlebih dahulu.',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            if (nominal <= 0) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Nominal budget harus lebih dari Rp 0.',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+
+                            final repo = ref.read(financeRepositoryProvider);
+                            int categoryId;
+                            if (editingItem != null) {
+                              categoryId = editingItem.category.id;
+                            } else {
+                              final existing = allGroupItems
+                                  .where(
+                                    (i) =>
+                                        i.category.name.trim().toLowerCase() ==
+                                        catName.toLowerCase(),
+                                  )
+                                  .firstOrNull;
+                              if (existing != null) {
+                                categoryId = existing.category.id;
+                              } else {
+                                categoryId = await repo.createCategory(
+                                  name: catName,
+                                  type: 'expense',
+                                  expenseSubType: subType,
+                                  iconName: selectedIcon,
+                                  colorHex: selectedColor,
+                                );
+                              }
+                            }
+
+                            await repo.saveBudgetAllocations(
+                              periodType: summary.periodType,
+                              year: summary.year,
+                              month: summary.month,
+                              categoryAllocations: {categoryId: nominal},
+                            );
+                            notifyDataChanged(ref);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          icon: const Icon(Icons.check_rounded, size: 19),
+                          label: const Text('Simpan Budget'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    nameCtrl.dispose();
+    amountCtrl.dispose();
   }
 
   Future<void> _openIncomeSourceFilterDialog(
@@ -723,12 +1123,26 @@ class BudgetScreen extends ConsumerWidget {
     WidgetRef ref,
     BudgetPeriodSummary summary,
   ) async {
+    final budgetedNeeds =
+        summary.needsProgresses.where((p) => p.allocatedAmount > 0).toList();
+    final budgetedWants =
+        summary.wantsProgresses.where((p) => p.allocatedAmount > 0).toList();
+
+    if (budgetedNeeds.isEmpty && budgetedWants.isEmpty) {
+      await _openQuickAddCategoryBudget(
+        context,
+        ref,
+        summary: summary,
+        subType: 'needs',
+        allGroupItems: summary.needsProgresses,
+      );
+      return;
+    }
+
     final controllers = <int, TextEditingController>{
-      for (final p in summary.categoryProgresses)
+      for (final p in [...budgetedNeeds, ...budgetedWants])
         p.category.id: TextEditingController(
-          text: p.allocatedAmount > 0
-              ? Formatters.plainNumber(p.allocatedAmount)
-              : '',
+          text: Formatters.plainNumber(p.allocatedAmount),
         ),
     };
 
@@ -833,7 +1247,7 @@ class BudgetScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        ...summary.needsProgresses.map(
+                        ...budgetedNeeds.map(
                           (item) => Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: TextField(
@@ -852,6 +1266,14 @@ class BudgetScreen extends ConsumerWidget {
                             ),
                           ),
                         ),
+                        if (budgetedNeeds.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(
+                              'Belum ada budget Needs. Tambahkan lewat tombol + di kartu Needs.',
+                              style: Theme.of(ctx).textTheme.bodySmall,
+                            ),
+                          ),
                         const SizedBox(height: 12),
                         const Text(
                           'WANTS (Keinginan)',
@@ -861,7 +1283,7 @@ class BudgetScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        ...summary.wantsProgresses.map(
+                        ...budgetedWants.map(
                           (item) => Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: TextField(
@@ -880,6 +1302,11 @@ class BudgetScreen extends ConsumerWidget {
                             ),
                           ),
                         ),
+                        if (budgetedWants.isEmpty)
+                          Text(
+                            'Belum ada budget Wants. Tambahkan lewat tombol + di kartu Wants.',
+                            style: Theme.of(ctx).textTheme.bodySmall,
+                          ),
                       ],
                     ),
                   ),
@@ -923,24 +1350,25 @@ class _MiniMetric extends StatelessWidget {
     required this.label,
     required this.value,
     this.color,
-    this.subLabel,
-    this.subColor,
+    this.alignEnd = false,
   });
 
   final String label;
   final String value;
   final Color? color;
-  final String? subLabel;
-  final Color? subColor;
+  final bool alignEnd;
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment:
+            alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -948,7 +1376,7 @@ class _MiniMetric extends StatelessWidget {
           const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+            alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
             child: Text(
               value,
               style: TextStyle(
@@ -958,22 +1386,6 @@ class _MiniMetric extends StatelessWidget {
               ),
             ),
           ),
-          if (subLabel != null) ...[
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                subLabel!,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: subColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );

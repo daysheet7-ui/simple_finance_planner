@@ -2,7 +2,7 @@ name: simple_financial_planner
 description: "Offline-first personal financial planner with SQLite, saving goals, budgeting, Excel and PDF export."
 publish_to: 'none'
 
-version: 1.1.0+8
+version: 1.1.0+9
 
 environment:
   sdk: ^3.14.2
@@ -36,7 +36,9 @@ dependencies:
   file_picker: ^10.1.2
   share_plus: ^10.1.4
 
-  # Scan Struk 100% Offline (On-Device Latin OCR - lazy loaded, 0 MB RAM saat idle)
+  # Scan Struk Hybrid (Custom Camera + Auto-Crop/Contrast + On-Device Latin OCR + Opsional AI Vision)
+  camera: ^0.11.1
+  image: ^4.3.0
   image_picker: ^1.1.2
   google_mlkit_text_recognition: ^0.14.0
 
@@ -64,3 +66,22 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/daysheet_logo.png
+    - assets/fonts/Inter-Regular.ttf
+    - assets/fonts/Inter-Bold.ttf
+    - assets/fonts/Inter-Italic.ttf
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Italic.ttf
+          weight: 400
+          style: italic
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/responsive/responsive_layout.dart';
@@ -63,11 +64,28 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
       _selectedPaymentMethodId = null;
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Rekening Koran'),
-      ),
-      body: FutureBuilder<BankStatementReport>(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: AppColors.pageBackdropGradient(context),
+        ),
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            foregroundColor: Colors.white,
+            iconTheme: const IconThemeData(color: Colors.white),
+            titleTextStyle: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+              letterSpacing: -0.5,
+            ),
+            title: const Text('Rekening Koran'),
+          ),
+          body: FutureBuilder<BankStatementReport>(
         future: repo.getMonthlyBankStatement(
           year: _year,
           month: _month,
@@ -153,14 +171,14 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                                 initialValue: _selectedPaymentMethodId,
                                 isExpanded: true,
                                 decoration: const InputDecoration(
-                                  labelText: 'Pilih Rekening / Payment Method',
+                                  labelText: 'Pilih Dompet Keuangan / Rekening',
                                   prefixIcon: Icon(
                                       Icons.account_balance_rounded),
                                 ),
                                 items: [
                                   const DropdownMenuItem<int?>(
                                     value: null,
-                                    child: Text('Semua Rekening (Gabungan)'),
+                                    child: Text('Semua Dompet (Gabungan)'),
                                   ),
                                   ...methods.map(
                                     (m) => DropdownMenuItem<int?>(
@@ -242,108 +260,174 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
           );
         },
       ),
+        ),
+      ),
     );
   }
 
   Widget _buildSummaryCard(BuildContext context, BankStatementReport report) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primaryText = isDark ? AppColors.primaryLight : AppColors.primary;
+
     return Container(
-      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: AppColors.appBarGradient(context),
+        color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        ),
         boxShadow: AppColors.floatingCardShadow(context),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.gold,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Text(
-                  'MUTASI',
-                  style: TextStyle(
-                    color: Color(0xFF1A1400),
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${report.accountLabel} • ${Formatters.monthYear(report.year, report.month)}',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _StatementStat(
-                  label: 'Saldo Sebelumnya',
-                  value: Formatters.rupiah(report.openingBalance),
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _StatementStat(
-                  label: 'Sisa Saldo Akhir',
-                  value: Formatters.rupiah(report.closingBalance),
-                  color: const Color(0xFF93C5FD),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(height: 1, color: Colors.white.withValues(alpha: 0.08)),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _StatementStat(
-                  label: 'Total Kredit (Masuk)',
-                  value: '+${Formatters.rupiah(report.totalCredit)}',
-                  color: const Color(0xFF86EFAC),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _StatementStat(
-                  label: 'Total Debit (Keluar)',
-                  value: '-${Formatters.rupiah(report.totalDebit)}',
-                  color: const Color(0xFFFDA4AF),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
+          // Header strip emerald selaras tema utama
           Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
+              gradient: AppColors.emeraldHeaderGradient(context),
             ),
-            child: Text(
-              'Terbilang: ${Formatters.terbilangRupiah(report.closingBalance)}',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-              ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.24),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'MUTASI',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${report.accountLabel} • ${Formatters.monthYear(report.year, report.month)}',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Konten statistik di atas permukaan putih/gelap kontras tinggi
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: _StatementStatTile(
+                        label: 'Saldo Sebelumnya',
+                        value: Formatters.rupiah(report.openingBalance),
+                        valueColor: theme.colorScheme.onSurface,
+                        bgColor: isDark
+                            ? AppColors.darkSurfaceElevated
+                            : AppColors.skySoftCard,
+                        borderColor: isDark
+                            ? AppColors.darkBorder
+                            : AppColors.lightBorder,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _StatementStatTile(
+                        label: 'Sisa Saldo Akhir',
+                        value: Formatters.rupiah(report.closingBalance),
+                        valueColor: primaryText,
+                        bgColor: isDark
+                            ? const Color(0xFF10382F)
+                            : AppColors.skyTint,
+                        borderColor: primaryText.withValues(alpha: 0.32),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _StatementStatTile(
+                        label: 'Total Kredit (Masuk)',
+                        value: '+${Formatters.rupiah(report.totalCredit)}',
+                        valueColor: AppColors.income,
+                        bgColor: AppColors.bentoBg(context, AppColors.bentoSage),
+                        borderColor: AppColors.income.withValues(alpha: 0.22),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _StatementStatTile(
+                        label: 'Total Debit (Keluar)',
+                        value: '-${Formatters.rupiah(report.totalDebit)}',
+                        valueColor: AppColors.expense,
+                        bgColor:
+                            AppColors.bentoBg(context, AppColors.bentoBlush),
+                        borderColor: AppColors.expense.withValues(alpha: 0.22),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 11),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.darkSurfaceElevated
+                        : AppColors.skySoftCard,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color:
+                          isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                    ),
+                  ),
+                  child: RichText(
+                    text: TextSpan(
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
+                        height: 1.35,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: 'Terbilang: ',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: primaryText,
+                          ),
+                        ),
+                        TextSpan(
+                          text: Formatters.terbilangRupiah(
+                            report.closingBalance,
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -359,33 +443,61 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final startIso = Formatters.isoDate(DateTime(report.year, report.month, 1));
 
-    return Card(
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        ),
+        boxShadow: AppColors.floatingCardShadow(context),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            color: isDark
-                ? const Color(0xFF1F2535)
-                : const Color(0xFF14171F),
+            decoration: BoxDecoration(
+              gradient: AppColors.emeraldHeaderGradient(context),
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Daftar Mutasi Rekening',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.receipt_long_rounded,
+                      color: Colors.white,
+                      size: 17,
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'Daftar Mutasi Rekening',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  '${report.lines.length} baris',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${report.lines.length} baris',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -399,33 +511,36 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
               dataRowMinHeight: 46,
               dataRowMaxHeight: 62,
               headingRowColor: WidgetStatePropertyAll(
-                isDark
-                    ? const Color(0xFF1A202E)
-                    : const Color(0xFFF1F5F9),
+                isDark ? AppColors.darkSurfaceElevated : AppColors.skyTint,
               ),
               columns: const [
                 DataColumn(
                   label: Text('Tanggal',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                 ),
                 DataColumn(
                   label: Text('Keterangan',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                 ),
                 DataColumn(
                   numeric: true,
                   label: Text('Debit',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                 ),
                 DataColumn(
                   numeric: true,
                   label: Text('Kredit',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                 ),
                 DataColumn(
                   numeric: true,
                   label: Text('Sisa Saldo',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                 ),
               ],
               rows: [
@@ -433,8 +548,8 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                 DataRow(
                   color: WidgetStatePropertyAll(
                     isDark
-                        ? Colors.white.withValues(alpha: 0.03)
-                        : const Color(0xFFF8FAFC),
+                        ? AppColors.darkSurfaceElevated.withValues(alpha: 0.65)
+                        : AppColors.skySoftCard,
                   ),
                   cells: [
                     DataCell(Text(startIso,
@@ -681,41 +796,60 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
   }
 }
 
-class _StatementStat extends StatelessWidget {
-  const _StatementStat({
+class _StatementStatTile extends StatelessWidget {
+  const _StatementStatTile({
     required this.label,
     required this.value,
-    required this.color,
+    required this.valueColor,
+    required this.bgColor,
+    required this.borderColor,
   });
 
   final String label;
   final String value;
-  final Color color;
+  final Color valueColor;
+  final Color bgColor;
+  final Color borderColor;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-        ),
-        const SizedBox(height: 3),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              fontFeatures: const [FontFeature.tabularFigures()],
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor, width: 0.9),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: 10.8,
+              fontWeight: FontWeight.w600,
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                color: valueColor,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

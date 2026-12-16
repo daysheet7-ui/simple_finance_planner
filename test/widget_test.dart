@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simple_financial_planner/app.dart';
-import 'package:simple_financial_planner/core/widgets/liquid_glass_nav_bar.dart';
+import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/stacked_bank_card_deck.dart';
 import 'package:simple_financial_planner/data/database/app_database.dart';
 import 'package:simple_financial_planner/features/dashboard/widgets/planned_actual_bar_chart.dart';
@@ -12,11 +13,12 @@ import 'package:simple_financial_planner/providers/app_providers.dart';
 
 void main() {
   setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('id_ID', null);
   });
 
   testWidgets(
-      'Phone layout (360x800) renders Livin-styled screens & draggable Liquid Glass pill without overflow',
+      'Phone layout (360x800) renders blue theme, Telegram capsule bar, Dompet eye toggle, Budget clean state & Livin avatars without overflow',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -37,13 +39,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Cek elemen utama Beranda bergaya Livin' + Stacked Deck + Liquid Glass floating pill
-    expect(find.text('Rekening'), findsOneWidget);
+    // Cek elemen utama Beranda (Dompet, tombol mata Saldo, Atur, Lihat semua dompet, Telegram capsule)
+    expect(find.text('Dompet'), findsOneWidget);
+    expect(find.text('Saldo'), findsOneWidget);
+    expect(find.text('Atur'), findsOneWidget);
+    expect(find.text('Lihat semua dompet (1)'), findsOneWidget);
     expect(find.text('Menu Cepat'), findsOneWidget);
+    expect(find.text('Tabung Lebih Cerdas'), findsNothing);
     expect(find.byType(StackedBankCardDeck), findsOneWidget);
-    expect(find.byType(LiquidGlassNavBar), findsOneWidget);
+    expect(find.byType(ModernBottomNavBar), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing);
 
-    // Test swipe vertikal ke atas pada StackedBankCardDeck (ganti kartu bertumpuk)
+    // Test toggle tombol mata Saldo di sebelah Atur
+    await tester.tap(find.text('Saldo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Saldo'));
+    await tester.pumpAndSettle();
+
+    // Test swipe vertikal ke atas pada StackedBankCardDeck
     final deckRect = tester.getRect(find.byType(StackedBankCardDeck));
     await tester.dragFrom(
       Offset(deckRect.center.dx, deckRect.bottom - 30),
@@ -51,15 +64,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Scroll turun dari area Menu Cepat (di bawah deck kartu) untuk verifikasi Chart Planned vs Actual
+    // Scroll turun untuk verifikasi Chart Planned vs Actual
     await tester.dragFrom(const Offset(180, 620), const Offset(0, -520));
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(180, 620), const Offset(0, -480));
     await tester.pumpAndSettle();
     expect(find.byType(PlannedActualBarChart), findsOneWidget);
     expect(find.text('Needs, Wants & Savings'), findsOneWidget);
-    expect(find.text('Planned'), findsOneWidget);
-    expect(find.text('Actual'), findsOneWidget);
 
     // Scroll kembali ke paling atas
     await tester.dragFrom(const Offset(180, 200), const Offset(0, 600));
@@ -67,49 +78,100 @@ void main() {
     await tester.dragFrom(const Offset(180, 200), const Offset(0, 600));
     await tester.pumpAndSettle();
 
-    // Buka layar "Atur Rekening di Beranda" lalu kembali
+    // Buka Saving dari Menu Cepat lalu kembali
+    await tester.tap(find.text('Saving'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saving & Target'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    // Buka layar "Atur Dompet Keuangan di Beranda" lalu kembali
     await tester.tap(find.text('Atur'));
     await tester.pumpAndSettle();
-    expect(find.text('Atur Rekening di Beranda'), findsOneWidget);
+    expect(find.text('Atur Dompet Keuangan di Beranda'), findsOneWidget);
     expect(find.text('Tampilkan Saldo'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
-    // Buka layar "Scan Struk" lalu uji mode contoh struk & pecah item tanpa overflow
-    await tester.tap(find.text('Scan Struk'));
+    // Tab Scan Struk di kapsul bawah + uji contoh struk, pecah item & tombol Batal
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Scan Struk'),
+    ));
     await tester.pumpAndSettle();
-    expect(find.text('Scan Struk Offline'), findsOneWidget);
+    expect(find.text('Bawaan (Offline)'), findsOneWidget);
+    expect(find.text('AI Vision'), findsOneWidget);
+    expect(find.text('Kamera'), findsOneWidget);
+    expect(find.text('Galeri'), findsOneWidget);
     await tester.tap(find.text('Coba Contoh Struk'));
     await tester.pumpAndSettle();
     expect(find.text('INDOMARET SUDIRMAN 2'), findsOneWidget);
+    expect(find.text('Batal'), findsOneWidget);
     await tester.dragFrom(const Offset(180, 500), const Offset(0, -320));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pecah Item (5)'));
     await tester.pumpAndSettle();
     expect(find.text('Tambah Item Lain'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    // Uji tombol Batal membersihkan hasil scan
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+    expect(find.text('INDOMARET SUDIRMAN 2'), findsNothing);
+
+    // Tab Budget: Total Nilai Penghasilan, Sisa Alokasi di samping Total Dialokasikan, Needs & Wants kosong
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Budget'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Total Nilai Penghasilan'), findsOneWidget);
+    expect(find.text('Total Dialokasikan'), findsOneWidget);
+    expect(find.text('Sisa Alokasi'), findsOneWidget);
+    expect(find.text('Atur Budget'), findsNothing);
+    expect(find.text('Total Terpakai'), findsNothing);
+    expect(find.text('Sisa Plafon'), findsNothing);
+    await tester.dragFrom(const Offset(180, 550), const Offset(0, -350));
+    await tester.pumpAndSettle();
+    expect(find.text('Tambah'), findsAtLeastNWidgets(1));
+
+    // Tab Profil (Pengaturan): cek label baru & 3 avatar cepat ala Livin'
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Kelola Dompet Keuangan'), findsOneWidget);
+    expect(
+      find.text('Atur kartu atau rekening aktif serta input saldo awal'),
+      findsOneWidget,
+    );
+    expect(find.text('Atur sub kategori income'), findsOneWidget);
+    expect(find.text('Laporan Rekening Koran'), findsOneWidget);
+    expect(
+      find.text('Download Laporan Bank/ATM dalam bentuk pdf/excel'),
+      findsOneWidget,
+    );
+
+    // Buka Edit Profil & pilih salah satu dari 3 avatar cepat
+    await tester.tap(find.text('Edit PP'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilihan Cepat Avatar'), findsOneWidget);
+    expect(find.text('Kasual'), findsOneWidget);
+    expect(find.text('Elegan'), findsOneWidget);
+    expect(find.text('Smart'), findsOneWidget);
+    await tester.tap(find.text('Smart'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan Profil'));
     await tester.pumpAndSettle();
 
-    // Test Mode 1: Tap semua tab pada Liquid Glass Pill
-    for (final label in ['Aktivitas', 'Saving', 'Budget', 'Pengaturan', 'Beranda']) {
+    // Tab Aktivitas & kembali ke Beranda
+    for (final label in ['Aktivitas', 'Beranda']) {
       await tester.tap(find.descendant(
-        of: find.byType(LiquidGlassNavBar),
+        of: find.byType(ModernBottomNavBar),
         matching: find.text(label),
       ));
       await tester.pumpAndSettle();
     }
-
-    // Test Mode 2: Geser (horizontal drag) melintasi Liquid Glass Pill dari Beranda ke tengah (Saving)
-    final pillRect = tester.getRect(find.byType(LiquidGlassNavBar));
-    final start = Offset(pillRect.left + 32, pillRect.center.dy);
-    final gesture = await tester.startGesture(start);
-    await tester.pump(const Duration(milliseconds: 80));
-    await gesture.moveTo(Offset(pillRect.center.dx, pillRect.center.dy));
-    await tester.pump(const Duration(milliseconds: 120));
-    await gesture.up();
-    await tester.pumpAndSettle();
-
-    expect(find.text('Saving & Target'), findsOneWidget);
+    expect(find.text('Dompet'), findsOneWidget);
   });
 
   testWidgets('Tablet layout (900x800) uses NavigationRail without overflow',
@@ -161,19 +223,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Pastikan mode hemat mem-bypass BackdropFilter GPU blur berat
-    expect(
-      find.descendant(
-        of: find.byType(LiquidGlassNavBar),
-        matching: find.byType(BackdropFilter),
-      ),
-      findsNothing,
-    );
+    // Pastikan tidak ada BackdropFilter GPU blur berat di kapsul bar
+    expect(find.byType(BackdropFilter), findsNothing);
 
     // Kunjungi seluruh 5 tab di layar sempit 320px tanpa satu pun RenderFlex overflow
-    for (final label in ['Aktivitas', 'Saving', 'Budget', 'Pengaturan', 'Beranda']) {
+    for (final label in ['Aktivitas', 'Scan Struk', 'Budget', 'Profil', 'Beranda']) {
       await tester.tap(find.descendant(
-        of: find.byType(LiquidGlassNavBar),
+        of: find.byType(ModernBottomNavBar),
         matching: find.text(label),
       ));
       await tester.pumpAndSettle();

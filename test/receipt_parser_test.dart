@@ -91,4 +91,60 @@ Biaya Admin Rp 0
     expect(parsed.totalAmount, 38000);
     expect(parsed.suggestedSubType, 'wants');
   });
+
+  test('Parse struk laundry 3-baris & perbaikan huruf-angka OCR (Rp48.O00)', () {
+    const raw = '''
+KLIN LAUNDRY EXPRESS
+Nota: TRX/20260402/125
+Customer: Nuriati
+Terima: 02 Apr 2026 08:30
+Estimasi: 05 Apr 2026
+Status: Lunas
+Parfum: Sakura
+--------------------------------
+Cuci Kering Gosok Reguler 6 Kilo
+48.O00
+6 kg x 8.000
+--------------------------------
+Subtotal : Rp48.O00
+Grand Total Rp48.000,-
+''';
+
+    final parsed = ReceiptParser.parseFromRawText(raw);
+
+    expect(parsed.merchantName, 'KLIN LAUNDRY EXPRESS');
+    expect(parsed.date, DateTime(2026, 4, 2));
+    expect(parsed.totalAmount, 48000);
+    expect(parsed.suggestedSubType, 'needs');
+    expect(parsed.notes, contains('TRX/20260402/125'));
+    expect(parsed.items.length, 1);
+    expect(parsed.items.first.name, 'Cuci Kering Gosok Reguler 6 Kilo');
+    expect(parsed.items.first.quantity, 6);
+    expect(parsed.items.first.unitPrice, 8000);
+    expect(parsed.items.first.totalPrice, 48000);
+  });
+
+  test('Parse struk OCR dengan teks miring & baris bertumpuk di kolom kiri', () {
+    const ocrLines = [
+      OcrTextLine(text: 'WARTEG BAHARI', left: 30, top: 10, right: 240, bottom: 32),
+      OcrTextLine(text: '16/12/2026', left: 30, top: 38, right: 140, bottom: 54),
+      // Baris nama item + harga kanan sedikit miring 5px, lalu baris qty tepat di bawah nama item
+      OcrTextLine(text: 'Nasi Ayam Goreng', left: 20, top: 80, right: 200, bottom: 100),
+      OcrTextLine(text: 'Rp3O.000', left: 250, top: 85, right: 330, bottom: 105),
+      OcrTextLine(text: '2 porsi x l5.000', left: 24, top: 102, right: 165, bottom: 118),
+      OcrTextLine(text: 'TOTAL', left: 20, top: 145, right: 100, bottom: 166),
+      OcrTextLine(text: 'Rp30.000', left: 250, top: 147, right: 330, bottom: 168),
+    ];
+
+    final parsed = ReceiptParser.parseFromOcrLines(ocrLines);
+
+    expect(parsed.merchantName, 'WARTEG BAHARI');
+    expect(parsed.totalAmount, 30000);
+    expect(parsed.items.length, 1);
+    expect(parsed.items.first.name, 'Nasi Ayam Goreng');
+    expect(parsed.items.first.quantity, 2);
+    expect(parsed.items.first.unitPrice, 15000);
+    expect(parsed.items.first.totalPrice, 30000);
+    expect(parsed.items.first.suggestedSubType, 'needs');
+  });
 }

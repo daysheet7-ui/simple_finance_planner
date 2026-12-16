@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/rooster_bank_icon.dart';
+import '../../core/widgets/sliding_pill_control.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
@@ -200,25 +202,24 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               ),
               const SizedBox(height: 10),
 
-              // Switch Income vs Expenses
-              SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(
+              // Switch Income vs Expenses (slider kapsul hijau bisa digeser)
+              SlidingPillControl<String>(
+                selectedValue: _type,
+                options: const [
+                  SlidingPillOption(
                     value: 'income',
-                    label: Text('Income'),
-                    icon: Icon(Icons.arrow_downward_rounded, size: 16),
+                    label: 'Income',
+                    icon: Icons.arrow_downward_rounded,
                   ),
-                  ButtonSegment(
+                  SlidingPillOption(
                     value: 'expense',
-                    label: Text('Expenses'),
-                    icon: Icon(Icons.arrow_upward_rounded, size: 16),
+                    label: 'Expenses',
+                    icon: Icons.arrow_upward_rounded,
                   ),
                 ],
-                selected: {_type},
-                onSelectionChanged: (set) {
+                onChanged: (nextType) {
                   setState(() {
-                    _type = set.first;
+                    _type = nextType;
                     _selectedCategoryId = null;
                     if (_type == 'income') {
                       _useSaving = false;
@@ -229,7 +230,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               ),
               const SizedBox(height: 12),
 
-              // Sub-kategori Expenses: Needs vs Wants
+              // Sub-kategori Expenses: Needs vs Wants (slider kapsul hijau menyatu bisa digeser)
               if (_type == 'expense') ...[
                 Text(
                   'Sub Pengeluaran',
@@ -237,44 +238,24 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                       ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ChoiceChip(
-                        label: const SizedBox(
-                          width: double.infinity,
-                          child: Text('Needs (Kebutuhan)',
-                              textAlign: TextAlign.center),
-                        ),
-                        selected: _expenseSubType == 'needs',
-                        selectedColor: AppColors.needs.withValues(alpha: 0.18),
-                        onSelected: (_) {
-                          setState(() {
-                            _expenseSubType = 'needs';
-                            _selectedCategoryId = null;
-                          });
-                        },
-                      ),
+                SlidingPillControl<String>(
+                  selectedValue: _expenseSubType,
+                  options: const [
+                    SlidingPillOption(
+                      value: 'needs',
+                      label: 'Needs (Kebutuhan)',
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ChoiceChip(
-                        label: const SizedBox(
-                          width: double.infinity,
-                          child: Text('Wants (Keinginan)',
-                              textAlign: TextAlign.center),
-                        ),
-                        selected: _expenseSubType == 'wants',
-                        selectedColor: AppColors.wants.withValues(alpha: 0.2),
-                        onSelected: (_) {
-                          setState(() {
-                            _expenseSubType = 'wants';
-                            _selectedCategoryId = null;
-                          });
-                        },
-                      ),
+                    SlidingPillOption(
+                      value: 'wants',
+                      label: 'Wants (Keinginan)',
                     ),
                   ],
+                  onChanged: (nextSub) {
+                    setState(() {
+                      _expenseSubType = nextSub;
+                      _selectedCategoryId = null;
+                    });
+                  },
                 ),
                 const SizedBox(height: 12),
               ],
@@ -380,7 +361,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                     : null,
                 isExpanded: true,
                 decoration: const InputDecoration(
-                  labelText: 'Payment Method',
+                  labelText: 'Dompet Keuangan',
                   prefixIcon: Icon(Icons.account_balance_wallet_rounded),
                 ),
                 items: balances
@@ -405,8 +386,9 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                     _loadAvailableSavings(val);
                   }
                 },
-                validator: (val) =>
-                    val == null ? 'Pilih payment method terlebih dahulu' : null,
+                validator: (val) => val == null
+                    ? 'Pilih dompet keuangan terlebih dahulu'
+                    : null,
               ),
 
               // Live warning box jika nominal pengeluaran melebihi saldo yang bisa dipakai
@@ -514,7 +496,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                         subtitle: const Text(
-                          'Memotong saldo real payment method & saldo saving target terpilih',
+                          'Memotong saldo real dompet keuangan & saldo saving target terpilih',
                           style: TextStyle(fontSize: 12),
                         ),
                         value: _useSaving,
@@ -600,7 +582,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                                   padding: const EdgeInsets.all(10),
                                   child: savingGoalsWithBalance.isEmpty
                                       ? Text(
-                                          'Belum ada saldo saving tersimpan di payment method mana pun.',
+                                          'Belum ada saldo saving tersimpan di dompet keuangan mana pun.',
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(
                                             color: theme
@@ -612,7 +594,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              'Tap payment method di bawah untuk langsung memilihnya:',
+                                              'Tap dompet keuangan di bawah untuk langsung memilihnya:',
                                               style: theme.textTheme.labelSmall
                                                   ?.copyWith(
                                                 color: theme.colorScheme
@@ -738,7 +720,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                           const LinearProgressIndicator()
                         else if (_availableSavings.isEmpty)
                           Text(
-                            'Payment method yang dipilih belum punya saldo saving. Klik salah satu lokasi saldo saving di atas.',
+                            'Dompet keuangan yang dipilih belum punya saldo saving. Klik salah satu lokasi saldo saving di atas.',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: AppColors.expense,
                               fontWeight: FontWeight.w600,
@@ -755,7 +737,10 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                             isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Target Saving yang Dipakai',
-                              prefixIcon: Icon(Icons.savings_rounded),
+                              prefixIcon: Padding(
+                                padding: EdgeInsets.all(12),
+                                child: RoosterBankIcon(size: 20),
+                              ),
                             ),
                             items: _availableSavings
                                 .map(
@@ -784,26 +769,89 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               ],
 
               const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: _submitting ? null : _submit,
-                icon: _submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.check_rounded),
-                label: Text(
-                  widget.existingItem != null
-                      ? 'Simpan Perubahan'
-                      : 'Simpan Transaksi',
-                ),
+              Row(
+                children: [
+                  if (widget.existingItem != null) ...[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.expense,
+                          side: BorderSide(
+                            color: AppColors.expense.withValues(alpha: 0.45),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 14,
+                          ),
+                        ),
+                        onPressed: _submitting ? null : _confirmDeleteExisting,
+                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                        label: const Text('Hapus'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton.icon(
+                      onPressed: _submitting ? null : _submit,
+                      icon: _submitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.check_rounded),
+                      label: Text(
+                        widget.existingItem != null
+                            ? 'Simpan Perubahan'
+                            : 'Simpan Transaksi',
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDeleteExisting() async {
+    final existing = widget.existingItem;
+    if (existing == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Transaksi?'),
+        content: Text(
+          'Hapus "${existing.transaction.description}" sebesar ${Formatters.rupiah(existing.transaction.amount)}? Saldo berjalan akan otomatis disesuaikan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _submitting = true);
+    try {
+      await ref
+          .read(financeRepositoryProvider)
+          .deleteTransaction(existing.transaction.id);
+      notifyDataChanged(ref);
+      if (mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   Future<void> _submit() async {

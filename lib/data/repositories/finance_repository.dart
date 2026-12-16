@@ -42,7 +42,8 @@ class FinanceRepository {
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
-      throw const FinanceValidationException('Nama payment method wajib diisi.');
+      throw const FinanceValidationException(
+          'Nama dompet keuangan wajib diisi.');
     }
     return db.into(db.paymentMethods).insert(
           PaymentMethodsCompanion.insert(
@@ -72,7 +73,8 @@ class FinanceRepository {
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
-      throw const FinanceValidationException('Nama payment method wajib diisi.');
+      throw const FinanceValidationException(
+          'Nama dompet keuangan wajib diisi.');
     }
     await (db.update(db.paymentMethods)..where((t) => t.id.equals(id))).write(
       PaymentMethodsCompanion(
@@ -402,7 +404,7 @@ class FinanceRepository {
   }) async {
     if (splits.isEmpty) {
       throw const FinanceValidationException(
-          'Pilih minimal 1 payment method untuk withdraw.');
+          'Pilih minimal 1 dompet keuangan untuk withdraw.');
     }
 
     // Gabungkan jika ada paymentMethodId yang sama
@@ -431,7 +433,7 @@ class FinanceRepository {
         savingGoalId: savingGoalId,
       );
       final pm = methods[kv.key];
-      final pmName = pm?.name ?? 'Payment Method';
+      final pmName = pm?.name ?? 'Dompet Keuangan';
       if (kv.value > avail) {
         throw FinanceValidationException(
           'Saldo saving "${goal.name}" di $pmName hanya tersedia ${Formatters.rupiah(avail)}.',
@@ -506,7 +508,7 @@ class FinanceRepository {
     }
     if (fromPaymentMethodId == toPaymentMethodId) {
       throw const FinanceValidationException(
-          'Payment method asal dan tujuan tidak boleh sama.');
+          'Dompet keuangan asal dan tujuan tidak boleh sama.');
     }
 
     final avail = await getAvailableSavingForGoalInMethod(
@@ -2152,6 +2154,34 @@ class FinanceRepository {
         }
       }
     });
+  }
+
+  /// Menghapus seluruh alokasi budget (misal reset awal agar Needs & Wants benar-benar kosong)
+  /// tanpa menyentuh transaksi, dompet, ataupun target saving.
+  Future<void> clearAllBudgetAllocations() async {
+    await db.delete(db.budgetAllocations).go();
+  }
+
+  /// Menghapus semua alokasi budget pada 1 sub-tipe ('needs' atau 'wants') untuk periode tertentu.
+  Future<void> clearBudgetGroupAllocations({
+    required String periodType,
+    required int year,
+    int? month,
+    required String expenseSubType,
+  }) async {
+    final budget = await _findBudget(periodType, year, month);
+    if (budget == null) return;
+    final cats = await (db.select(db.categories)
+          ..where((t) =>
+              t.type.equals('expense') &
+              t.expenseSubType.equals(expenseSubType)))
+        .get();
+    if (cats.isEmpty) return;
+    final catIds = cats.map((c) => c.id).toList();
+    await (db.delete(db.budgetAllocations)
+          ..where((t) =>
+              t.budgetId.equals(budget.id) & t.categoryId.isIn(catIds)))
+        .go();
   }
 }
 

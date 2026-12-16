@@ -21,13 +21,13 @@ class StackedBankCardDeck extends StatefulWidget {
     required this.balances,
     required this.hideBalances,
     required this.onCardTap,
-    required this.onTogglePrivacy,
+    this.onTogglePrivacy,
   });
 
   final List<PaymentMethodBalanceSummary> balances;
   final bool hideBalances;
   final ValueChanged<PaymentMethodBalanceSummary> onCardTap;
-  final VoidCallback onTogglePrivacy;
+  final VoidCallback? onTogglePrivacy;
 
   @override
   State<StackedBankCardDeck> createState() => _StackedBankCardDeckState();

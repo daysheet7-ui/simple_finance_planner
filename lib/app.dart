@@ -1,16 +1,21 @@
 import 'package:device_preview/device_preview.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/config/app_config.dart';
 import 'core/responsive/responsive_layout.dart';
 import 'core/theme/app_theme.dart';
-import 'core/widgets/liquid_glass_nav_bar.dart';
+import 'core/widgets/modern_bottom_nav_bar.dart';
+import 'core/widgets/rooster_bank_icon.dart';
+import 'core/widgets/user_avatar_widget.dart';
 import 'features/budget/budget_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/saving/saving_screen.dart';
+import 'features/scanner/scan_receipt_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/statement/bank_statement_screen.dart';
 import 'features/transactions/transaction_form_sheet.dart';
@@ -24,15 +29,14 @@ class SimpleFinancialPlannerApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final appStrings = ref.watch(appStringsProvider);
     return MaterialApp(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
-      locale: kIsWeb
-          ? (DevicePreview.locale(context) ?? const Locale('id', 'ID'))
-          : const Locale('id', 'ID'),
+      locale: appStrings.locale,
       builder: (context, child) {
         // Batasi ekstrem font-scaling sistem secara adaptif berdasarkan lebar layar
         // (maks 1.10x di layar ultra-kecil <350dp, maks 1.22x di layar standar/besar)
@@ -81,37 +85,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
   static const _screens = [
     DashboardScreen(),
     TransactionsScreen(),
-    SavingScreen(),
+    ScanReceiptScreen(embedded: true),
     BudgetScreen(),
     SettingsScreen(),
-  ];
-
-  static const _navItems = [
-    LiquidGlassNavItem(
-      label: 'Beranda',
-      icon: Icons.home_outlined,
-      activeIcon: Icons.home_rounded,
-    ),
-    LiquidGlassNavItem(
-      label: 'Aktivitas',
-      icon: Icons.calendar_month_outlined,
-      activeIcon: Icons.calendar_month_rounded,
-    ),
-    LiquidGlassNavItem(
-      label: 'Saving',
-      icon: Icons.savings_outlined,
-      activeIcon: Icons.savings_rounded,
-    ),
-    LiquidGlassNavItem(
-      label: 'Budget',
-      icon: Icons.pie_chart_outline_rounded,
-      activeIcon: Icons.pie_chart_rounded,
-    ),
-    LiquidGlassNavItem(
-      label: 'Pengaturan',
-      icon: Icons.settings_outlined,
-      activeIcon: Icons.settings_rounded,
-    ),
   ];
 
   @override
@@ -119,6 +95,23 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
     super.initState();
     // Sync metadata device anonim ke Supabase secara senyap HANYA saat online & dikonfigurasi
     DeviceTrackerService.syncDeviceIfOnline();
+    // Bersihkan alokasi budget lama 1x agar Budget Needs & Wants mulai 100% kosong sesuai permintaan
+    _clearLegacyBudgetMemoryOnce();
+  }
+
+  Future<void> _clearLegacyBudgetMemoryOnce() async {
+    try {
+      const flagKey = 'fimo_clear_legacy_budgets_v1';
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(flagKey) == true) return;
+      await prefs.setBool(flagKey, true);
+      await ref.read(financeRepositoryProvider).clearAllBudgetAllocations();
+      if (mounted) {
+        notifyDataChanged(ref);
+      }
+    } catch (_) {
+      // Aman diabaikan bila storage belum siap
+    }
   }
 
   Future<void> _openQuickCatatSheet() async {
@@ -153,7 +146,11 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                       child: _QuickCatatTile(
                         title: 'Pemasukan',
                         subtitle: 'Catat uang masuk',
-                        icon: Icons.south_west_rounded,
+                        iconWidget: const Icon(
+                          Icons.south_west_rounded,
+                          color: AppColors.income,
+                          size: 22,
+                        ),
                         color: AppColors.income,
                         bgColor: AppColors.bentoBg(context, AppColors.bentoSage),
                         onTap: () async {
@@ -174,7 +171,11 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                       child: _QuickCatatTile(
                         title: 'Pengeluaran',
                         subtitle: 'Needs / Wants',
-                        icon: Icons.north_east_rounded,
+                        iconWidget: const Icon(
+                          Icons.north_east_rounded,
+                          color: AppColors.expense,
+                          size: 22,
+                        ),
                         color: AppColors.expense,
                         bgColor: AppColors.bentoBg(context, AppColors.bentoBlush),
                         onTap: () async {
@@ -199,13 +200,20 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                       child: _QuickCatatTile(
                         title: 'Saving & Target',
                         subtitle: 'Setor / WD / Pindah',
-                        icon: Icons.savings_rounded,
+                        iconWidget: const RoosterBankIcon(
+                          color: AppColors.saving,
+                          size: 22,
+                        ),
                         color: AppColors.saving,
                         bgColor:
                             AppColors.bentoBg(context, AppColors.bentoLavender),
                         onTap: () {
                           Navigator.pop(sheetCtx);
-                          ref.read(selectedNavIndexProvider.notifier).state = 2;
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const SavingScreen(),
+                            ),
+                          );
                         },
                       ),
                     ),
@@ -214,13 +222,17 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                       child: _QuickCatatTile(
                         title: 'Rekening Koran',
                         subtitle: 'Unduh PDF / Excel',
-                        icon: Icons.receipt_long_rounded,
+                        iconWidget: const Icon(
+                          Icons.receipt_long_rounded,
+                          color: AppColors.primary,
+                          size: 22,
+                        ),
                         color: AppColors.primary,
                         bgColor: AppColors.bentoBg(context, AppColors.bentoIce),
                         onTap: () {
                           Navigator.pop(sheetCtx);
                           Navigator.of(context).push(
-                            MaterialPageRoute(
+                            MaterialPageRoute<void>(
                               builder: (_) => const BankStatementScreen(),
                             ),
                           );
@@ -242,71 +254,106 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
     final selectedIndex = ref.watch(selectedNavIndexProvider);
     _activatedTabs.add(selectedIndex);
     final isWide = ResponsiveLayout.isTabletOrLarger(context);
-    final lowEndMode = ref.watch(effectiveLowEndModeProvider) ||
-        MediaQuery.disableAnimationsOf(context);
+    final userProfile = ref.watch(userProfileProvider);
+    final s = ref.watch(appStringsProvider);
     final updateAsync = ref.watch(updateCheckProvider);
     final updateInfo = updateAsync.valueOrNull;
     final showBanner = updateInfo != null &&
         updateInfo.isUpdateAvailable &&
         !_dismissedUpdateBanner;
 
-    final bodyContent = Column(
-      children: [
-        if (showBanner)
-          Material(
-            color: AppColors.primaryDeep,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                child: Row(
-                  children: [
-                    const Icon(Icons.system_update_rounded,
-                        color: AppColors.gold, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Update versi ${updateInfo.latestVersion} tersedia!',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
+    final localizedNavItems = [
+      ModernNavItem(
+        label: s.tr('Beranda', 'Home'),
+        icon: Icons.home_outlined,
+        activeIcon: Icons.home_rounded,
+      ),
+      ModernNavItem(
+        label: s.tr('Aktivitas', 'Activity'),
+        icon: Icons.calendar_month_outlined,
+        activeIcon: Icons.calendar_month_rounded,
+      ),
+      ModernNavItem(
+        label: s.tr('Scan Struk', 'Scan'),
+        icon: Icons.document_scanner_outlined,
+        activeIcon: Icons.document_scanner_rounded,
+        isPrimaryCenter: true,
+      ),
+      ModernNavItem(
+        label: s.tr('Budget', 'Budget'),
+        icon: Icons.pie_chart_outline_rounded,
+        activeIcon: Icons.pie_chart_rounded,
+      ),
+      ModernNavItem(
+        label: s.tr('Profil', 'Profile'),
+        icon: Icons.person_outline_rounded,
+        activeIcon: Icons.person_rounded,
+        isUserAvatar: true,
+      ),
+    ];
+
+    final bodyContent = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: AppColors.pageBackdropGradient(context),
+      ),
+      child: Column(
+        children: [
+          if (showBanner)
+            Material(
+              color: AppColors.primaryDeep,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.system_update_rounded,
+                          color: AppColors.gold, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Update versi ${updateInfo.latestVersion} tersedia!',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
-                    ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        backgroundColor: Colors.white.withValues(alpha: 0.18),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          backgroundColor: Colors.white.withValues(alpha: 0.18),
+                        ),
+                        onPressed: () => showUpdateDialog(context, updateInfo),
+                        child: const Text('Update'),
                       ),
-                      onPressed: () => showUpdateDialog(context, updateInfo),
-                      child: const Text('Update'),
-                    ),
-                    if (!updateInfo.forceUpdate)
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded,
-                            color: Colors.white, size: 18),
-                        onPressed: () =>
-                            setState(() => _dismissedUpdateBanner = true),
-                      ),
-                  ],
+                      if (!updateInfo.forceUpdate)
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded,
+                              color: Colors.white, size: 18),
+                          onPressed: () =>
+                              setState(() => _dismissedUpdateBanner = true),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        Expanded(
-          child: IndexedStack(
-            index: selectedIndex,
-            children: List<Widget>.generate(
-              _screens.length,
-              (i) => _activatedTabs.contains(i)
-                  ? RepaintBoundary(child: _screens[i])
-                  : const SizedBox.shrink(),
+          Expanded(
+            child: IndexedStack(
+              index: selectedIndex,
+              children: List<Widget>.generate(
+                _screens.length,
+                (i) => _activatedTabs.contains(i)
+                    ? RepaintBoundary(child: _screens[i])
+                    : const SizedBox.shrink(),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
 
     if (isWide) {
@@ -330,9 +377,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                         borderRadius: BorderRadius.circular(14),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.35),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
+                            color: AppColors.primary.withValues(alpha: 0.30),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
                           ),
                         ],
                       ),
@@ -355,11 +402,20 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                   ],
                 ),
               ),
-              destinations: _navItems
+              destinations: localizedNavItems
                   .map(
                     (d) => NavigationRailDestination(
-                      icon: Icon(d.icon),
-                      selectedIcon: Icon(d.activeIcon),
+                      icon: d.isUserAvatar
+                          ? UserAvatarWidget(profile: userProfile, size: 24)
+                          : Icon(d.icon),
+                      selectedIcon: d.isUserAvatar
+                          ? UserAvatarWidget(
+                              profile: userProfile,
+                              size: 24,
+                              borderWidth: 1.8,
+                              borderColor: AppColors.primary,
+                            )
+                          : Icon(d.activeIcon),
                       label: Text(d.label),
                     ),
                   )
@@ -372,16 +428,19 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
       );
     }
 
-    // extendBody: true agar konten halaman mengalir di balik kapsul Liquid Glass
-    return Scaffold(
-      extendBody: true,
-      body: bodyContent,
-      bottomNavigationBar: LiquidGlassNavBar(
-        items: _navItems,
-        selectedIndex: selectedIndex,
-        lowEndMode: lowEndMode,
-        onSelected: (i) =>
-            ref.read(selectedNavIndexProvider.notifier).state = i,
+    // Floating Telegram-style capsule bottom navigation bar (0 BackdropFilter, 120Hz mulus)
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        extendBody: true,
+        body: bodyContent,
+        bottomNavigationBar: ModernBottomNavBar(
+          items: localizedNavItems,
+          selectedIndex: selectedIndex,
+          userProfile: userProfile,
+          onSelected: (i) =>
+              ref.read(selectedNavIndexProvider.notifier).state = i,
+        ),
       ),
     );
   }
@@ -391,7 +450,7 @@ class _QuickCatatTile extends StatelessWidget {
   const _QuickCatatTile({
     required this.title,
     required this.subtitle,
-    required this.icon,
+    required this.iconWidget,
     required this.color,
     required this.bgColor,
     required this.onTap,
@@ -399,7 +458,7 @@ class _QuickCatatTile extends StatelessWidget {
 
   final String title;
   final String subtitle;
-  final IconData icon;
+  final Widget iconWidget;
   final Color color;
   final Color bgColor;
   final VoidCallback onTap;
@@ -423,7 +482,7 @@ class _QuickCatatTile extends StatelessWidget {
                   color: color.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(icon, color: color, size: 22),
+                child: Center(child: iconWidget),
               ),
               const SizedBox(width: 10),
               Expanded(

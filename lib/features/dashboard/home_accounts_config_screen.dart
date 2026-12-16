@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/payment_bank_card.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
@@ -26,11 +27,11 @@ class _HomeAccountsConfigScreenState
   bool _initialized = false;
 
   static const _tabs = [
-    ('Semua', Icons.account_balance_wallet_rounded, Color(0xFF007CE0)),
-    ('Debit', Icons.credit_card_rounded, Color(0xFF0EA5E9)),
-    ('Tabungan', Icons.savings_rounded, Color(0xFF10B981)),
-    ('E-Wallet', Icons.smartphone_rounded, Color(0xFF8B5CF6)),
-    ('Tunai', Icons.payments_rounded, Color(0xFFF59E0B)),
+    ('Semua', 'wallet', Color(0xFF0EA5E9)),
+    ('Debit', 'card', Color(0xFF0284C7)),
+    ('Tabungan', 'savings', Color(0xFF10B981)),
+    ('E-Wallet', 'ewallet', Color(0xFF0D9488)),
+    ('Tunai', 'cash', Color(0xFFF59E0B)),
   ];
 
   void _initDraftIfNeeded(List<PaymentMethodBalanceSummary> balances) {
@@ -53,7 +54,7 @@ class _HomeAccountsConfigScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Atur Rekening di Beranda'),
+        title: const Text('Atur Dompet Keuangan di Beranda'),
       ),
       body: balancesAsync.when(
         data: (balances) {
@@ -120,7 +121,7 @@ class _HomeAccountsConfigScreenState
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Berlaku untuk semua rekening & kartu Anda',
+                                  'Berlaku untuk semua dompet & kartu Anda',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: Theme.of(context)
@@ -191,14 +192,16 @@ class _HomeAccountsConfigScreenState
                                                 : const Color(0xFFF0F5FB)),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
-                                      child: Icon(
-                                        tab.$2,
-                                        size: 20,
-                                        color: active
-                                            ? tab.$3
-                                            : Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
+                                      child: Center(
+                                        child: IconCatalog.buildIcon(
+                                          tab.$2,
+                                          size: 20,
+                                          color: active
+                                              ? tab.$3
+                                              : Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(height: 6),
@@ -235,7 +238,7 @@ class _HomeAccountsConfigScreenState
                       children: [
                         Expanded(
                           child: Text(
-                            '${selected.length} rekening yang Anda pilih akan ditampilkan di Beranda.',
+                            '${selected.length} dompet yang Anda pilih akan ditampilkan di Beranda.',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: Theme.of(context)
@@ -270,7 +273,7 @@ class _HomeAccountsConfigScreenState
                     const SizedBox(height: 6),
                     Text(
                       _selectedTab == 'Semua'
-                          ? 'Semua Rekening & Dompet'
+                          ? 'Semua Dompet Keuangan'
                           : 'Kategori $_selectedTab',
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
@@ -293,7 +296,7 @@ class _HomeAccountsConfigScreenState
                         ),
                         child: Center(
                           child: Text(
-                            'Belum ada rekening bertipe $_selectedTab.',
+                            'Belum ada dompet bertipe $_selectedTab.',
                             style: TextStyle(
                               color: Theme.of(context)
                                   .colorScheme
@@ -462,7 +465,7 @@ class _HomeAccountsConfigScreenState
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text(
-                                        'Tampilan rekening di Beranda disimpan'),
+                                        'Tampilan dompet di Beranda disimpan'),
                                   ),
                                 );
                               }

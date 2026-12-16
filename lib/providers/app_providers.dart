@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/l10n/app_strings.dart';
 import '../core/performance/device_performance.dart';
 import '../data/database/app_database.dart';
 import '../data/models/finance_models.dart';
 import '../data/repositories/finance_repository.dart';
+import '../services/receipt_ai_service.dart';
 import '../services/update_service.dart';
 
 /// Instance SQLite database Drift. Bisa di-invalidate saat Restore DB.
@@ -100,6 +102,40 @@ final themeModeProvider =
   return ThemeModeNotifier();
 });
 
+/// Pilihan Bahasa Aplikasi (Indonesia / English) tersimpan di SharedPreferences
+class AppLanguageNotifier extends StateNotifier<AppLanguage> {
+  AppLanguageNotifier() : super(AppLanguage.id) {
+    _load();
+  }
+
+  static const _prefKey = 'fimo_app_language_v1';
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getString(_prefKey);
+    if (value == AppLanguage.en.name) {
+      state = AppLanguage.en;
+    } else {
+      state = AppLanguage.id;
+    }
+  }
+
+  Future<void> setLanguage(AppLanguage lang) async {
+    state = lang;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefKey, lang.name);
+  }
+}
+
+final appLanguageProvider =
+    StateNotifierProvider<AppLanguageNotifier, AppLanguage>((ref) {
+  return AppLanguageNotifier();
+});
+
+final appStringsProvider = Provider<AppStrings>((ref) {
+  return AppStrings(ref.watch(appLanguageProvider));
+});
+
 /// Mode performa & render adaptif (Auto / Hemat / Tinggi) tersimpan di SharedPreferences
 class PerformanceModeNotifier extends StateNotifier<AppPerformanceMode> {
   PerformanceModeNotifier() : super(AppPerformanceMode.auto) {
@@ -147,6 +183,130 @@ final effectiveLowEndModeProvider = Provider<bool>((ref) {
     case AppPerformanceMode.auto:
       return ref.watch(autoDetectedLowEndProvider).valueOrNull ?? false;
   }
+});
+
+/// Pilihan mesin Scan Struk (Bawaan Offline vs AI Vision Gemini) tersimpan di SharedPreferences
+class ReceiptScanEngineNotifier extends StateNotifier<ReceiptScanEngine> {
+  ReceiptScanEngineNotifier() : super(ReceiptScanEngine.offline) {
+    _load();
+  }
+
+  static const _prefKey = 'sfp_receipt_scan_engine_v1';
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prefKey);
+    if (raw == ReceiptScanEngine.aiVision.name) {
+      state = ReceiptScanEngine.aiVision;
+    } else {
+      state = ReceiptScanEngine.offline;
+    }
+  }
+
+  Future<void> setEngine(ReceiptScanEngine engine) async {
+    state = engine;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefKey, engine.name);
+  }
+}
+
+final receiptScanEngineProvider =
+    StateNotifierProvider<ReceiptScanEngineNotifier, ReceiptScanEngine>((ref) {
+  return ReceiptScanEngineNotifier();
+});
+
+/// API Key Gemini opsional milik user (Google AI Studio gratis) tersimpan lokal di SharedPreferences
+class GeminiApiKeyNotifier extends StateNotifier<String> {
+  GeminiApiKeyNotifier() : super('') {
+    _load();
+  }
+
+  static const _prefKey = 'sfp_gemini_api_key_v1';
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    state = prefs.getString(_prefKey) ?? '';
+  }
+
+  Future<void> setApiKey(String key) async {
+    final cleaned = key.trim();
+    state = cleaned;
+    final prefs = await SharedPreferences.getInstance();
+    if (cleaned.isEmpty) {
+      await prefs.remove(_prefKey);
+    } else {
+      await prefs.setString(_prefKey, cleaned);
+    }
+  }
+}
+
+final geminiApiKeyProvider =
+    StateNotifierProvider<GeminiApiKeyNotifier, String>((ref) {
+  return GeminiApiKeyNotifier();
+});
+
+/// Profil pengguna lokal (Nama tampilan + path foto profil PP custom) tersimpan di SharedPreferences
+class UserProfile {
+  const UserProfile({
+    required this.displayName,
+    this.avatarPath,
+  });
+
+  final String displayName;
+  final String? avatarPath;
+}
+
+class UserProfileNotifier extends StateNotifier<UserProfile> {
+  UserProfileNotifier()
+      : super(const UserProfile(displayName: 'fimo by daysheet')) {
+    _load();
+  }
+
+  static const _namePrefKey = 'sfp_user_display_name_v1';
+  static const _avatarPrefKey = 'sfp_user_avatar_path_v1';
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedName = prefs.getString(_namePrefKey);
+    final savedAvatar = prefs.getString(_avatarPrefKey);
+    state = UserProfile(
+      displayName: (savedName != null && savedName.trim().isNotEmpty)
+          ? savedName.trim()
+          : 'fimo by daysheet',
+      avatarPath: (savedAvatar != null && savedAvatar.trim().isNotEmpty)
+          ? savedAvatar.trim()
+          : null,
+    );
+  }
+
+  Future<void> updateProfile({
+    required String displayName,
+    String? avatarPath,
+    bool clearAvatar = false,
+  }) async {
+    final cleanName = displayName.trim().isEmpty
+        ? 'fimo by daysheet'
+        : displayName.trim();
+    final nextAvatar = clearAvatar
+        ? null
+        : (avatarPath != null && avatarPath.trim().isNotEmpty
+            ? avatarPath.trim()
+            : state.avatarPath);
+
+    state = UserProfile(displayName: cleanName, avatarPath: nextAvatar);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_namePrefKey, cleanName);
+    if (nextAvatar == null) {
+      await prefs.remove(_avatarPrefKey);
+    } else {
+      await prefs.setString(_avatarPrefKey, nextAvatar);
+    }
+  }
+}
+
+final userProfileProvider =
+    StateNotifierProvider<UserProfileNotifier, UserProfile>((ref) {
+  return UserProfileNotifier();
 });
 
 // =============================================================================

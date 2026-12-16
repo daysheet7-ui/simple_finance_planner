@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/rooster_bank_icon.dart';
+
 class IconCatalog {
   IconCatalog._();
 
@@ -45,5 +47,17 @@ class IconCatalog {
 
   static IconData fromName(String? name) {
     return icons[name] ?? Icons.category_rounded;
+  }
+
+  /// Membangun widget ikon dengan dukungan ikon vektor kustom (Celengan Ayam untuk 'savings').
+  static Widget buildIcon(
+    String? name, {
+    double size = 20,
+    Color? color,
+  }) {
+    if (name == 'savings') {
+      return RoosterBankIcon(size: size, color: color);
+    }
+    return Icon(fromName(name), size: size, color: color);
   }
 }

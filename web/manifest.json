@@ -1,11 +1,11 @@
 {
-    "name": "simple_financial_planner",
-    "short_name": "simple_financial_planner",
+    "name": "fimo by daysheet",
+    "short_name": "fimo by daysheet",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0FA97D",
+    "theme_color": "#0FA97D",
+    "description": "Financial Monthly Planner - Plan your month.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

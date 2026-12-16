@@ -59,6 +59,7 @@ android/local.properties
 *.pfx
 .env
 .env.*
+env.local.json
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

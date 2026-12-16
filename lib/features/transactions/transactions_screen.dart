@@ -5,7 +5,9 @@ import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/rooster_bank_icon.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/repositories/finance_repository.dart';
 import '../../providers/app_providers.dart';
 import '../scanner/scan_receipt_screen.dart';
 import 'transaction_form_sheet.dart';
@@ -27,6 +29,63 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final _searchCtrl = TextEditingController();
   String _searchQuery = '';
   _TxKindFilter _kindFilter = _TxKindFilter.all;
+  bool _selectionMode = false;
+  final Set<int> _selectedTxIds = {};
+  final Set<int> _selectedSavingIds = {};
+  bool _bulkDeleting = false;
+
+  void _exitSelectionMode() {
+    setState(() {
+      _selectionMode = false;
+      _selectedTxIds.clear();
+      _selectedSavingIds.clear();
+    });
+  }
+
+  void _toggleTxSelection(int id) {
+    setState(() {
+      _selectionMode = true;
+      if (_selectedTxIds.contains(id)) {
+        _selectedTxIds.remove(id);
+      } else {
+        _selectedTxIds.add(id);
+      }
+    });
+  }
+
+  void _toggleSavingSelection(int id) {
+    setState(() {
+      _selectionMode = true;
+      if (_selectedSavingIds.contains(id)) {
+        _selectedSavingIds.remove(id);
+      } else {
+        _selectedSavingIds.add(id);
+      }
+    });
+  }
+
+  void _toggleSelectAll(
+    List<TransactionViewItem> visibleTx,
+    List<SavingEntryViewItem> visibleSavings,
+  ) {
+    final visibleTxIdSet = visibleTx.map((e) => e.transaction.id).toSet();
+    final visibleSavIdSet = visibleSavings.map((e) => e.entry.id).toSet();
+    final selectedVisibleCount =
+        _selectedTxIds.intersection(visibleTxIdSet).length +
+            _selectedSavingIds.intersection(visibleSavIdSet).length;
+    final totalVisible = visibleTxIdSet.length + visibleSavIdSet.length;
+
+    setState(() {
+      _selectionMode = true;
+      if (totalVisible > 0 && selectedVisibleCount == totalVisible) {
+        _selectedTxIds.removeAll(visibleTxIdSet);
+        _selectedSavingIds.removeAll(visibleSavIdSet);
+      } else {
+        _selectedTxIds.addAll(visibleTxIdSet);
+        _selectedSavingIds.addAll(visibleSavIdSet);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -49,6 +108,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       _viewYear = target.year;
       _viewMonth = target.month;
       _selectedDate = null;
+      _selectionMode = false;
+      _selectedTxIds.clear();
+      _selectedSavingIds.clear();
     });
   }
 
@@ -174,9 +236,20 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final isSmall = ResponsiveLayout.isSmallPhone(context);
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: const Text(
-          'Aktivitas',
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        titleTextStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 21,
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+          letterSpacing: -0.5,
+        ),
+        title: Text(
+          ref.watch(appStringsProvider).tr('Aktivitas', 'Activity'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -193,19 +266,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 }
               });
             },
-            icon: Container(
-              width: isSmall ? 34 : 38,
-              height: isSmall ? 34 : 38,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                shape: BoxShape.circle,
-                border: Border.all(color: theme.dividerColor),
-              ),
-              child: Icon(
-                _showSearch ? Icons.close_rounded : Icons.search_rounded,
-                size: isSmall ? 17 : 19,
-                color: theme.colorScheme.onSurface,
-              ),
+            icon: Icon(
+              _showSearch ? Icons.close_rounded : Icons.search_rounded,
+              size: isSmall ? 21 : 23,
+              color: Colors.white,
             ),
           ),
           const SizedBox(width: 2),
@@ -221,7 +285,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  gradient: AppColors.brandGradient(context),
+                  color: Colors.white.withValues(alpha: 0.20),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.35),
+                  ),
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: Row(
@@ -253,7 +320,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ),
       floatingActionButton: Padding(
         padding: EdgeInsets.only(
-          bottom: isWide ? 0 : MediaQuery.paddingOf(context).bottom + 94,
+          bottom: isWide ? 0 : MediaQuery.paddingOf(context).bottom + 64,
         ),
         child: _TxMiniSpeedDialFab(
           dateSuffix: _selectedDate != null
@@ -403,7 +470,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ResponsiveLayout.horizontalPadding(context),
         6,
         ResponsiveLayout.horizontalPadding(context),
-        MediaQuery.paddingOf(context).bottom + 175,
+        MediaQuery.paddingOf(context).bottom + 150,
       ),
       itemCount: totalCount,
       itemBuilder: (ctx, index) {
@@ -441,7 +508,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         if (i == 2) {
           return Padding(
             padding: const EdgeInsets.only(top: 16, bottom: 8),
-            child: _buildDayActivityHeader(ctx, activeDateForAdd),
+            child: _buildDayActivityHeader(
+              ctx,
+              activeDateForAdd,
+              visibleTx: visibleTx,
+              visibleSavings: visibleSavings,
+            ),
           );
         }
         final rowIdx = i - 3;
@@ -450,10 +522,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         }
         if (rowIdx < visibleTx.length) {
           final item = visibleTx[rowIdx];
+          final isSelected = _selectedTxIds.contains(item.transaction.id);
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _ActivityTxTile(
               item: item,
+              selectionMode: _selectionMode,
+              isSelected: isSelected,
+              onToggleSelect: () => _toggleTxSelection(item.transaction.id),
+              onLongPress: () => _toggleTxSelection(item.transaction.id),
               onTap: () => _openForm(
                 ctx,
                 initialType: item.transaction.type,
@@ -464,9 +541,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           );
         }
         final savItem = visibleSavings[rowIdx - visibleTx.length];
+        final isSavSelected = _selectedSavingIds.contains(savItem.entry.id);
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: _ActivitySavingTile(item: savItem),
+          child: _ActivitySavingTile(
+            item: savItem,
+            selectionMode: _selectionMode,
+            isSelected: isSavSelected,
+            onToggleSelect: () => _toggleSavingSelection(savItem.entry.id),
+            onLongPress: () => _toggleSavingSelection(savItem.entry.id),
+            onDelete: () => _confirmDeleteSaving(ctx, savItem),
+          ),
         );
       },
     );
@@ -578,10 +663,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       final hasSav = dayHasSaving.contains(day);
 
                       final selectedBg = isDark
-                          ? const Color(0xFF93C5FD)
-                          : const Color(0xFF14171F);
+                          ? AppColors.primaryLight
+                          : AppColors.primary;
                       final selectedFg = isDark
-                          ? const Color(0xFF0D0F14)
+                          ? const Color(0xFF052019)
                           : Colors.white;
 
                       return Expanded(
@@ -675,13 +760,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ),
             const SizedBox(height: 8),
 
-            // Status Bar Bawah Kalender (persis referensi: Tanggal X (N transaksi) | Tampilkan Semua x)
+            // Status Bar Bawah Kalender (senada hijau emerald)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
                 color: isDark
-                    ? const Color(0xFF1C2742)
-                    : const Color(0xFFEFF3FB),
+                    ? AppColors.darkSurfaceElevated
+                    : AppColors.skyTint,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -696,8 +781,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: isDark
-                            ? const Color(0xFF93C5FD)
-                            : const Color(0xFF1D4ED8),
+                            ? AppColors.primaryLight
+                            : AppColors.primaryDeep,
                       ),
                     ),
                   ),
@@ -718,8 +803,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: isDark
-                                      ? const Color(0xFFBFDBFE)
-                                      : const Color(0xFF1D4ED8),
+                                      ? AppColors.primaryLight
+                                      : AppColors.primary,
                                 ),
                               ),
                             ),
@@ -728,8 +813,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                               Icons.close_rounded,
                               size: 15,
                               color: isDark
-                                  ? const Color(0xFFBFDBFE)
-                                  : const Color(0xFF1D4ED8),
+                                  ? AppColors.primaryLight
+                                  : AppColors.primary,
                             ),
                           ],
                         ),
@@ -755,8 +840,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: isDark
-                                ? const Color(0xFFBFDBFE)
-                                : const Color(0xFF1D4ED8),
+                                ? AppColors.primaryLight
+                                : AppColors.primary,
                           ),
                         ),
                       ),
@@ -776,6 +861,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     required int income,
   }) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
     return Row(
       children: [
         Expanded(
@@ -803,7 +889,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Pengeluaran',
+                          s.tr('Pengeluaran', 'Expenses'),
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
@@ -856,7 +942,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Pemasukan',
+                          s.tr('Pemasukan', 'Income'),
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
@@ -889,12 +975,24 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   Widget _buildDayActivityHeader(
     BuildContext context,
-    DateTime activeDateForAdd,
-  ) {
+    DateTime activeDateForAdd, {
+    required List<TransactionViewItem> visibleTx,
+    required List<SavingEntryViewItem> visibleSavings,
+  }) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final s = ref.watch(appStringsProvider);
     final headerTitle = _selectedDate != null
-        ? 'Transaksi ${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month)}'
-        : 'Transaksi ${Formatters.monthName(_viewMonth)} $_viewYear';
+        ? '${s.tr('Transaksi', 'Activity')} ${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month)}'
+        : '${s.tr('Transaksi', 'Activity')} ${Formatters.monthName(_viewMonth)} $_viewYear';
+
+    final visibleTxIdSet = visibleTx.map((e) => e.transaction.id).toSet();
+    final visibleSavIdSet = visibleSavings.map((e) => e.entry.id).toSet();
+    final totalVisible = visibleTxIdSet.length + visibleSavIdSet.length;
+    final selectedCount =
+        _selectedTxIds.intersection(visibleTxIdSet).length +
+            _selectedSavingIds.intersection(visibleSavIdSet).length;
+    final allSelected = totalVisible > 0 && selectedCount == totalVisible;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -904,7 +1002,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           child: Row(
             children: [
               ChoiceChip(
-                label: const Text('Semua'),
+                label: Text(s.tr('Semua', 'All')),
                 selected: _kindFilter == _TxKindFilter.all,
                 onSelected: (_) =>
                     setState(() => _kindFilter = _TxKindFilter.all),
@@ -934,40 +1032,255 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
+        if (_selectionMode && totalVisible > 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkSurface : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+              ),
+              boxShadow: AppColors.floatingCardShadow(context),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: _bulkDeleting
+                        ? null
+                        : () => _toggleSelectAll(visibleTx, visibleSavings),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Checkbox(
+                              value: allSelected
+                                  ? true
+                                  : (selectedCount > 0 ? null : false),
+                              tristate: true,
+                              activeColor: AppColors.primary,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              onChanged: _bulkDeleting
+                                  ? null
+                                  : (_) => _toggleSelectAll(
+                                        visibleTx,
+                                        visibleSavings,
+                                      ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              allSelected
+                                  ? s.tr('Batal Semua', 'Clear All')
+                                  : s.tr('Pilih Semua', 'Select All'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkSurfaceElevated
+                                  : AppColors.skyTint,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '$selectedCount/$totalVisible',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: isDark
+                                    ? AppColors.primaryLight
+                                    : AppColors.primary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.expense,
+                    foregroundColor: Colors.white,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                  ),
+                  onPressed: (_bulkDeleting || selectedCount == 0)
+                      ? null
+                      : () => _confirmBulkDelete(
+                            context,
+                            visibleTx,
+                            visibleSavings,
+                          ),
+                  icon: _bulkDeleting
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.delete_outline_rounded, size: 15),
+                  label: Text(
+                    '${s.tr('Hapus', 'Delete')} ($selectedCount)',
+                    style: const TextStyle(
+                      fontSize: 11.8,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                IconButton(
+                  tooltip: s.tr('Keluar mode pilih', 'Done selecting'),
+                  visualDensity: VisualDensity.compact,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 30, height: 30),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  onPressed: _bulkDeleting ? null : _exitSelectionMode,
+                ),
+              ],
+            ),
+          )
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
                 headerTitle,
-                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                  shadows: const [
+                    Shadow(
+                      color: Color(0x30064E3B),
+                      blurRadius: 4,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            TextButton.icon(
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (totalVisible > 0) ...[
+                    InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => setState(() => _selectionMode = true),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.20),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.42),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.checklist_rounded,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              s.tr('Pilih', 'Select'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _openForm(
+                      context,
+                      initialType: 'expense',
+                      initialDate: activeDateForAdd,
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.24),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.45),
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.add_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            s.tr('Tambah', 'Add'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              onPressed: () => _openForm(
-                context,
-                initialType: 'expense',
-                initialDate: activeDateForAdd,
-              ),
-              icon: const Icon(Icons.add_rounded, size: 16),
-              label: Text(
-                ResponsiveLayout.isSmallPhone(context)
-                    ? 'Tambah'
-                    : 'Tambah di Tgl Ini',
-              ),
-            ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }
@@ -1038,7 +1351,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildDayActivityHeader(context, activeDateForAdd),
+        _buildDayActivityHeader(
+          context,
+          activeDateForAdd,
+          visibleTx: visibleTx,
+          visibleSavings: visibleSavings,
+        ),
         const SizedBox(height: 8),
         if (visibleTx.isEmpty && visibleSavings.isEmpty)
           _buildEmptyDayCard(context, activeDateForAdd)
@@ -1048,6 +1366,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: _ActivityTxTile(
                 item: item,
+                selectionMode: _selectionMode,
+                isSelected: _selectedTxIds.contains(item.transaction.id),
+                onToggleSelect: () => _toggleTxSelection(item.transaction.id),
+                onLongPress: () => _toggleTxSelection(item.transaction.id),
                 onTap: () => _openForm(
                   context,
                   initialType: item.transaction.type,
@@ -1060,7 +1382,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ...visibleSavings.map(
             (s) => Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _ActivitySavingTile(item: s),
+              child: _ActivitySavingTile(
+                item: s,
+                selectionMode: _selectionMode,
+                isSelected: _selectedSavingIds.contains(s.entry.id),
+                onToggleSelect: () => _toggleSavingSelection(s.entry.id),
+                onLongPress: () => _toggleSavingSelection(s.entry.id),
+                onDelete: () => _confirmDeleteSaving(context, s),
+              ),
             ),
           ),
         ],
@@ -1183,6 +1512,157 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           .read(financeRepositoryProvider)
           .deleteTransaction(item.transaction.id);
       notifyDataChanged(ref);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ref.read(appStringsProvider).tr(
+                    'Transaksi "${item.transaction.description}" berhasil dihapus.',
+                    'Transaction "${item.transaction.description}" deleted.',
+                  ),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmDeleteSaving(
+    BuildContext context,
+    SavingEntryViewItem item,
+  ) async {
+    final s = ref.read(appStringsProvider);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.tr('Hapus Catatan Saving?', 'Delete Saving Entry?')),
+        content: Text(
+          s.tr(
+            'Hapus "${item.entry.description}" (${item.goal.name}) sebesar ${Formatters.rupiah(item.entry.amount)}?',
+            'Delete "${item.entry.description}" (${item.goal.name}) of ${Formatters.rupiah(item.entry.amount)}?',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.tr('Batal', 'Cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.tr('Hapus', 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref
+          .read(financeRepositoryProvider)
+          .deleteSavingEntry(item.entry.id);
+      notifyDataChanged(ref);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.tr('Catatan saving berhasil dihapus.', 'Saving entry deleted.'),
+            ),
+          ),
+        );
+      }
+    } on FinanceValidationException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmBulkDelete(
+    BuildContext context,
+    List<TransactionViewItem> visibleTx,
+    List<SavingEntryViewItem> visibleSavings,
+  ) async {
+    final s = ref.read(appStringsProvider);
+    final txToDelete = visibleTx
+        .where((e) => _selectedTxIds.contains(e.transaction.id))
+        .toList();
+    final savToDelete = visibleSavings
+        .where((e) => _selectedSavingIds.contains(e.entry.id))
+        .toList();
+    final total = txToDelete.length + savToDelete.length;
+    if (total == 0) return;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          s.tr('Hapus $total Catatan Terpilih?', 'Delete $total Selected Items?'),
+        ),
+        content: Text(
+          s.tr(
+            '$total catatan yang dicentang akan dihapus dan saldo dompet akan disesuaikan otomatis.',
+            '$total checked entries will be deleted and wallet balances will adjust automatically.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.tr('Batal', 'Cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.tr('Hapus ($total)', 'Delete ($total)')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    setState(() => _bulkDeleting = true);
+    var deletedCount = 0;
+    var skippedCount = 0;
+    try {
+      final repo = ref.read(financeRepositoryProvider);
+      for (final tx in txToDelete) {
+        await repo.deleteTransaction(tx.transaction.id);
+        deletedCount++;
+      }
+      for (final sav in savToDelete) {
+        try {
+          await repo.deleteSavingEntry(sav.entry.id);
+          deletedCount++;
+        } on FinanceValidationException {
+          skippedCount++;
+        }
+      }
+      notifyDataChanged(ref);
+      if (mounted) {
+        setState(() {
+          _selectionMode = false;
+          _selectedTxIds.clear();
+          _selectedSavingIds.clear();
+        });
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          SnackBar(
+            content: Text(
+              skippedCount > 0
+                  ? s.tr(
+                      '$deletedCount catatan dihapus ($skippedCount saving dilewati karena dananya sudah terpakai).',
+                      '$deletedCount deleted ($skippedCount saving entries skipped because funds were already used).',
+                    )
+                  : s.tr(
+                      '$deletedCount catatan berhasil dihapus.',
+                      '$deletedCount entries deleted.',
+                    ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _bulkDeleting = false);
     }
   }
 }
@@ -1207,26 +1687,65 @@ class _ActivityTxTile extends StatelessWidget {
     required this.item,
     required this.onTap,
     required this.onDelete,
+    this.selectionMode = false,
+    this.isSelected = false,
+    this.onToggleSelect,
+    this.onLongPress,
   });
 
   final TransactionViewItem item;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final bool selectionMode;
+  final bool isSelected;
+  final VoidCallback? onToggleSelect;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final isIncome = item.transaction.type == 'income';
     final catColor = Color(item.category.colorHex);
 
-    return Card(
+    final cardWidget = Card(
+      color: isSelected
+          ? (isDark ? const Color(0xFF10342C) : AppColors.skySoftCard)
+          : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(
+          color: isSelected
+              ? AppColors.primary
+              : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+          width: isSelected ? 1.5 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
+        onTap: selectionMode ? onToggleSelect : onTap,
+        onLongPress: selectionMode ? null : onLongPress,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          padding: EdgeInsets.fromLTRB(
+            selectionMode ? 8 : 14,
+            13,
+            selectionMode ? 14 : 4,
+            13,
+          ),
           child: Row(
             children: [
+              if (selectionMode) ...[
+                Checkbox(
+                  value: isSelected,
+                  activeColor: AppColors.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  onChanged: (_) => onToggleSelect?.call(),
+                ),
+                const SizedBox(width: 2),
+              ],
               Container(
                 width: 44,
                 height: 44,
@@ -1294,43 +1813,125 @@ class _ActivityTxTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        item.transaction.date,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      InkWell(
-                        onTap: onDelete,
-                        child: Icon(
-                          Icons.delete_outline_rounded,
-                          size: 16,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    item.transaction.date,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
+              if (!selectionMode)
+                PopupMenuButton<String>(
+                  tooltip: 'Opsi',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 130),
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    size: 19,
+                    color: theme.colorScheme.onSurfaceVariant
+                        .withValues(alpha: 0.75),
+                  ),
+                  onSelected: (v) {
+                    if (v == 'edit') {
+                      onTap();
+                    } else if (v == 'delete') {
+                      onDelete();
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Row(
+                        children: [
+                          Icon(Icons.edit_outlined, size: 17),
+                          SizedBox(width: 10),
+                          Text('Edit'),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Row(
+                        children: [
+                          Icon(Icons.delete_outline_rounded,
+                              size: 17, color: AppColors.expense),
+                          SizedBox(width: 10),
+                          Text(
+                            'Hapus',
+                            style: TextStyle(
+                              color: AppColors.expense,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
         ),
       ),
     );
+
+    if (selectionMode) return cardWidget;
+
+    return Dismissible(
+      key: ValueKey('tx_item_${item.transaction.id}'),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) async {
+        onDelete();
+        return false;
+      },
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: AppColors.expense,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.delete_outline_rounded, color: Colors.white, size: 20),
+            SizedBox(width: 6),
+            Text(
+              'Hapus',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      ),
+      child: cardWidget,
+    );
   }
 }
 
 class _ActivitySavingTile extends StatelessWidget {
-  const _ActivitySavingTile({required this.item});
+  const _ActivitySavingTile({
+    required this.item,
+    required this.onDelete,
+    this.selectionMode = false,
+    this.isSelected = false,
+    this.onToggleSelect,
+    this.onLongPress,
+  });
   final SavingEntryViewItem item;
+  final VoidCallback onDelete;
+  final bool selectionMode;
+  final bool isSelected;
+  final VoidCallback? onToggleSelect;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final isWd = item.entry.entryType == 'withdraw';
     final isTransfer = item.entry.entryType == 'transfer';
     final isWdOut = isWd && item.entry.deductsRealBalance;
@@ -1343,87 +1944,190 @@ class _ActivitySavingTile extends StatelessWidget {
         ? '${item.paymentMethod.name} → ${item.destinationPaymentMethod!.name}'
         : item.paymentMethod.name;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(13),
+    final cardWidget = Card(
+      color: isSelected
+          ? (isDark ? const Color(0xFF10342C) : AppColors.skySoftCard)
+          : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(
+          color: isSelected
+              ? AppColors.primary
+              : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+          width: isSelected ? 1.5 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: selectionMode ? onToggleSelect : null,
+        onLongPress: selectionMode ? null : onLongPress,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            selectionMode ? 8 : 14,
+            13,
+            selectionMode ? 14 : 4,
+            13,
+          ),
+          child: Row(
+            children: [
+              if (selectionMode) ...[
+                Checkbox(
+                  value: isSelected,
+                  activeColor: AppColors.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  onChanged: (_) => onToggleSelect?.call(),
+                ),
+                const SizedBox(width: 2),
+              ],
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Center(
+                  child: isTransfer
+                      ? Icon(Icons.swap_horiz_rounded, color: color, size: 21)
+                      : (isWd
+                          ? Icon(Icons.output_rounded, color: color, size: 21)
+                          : RoosterBankIcon(color: color, size: 22)),
+                ),
               ),
-              child: Icon(
-                isTransfer
-                    ? Icons.swap_horiz_rounded
-                    : (isWd ? Icons.output_rounded : Icons.savings_rounded),
-                color: color,
-                size: 21,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.entry.description,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${item.goal.name} • $pmText',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        _PillTag(
+                          text: isTransfer
+                              ? 'PINDAH SAVING'
+                              : (isWdOut
+                                  ? 'WD KELUAR'
+                                  : (isWd ? 'KE SALDO BEBAS' : 'SETOR SAVING')),
+                          color: color,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(width: 6),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    item.entry.description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge
-                        ?.copyWith(fontWeight: FontWeight.w600),
+                    '${isTransfer ? '' : (isWd ? '-' : '+')}${Formatters.rupiah(item.entry.amount)}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        '${item.goal.name} • $pmText',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      _PillTag(
-                        text: isTransfer
-                            ? 'PINDAH SAVING'
-                            : (isWdOut
-                                ? 'WD KELUAR'
-                                : (isWd ? 'KE SALDO BEBAS' : 'SETOR SAVING')),
-                        color: color,
-                      ),
-                    ],
+                  const SizedBox(height: 3),
+                  Text(
+                    item.entry.date,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '${isTransfer ? '' : (isWd ? '-' : '+')}${Formatters.rupiah(item.entry.amount)}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: color,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              if (!selectionMode)
+                PopupMenuButton<String>(
+                  tooltip: 'Opsi',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 130),
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    size: 19,
+                    color: theme.colorScheme.onSurfaceVariant
+                        .withValues(alpha: 0.75),
                   ),
+                  onSelected: (v) {
+                    if (v == 'delete') onDelete();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Row(
+                        children: [
+                          Icon(Icons.delete_outline_rounded,
+                              size: 17, color: AppColors.expense),
+                          SizedBox(width: 10),
+                          Text(
+                            'Hapus',
+                            style: TextStyle(
+                              color: AppColors.expense,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  item.entry.date,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (selectionMode) return cardWidget;
+
+    return Dismissible(
+      key: ValueKey('sav_item_${item.entry.id}'),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) async {
+        onDelete();
+        return false;
+      },
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: AppColors.expense,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.delete_outline_rounded, color: Colors.white, size: 20),
+            SizedBox(width: 6),
+            Text(
+              'Hapus',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
             ),
           ],
         ),
       ),
+      child: cardWidget,
     );
   }
 }

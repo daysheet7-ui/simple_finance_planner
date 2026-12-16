@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -16,7 +17,55 @@ class ExportService {
 
   final FinanceRepository repository;
 
-  /// Sanitasi karakter non-Latin1 agar font standar PDF (Helvetica) bebas warning.
+  static pw.ThemeData? _cachedPdfTheme;
+
+  /// Muat font Inter lokal secara offline untuk semua dokumen PDF.
+  /// Fallback otomatis ke Helvetica bila berjalan di unit test tanpa AssetBundle.
+  static Future<pw.ThemeData> _loadPdfTheme() async {
+    if (_cachedPdfTheme != null) return _cachedPdfTheme!;
+    try {
+      final regularData = await rootBundle.load('assets/fonts/Inter-Regular.ttf');
+      final boldData = await rootBundle.load('assets/fonts/Inter-Bold.ttf');
+      final italicData = await rootBundle.load('assets/fonts/Inter-Italic.ttf');
+      final regular = pw.Font.ttf(regularData);
+      final bold = pw.Font.ttf(boldData);
+      final italic = pw.Font.ttf(italicData);
+      _cachedPdfTheme = pw.ThemeData.withFont(
+        base: regular,
+        bold: bold,
+        italic: italic,
+        boldItalic: bold,
+      );
+      return _cachedPdfTheme!;
+    } catch (_) {
+      return pw.ThemeData.withFont(
+        base: pw.Font.helvetica(),
+        bold: pw.Font.helveticaBold(),
+        italic: pw.Font.helveticaOblique(),
+        boldItalic: pw.Font.helveticaBoldOblique(),
+      );
+    }
+  }
+
+  // Palet Editorial Emerald-Sage tenang & formal (identik di Laporan Keuangan & Rekening Koran)
+  static const _pdfInkDark = PdfColor.fromInt(0xFF0F2622);
+  static const _pdfCharcoal = PdfColor.fromInt(0xFF1F3D37);
+  static const _pdfDarkGray = PdfColor.fromInt(0xFF3E5C56);
+  static const _pdfMutedGray = PdfColor.fromInt(0xFF66807A);
+  static const _pdfBrandDeep = PdfColor.fromInt(0xFF115E59); // Deep calm emerald-teal
+  static const _pdfBrandPrimary = PdfColor.fromInt(0xFF0F766E); // Refined emerald accent
+  static const _pdfAccentLeft = PdfColor.fromInt(0xFF34D399);
+  static const _pdfAccentMid = PdfColor.fromInt(0xFF10B981);
+  static const _pdfAccentRight = PdfColor.fromInt(0xFF14B8A6);
+  static const _pdfCreditGreen = PdfColor.fromInt(0xFF0D9488);
+  static const _pdfDebitRed = PdfColor.fromInt(0xFFDC2626);
+  static const _pdfBorderSoft = PdfColor.fromInt(0xFFCCE3DC);
+  static const _pdfFillHighlight = PdfColor.fromInt(0xFFE7F7F1); // Lembut, tidak ngejreng
+  static const _pdfFillLight = PdfColor.fromInt(0xFFEFFAF5);
+  static const _pdfFillZebra = PdfColor.fromInt(0xFFF7FCFA);
+  static const _pdfBadgeFill = PdfColor.fromInt(0xFFE7F7F1);
+
+  /// Sanitasi karakter agar bersih & rapi di semua PDF viewer offline.
   String _pdfSafe(String text) {
     return text
         .replaceAll('•', '-')
@@ -29,6 +78,213 @@ class ExportService {
         .replaceAll('‘', "'")
         .replaceAll('’', "'")
         .replaceAll('…', '...');
+  }
+
+  pw.Widget _buildEditorialHeader({
+    required String title,
+    required String subtitle,
+    required DateTime printedAt,
+  }) {
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: pw.CrossAxisAlignment.end,
+          children: [
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  title,
+                  style: pw.TextStyle(
+                    color: _pdfBrandDeep,
+                    fontSize: 18.0,
+                    fontWeight: pw.FontWeight.bold,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                pw.SizedBox(height: 3),
+                pw.Text(
+                  _pdfSafe(subtitle),
+                  style: pw.TextStyle(
+                    color: _pdfBrandPrimary,
+                    fontSize: 8.2,
+                    fontWeight: pw.FontWeight.bold,
+                    letterSpacing: 0.45,
+                  ),
+                ),
+              ],
+            ),
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.end,
+              children: [
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2.5,
+                  ),
+                  decoration: pw.BoxDecoration(
+                    color: _pdfBadgeFill,
+                    borderRadius: pw.BorderRadius.circular(10),
+                    border: pw.Border.all(color: _pdfBorderSoft, width: 0.6),
+                  ),
+                  child: pw.Text(
+                    'daysheet.id',
+                    style: pw.TextStyle(
+                      color: _pdfBrandDeep,
+                      fontSize: 8.0,
+                      fontWeight: pw.FontWeight.bold,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ),
+                pw.SizedBox(height: 3),
+                pw.Text(
+                  AppConfig.appName,
+                  style: pw.TextStyle(
+                    color: _pdfCharcoal,
+                    fontSize: 8.0,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.Text(
+                  'Dicetak: ${Formatters.dateShort(printedAt)}',
+                  style: const pw.TextStyle(color: _pdfMutedGray, fontSize: 7.3),
+                ),
+              ],
+            ),
+          ],
+        ),
+        pw.SizedBox(height: 9),
+        // Garis aksen 3-segmen Emerald-Teal yang halus (tidak ngejreng)
+        pw.Row(
+          children: [
+            pw.Expanded(child: pw.Container(height: 2.0, color: _pdfAccentLeft)),
+            pw.Expanded(child: pw.Container(height: 2.0, color: _pdfAccentMid)),
+            pw.Expanded(child: pw.Container(height: 2.0, color: _pdfAccentRight)),
+          ],
+        ),
+      ],
+    );
+  }
+
+  pw.Widget _buildEditorialFooter(pw.Context context, DateTime now) {
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(top: 10),
+      padding: const pw.EdgeInsets.only(top: 6),
+      decoration: const pw.BoxDecoration(
+        border: pw.Border(
+          top: pw.BorderSide(color: _pdfBorderSoft, width: 0.7),
+        ),
+      ),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(
+            'Copyright © ${now.year} daysheet.id  |  ${AppConfig.appName}',
+            style: const pw.TextStyle(fontSize: 7.6, color: _pdfMutedGray),
+          ),
+          pw.Text(
+            'Halaman ${context.pageNumber} dari ${context.pagesCount}',
+            style: pw.TextStyle(
+              fontSize: 7.6,
+              fontWeight: pw.FontWeight.bold,
+              color: _pdfBrandDeep,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _buildEditorialSummaryBox({
+    required String label,
+    required String value,
+    PdfColor? valueColor,
+    bool highlighted = false,
+  }) {
+    return pw.Expanded(
+      child: pw.Container(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: pw.BoxDecoration(
+          color: highlighted ? _pdfFillHighlight : PdfColors.white,
+          borderRadius: pw.BorderRadius.circular(6),
+          border: pw.Border.all(
+            color: highlighted ? _pdfBrandPrimary : _pdfBorderSoft,
+            width: highlighted ? 1.0 : 0.8,
+          ),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              label,
+              style: pw.TextStyle(
+                fontSize: 6.7,
+                fontWeight: pw.FontWeight.bold,
+                color: highlighted ? _pdfBrandPrimary : _pdfMutedGray,
+                letterSpacing: 0.3,
+              ),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              value,
+              style: pw.TextStyle(
+                fontSize: 9.8,
+                fontWeight: pw.FontWeight.bold,
+                color: highlighted
+                    ? _pdfBrandDeep
+                    : (valueColor ?? _pdfInkDark),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  pw.Widget _pdfCell(
+    String text, {
+    pw.TextAlign align = pw.TextAlign.left,
+    PdfColor color = _pdfInkDark,
+    double size = 8.0,
+    bool bold = false,
+  }) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 6.2),
+      child: pw.Text(
+        _pdfSafe(text),
+        textAlign: align,
+        style: pw.TextStyle(
+          fontSize: size,
+          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  pw.Widget _pdfSectionHeading(String title, {String? trailing}) {
+    return pw.Row(
+      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+      children: [
+        pw.Text(
+          title,
+          style: pw.TextStyle(
+            fontSize: 9.2,
+            fontWeight: pw.FontWeight.bold,
+            color: _pdfBrandDeep,
+            letterSpacing: 0.4,
+          ),
+        ),
+        if (trailing != null)
+          pw.Text(
+            _pdfSafe(trailing),
+            style: const pw.TextStyle(fontSize: 7.5, color: _pdfMutedGray),
+          ),
+      ],
+    );
   }
 
   /// Menghasilkan bytes Excel (.xlsx) multi-sheet lengkap untuk periode yang dipilih.
@@ -97,7 +353,7 @@ class ExportService {
     ringkasan.appendRow([TextCellValue('')]);
 
     ringkasan.appendRow([
-      TextCellValue('SALDO BERJALAN PAYMENT METHOD'),
+      TextCellValue('SALDO BERJALAN DOMPET KEUANGAN'),
       TextCellValue('Saldo Awal'),
       TextCellValue('Tgl Saldo Awal'),
       TextCellValue('Saldo Real'),
@@ -124,7 +380,7 @@ class ExportService {
       TextCellValue('Deskripsi'),
       TextCellValue('Kategori'),
       TextCellValue('Nominal (Rp)'),
-      TextCellValue('Payment Method'),
+      TextCellValue('Dompet Keuangan'),
     ]);
     for (final item in incomes) {
       incomeSheet.appendRow([
@@ -146,7 +402,7 @@ class ExportService {
       TextCellValue('Deskripsi'),
       TextCellValue('Kategori'),
       TextCellValue('Nominal (Rp)'),
-      TextCellValue('Payment Method'),
+      TextCellValue('Dompet Keuangan'),
       TextCellValue('Pakai Saldo Saving'),
     ]);
     for (final item in expenses) {
@@ -171,7 +427,7 @@ class ExportService {
       TextCellValue('Terkumpul (Rp)'),
       TextCellValue('Terpakai (Rp)'),
       TextCellValue('Sisa Target (Rp)'),
-      TextCellValue('Rincian Split Payment Method'),
+      TextCellValue('Rincian Split Dompet Keuangan'),
     ]);
     for (final g in savingGoals) {
       final splitText = g.methodSplits.isEmpty
@@ -196,7 +452,7 @@ class ExportService {
       TextCellValue('Deskripsi'),
       TextCellValue('Target Saving'),
       TextCellValue('Nominal (Rp)'),
-      TextCellValue('Payment Method'),
+      TextCellValue('Dompet Keuangan'),
     ]);
     for (final e in savingEntries) {
       final typeLabel = e.entry.entryType == 'withdraw'
@@ -242,13 +498,15 @@ class ExportService {
     );
   }
 
-  /// Menghasilkan bytes PDF (.pdf) laporan rekapan keuangan 100% offline.
+  /// Menghasilkan bytes PDF (.pdf) laporan keuangan 100% offline dengan desain
+  /// editorial yang seragam dengan Laporan Rekening Koran (Inter + Emerald-Sage).
   Future<Uint8List> buildPdfBytes({
     required DateTime startDate,
     required DateTime endDate,
   }) async {
     final startIso = Formatters.isoDate(startDate);
     final endIso = Formatters.isoDate(endDate);
+    final now = DateTime.now();
 
     final filter = DashboardFilter(
       timeMode: DashboardTimeFilterMode.dateRange,
@@ -272,283 +530,676 @@ class ExportService {
     );
     final savingGoals = await repository.getSavingGoalSummaries();
 
-    final doc = pw.Document();
-    const teal = PdfColor.fromInt(0xFF0F766E);
-    const lightGray = PdfColor.fromInt(0xFFF1F5F9);
-    const borderGray = PdfColor.fromInt(0xFFCBD5E1);
+    final totalRealBalance = balances.fold<int>(0, (s, b) => s + b.realBalance);
+    final totalSavingLocked =
+        balances.fold<int>(0, (s, b) => s + b.totalSavingAllocated);
+    final terbilangTotalSaldo = Formatters.terbilangRupiah(totalRealBalance);
+
+    // Gabungkan seluruh transaksi periode secara kronologis (lama -> terbaru) bergaya mutasi koran
+    final combinedTx = <TransactionViewItem>[...incomes, ...expenses]
+      ..sort((a, b) {
+        final d = a.transaction.date.compareTo(b.transaction.date);
+        if (d != 0) return d;
+        return a.transaction.id.compareTo(b.transaction.id);
+      });
+
+    final pdfTheme = await _loadPdfTheme();
+    final doc = pw.Document(
+      title:
+          'Laporan Keuangan - ${Formatters.dateShort(startDate)} s/d ${Formatters.dateShort(endDate)}',
+      author: 'daysheet.id',
+      creator: '${AppConfig.appName} by daysheet.id',
+    );
 
     doc.addPage(
       pw.MultiPage(
+        theme: pdfTheme,
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(28),
-        footer: (context) => pw.Container(
-          padding: const pw.EdgeInsets.only(top: 6),
-          decoration: const pw.BoxDecoration(
-            border: pw.Border(
-              top: pw.BorderSide(color: borderGray, width: 0.5),
-            ),
-          ),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(
-                'Copyright © ${DateTime.now().year} daysheet.id  |  ${AppConfig.appName}',
-                style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
-              ),
-              pw.Text(
-                'Halaman ${context.pageNumber} dari ${context.pagesCount}',
-                style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey600),
-              ),
-            ],
-          ),
-        ),
+        margin: const pw.EdgeInsets.fromLTRB(26, 26, 26, 24),
+        footer: (context) => _buildEditorialFooter(context, now),
         build: (context) => [
-          // Header
+          // 1. Kop Surat Seragam dengan Rekening Koran
+          _buildEditorialHeader(
+            title: 'LAPORAN KEUANGAN',
+            subtitle:
+                'REKAPAN ARUS KAS & MUTASI  |  ${Formatters.dateShort(startDate).toUpperCase()} - ${Formatters.dateShort(endDate).toUpperCase()}',
+            printedAt: now,
+          ),
+          pw.SizedBox(height: 12),
+
+          // 2. Kotak Info Cakupan & Periode (seragam Rekening Koran)
           pw.Container(
-            padding: const pw.EdgeInsets.all(14),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: pw.BoxDecoration(
-              color: teal,
-              borderRadius: pw.BorderRadius.circular(8),
+              color: _pdfFillZebra,
+              borderRadius: pw.BorderRadius.circular(6),
+              border: pw.Border.all(color: _pdfBorderSoft, width: 0.8),
             ),
             child: pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      AppConfig.appName,
-                      style: pw.TextStyle(
-                        color: PdfColors.white,
-                        fontSize: 16,
-                        fontWeight: pw.FontWeight.bold,
+                pw.Expanded(
+                  flex: 4,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'CAKUPAN DOMPET KEUANGAN',
+                        style: pw.TextStyle(
+                          fontSize: 6.7,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _pdfMutedGray,
+                        ),
                       ),
-                    ),
-                    pw.SizedBox(height: 4),
-                    pw.Text(
-                      'Rekapan Keuangan: ${Formatters.dateShort(startDate)} - ${Formatters.dateShort(endDate)}',
-                      style: const pw.TextStyle(
-                        color: PdfColors.white,
-                        fontSize: 10,
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        'Semua Dompet Keuangan (${balances.length} aktif)',
+                        style: pw.TextStyle(
+                          fontSize: 9.6,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _pdfBrandDeep,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                pw.Text(
-                  'Dicetak:\n${Formatters.dateShort(DateTime.now())}',
-                  textAlign: pw.TextAlign.right,
-                  style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
+                pw.Expanded(
+                  flex: 3,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'RENTANG PERIODE',
+                        style: pw.TextStyle(
+                          fontSize: 6.7,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _pdfMutedGray,
+                        ),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        '${Formatters.dateShort(startDate)} - ${Formatters.dateShort(endDate)}',
+                        style: pw.TextStyle(
+                          fontSize: 8.6,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _pdfCharcoal,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                pw.Expanded(
+                  flex: 2,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      pw.Text(
+                        'AKTIVITAS / SELISIH',
+                        style: pw.TextStyle(
+                          fontSize: 6.7,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _pdfMutedGray,
+                        ),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        '${combinedTx.length} trx (${Formatters.rupiah(summary.netCashflow, showSign: true)})',
+                        style: pw.TextStyle(
+                          fontSize: 8.2,
+                          fontWeight: pw.FontWeight.bold,
+                          color: summary.netCashflow >= 0
+                              ? _pdfCreditGreen
+                              : _pdfDebitRed,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          pw.SizedBox(height: 16),
+          pw.SizedBox(height: 10),
 
-          // Summary Boxes
+          // 3. Ringkasan 4 Kolom Seragam dengan Rekening Koran
           pw.Row(
             children: [
-              _pdfMetricBox('Total Pemasukan', Formatters.rupiah(summary.totalIncome), PdfColors.green700),
-              pw.SizedBox(width: 8),
-              _pdfMetricBox('Total Pengeluaran', Formatters.rupiah(summary.totalExpense), PdfColors.red700),
-              pw.SizedBox(width: 8),
-              _pdfMetricBox('Selisih Cashflow', Formatters.rupiah(summary.netCashflow, showSign: true), teal),
+              _buildEditorialSummaryBox(
+                label: 'TOTAL SALDO REAL',
+                value: Formatters.rupiah(totalRealBalance),
+                valueColor: _pdfBrandDeep,
+              ),
+              pw.SizedBox(width: 6),
+              _buildEditorialSummaryBox(
+                label: 'TOTAL KREDIT (MASUK)',
+                value: Formatters.rupiah(summary.totalIncome),
+                valueColor: _pdfCreditGreen,
+              ),
+              pw.SizedBox(width: 6),
+              _buildEditorialSummaryBox(
+                label: 'TOTAL DEBIT (KELUAR)',
+                value: Formatters.rupiah(summary.totalExpense),
+                valueColor: _pdfDebitRed,
+              ),
+              pw.SizedBox(width: 6),
+              _buildEditorialSummaryBox(
+                label: 'SELISIH CASHFLOW',
+                value: Formatters.rupiah(summary.netCashflow, showSign: true),
+                highlighted: true,
+              ),
             ],
           ),
-          pw.SizedBox(height: 8),
-          pw.Text(
-            'Rincian Pengeluaran: Needs ${Formatters.rupiah(summary.totalNeedsExpense)}  |  Wants ${Formatters.rupiah(summary.totalWantsExpense)}  |  WD Saving ${Formatters.rupiah(summary.totalSavingWithdrawExpense)}',
-            style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
+          pw.SizedBox(height: 7),
+          pw.Container(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: pw.BoxDecoration(
+              color: _pdfFillLight,
+              borderRadius: pw.BorderRadius.circular(5),
+              border: pw.Border.all(color: _pdfBorderSoft, width: 0.7),
+            ),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Expanded(
+                  child: pw.Text(
+                    'Rincian Keluar: Needs ${Formatters.rupiah(summary.totalNeedsExpense)}  |  Wants ${Formatters.rupiah(summary.totalWantsExpense)}  |  WD Saving ${Formatters.rupiah(summary.totalSavingWithdrawExpense)}',
+                    style: const pw.TextStyle(fontSize: 7.8, color: _pdfDarkGray),
+                  ),
+                ),
+                if (totalSavingLocked > 0)
+                  pw.Text(
+                    'Saving Terkunci: ${Formatters.rupiah(totalSavingLocked)}',
+                    style: pw.TextStyle(
+                      fontSize: 7.8,
+                      fontWeight: pw.FontWeight.bold,
+                      color: _pdfBrandPrimary,
+                    ),
+                  ),
+              ],
+            ),
           ),
-          pw.SizedBox(height: 16),
+          pw.SizedBox(height: 14),
 
-          // Saldo Berjalan per Payment Method
-          pw.Text(
-            'Saldo Berjalan Realtime per Payment Method',
-            style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+          // 4. Tabel Saldo Berjalan per Dompet Keuangan
+          _pdfSectionHeading(
+            'SALDO BERJALAN REALTIME PER DOMPET KEUANGAN',
+            trailing: '${balances.length} dompet',
           ),
-          pw.SizedBox(height: 6),
-          pw.TableHelper.fromTextArray(
-            headerDecoration: const pw.BoxDecoration(color: lightGray),
-            headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
-            cellStyle: const pw.TextStyle(fontSize: 9),
-            border: pw.TableBorder.all(color: borderGray, width: 0.5),
-            headers: ['Payment Method', 'Saldo Real', 'Uang Saving', 'Saldo Bebas'],
-            data: balances
-                .map((b) => [
-                      b.paymentMethod.name,
+          pw.SizedBox(height: 5),
+          pw.Table(
+            border: const pw.TableBorder(
+              top: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+              bottom: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+              left: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+              right: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+              horizontalInside: pw.BorderSide(color: _pdfBorderSoft, width: 0.5),
+            ),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(2.2),
+              1: pw.FixedColumnWidth(96),
+              2: pw.FixedColumnWidth(96),
+              3: pw.FixedColumnWidth(96),
+            },
+            children: [
+              pw.TableRow(
+                repeat: true,
+                decoration: const pw.BoxDecoration(color: _pdfBrandDeep),
+                children: [
+                  _pdfCell('DOMPET KEUANGAN',
+                      color: PdfColors.white, size: 7.5, bold: true),
+                  _pdfCell('SALDO REAL',
+                      align: pw.TextAlign.right,
+                      color: PdfColors.white,
+                      size: 7.5,
+                      bold: true),
+                  _pdfCell('UANG SAVING',
+                      align: pw.TextAlign.right,
+                      color: PdfColors.white,
+                      size: 7.5,
+                      bold: true),
+                  _pdfCell('SALDO BEBAS',
+                      align: pw.TextAlign.right,
+                      color: PdfColors.white,
+                      size: 7.5,
+                      bold: true),
+                ],
+              ),
+              ...balances.asMap().entries.map((entry) {
+                final b = entry.value;
+                return pw.TableRow(
+                  decoration: pw.BoxDecoration(
+                    color: entry.key.isEven ? PdfColors.white : _pdfFillZebra,
+                  ),
+                  children: [
+                    _pdfCell(
+                      '${b.paymentMethod.name} (${b.paymentMethod.cardType})',
+                      color: _pdfInkDark,
+                      bold: true,
+                    ),
+                    _pdfCell(
                       Formatters.rupiah(b.realBalance),
+                      align: pw.TextAlign.right,
+                      color: _pdfBrandDeep,
+                      bold: true,
+                    ),
+                    _pdfCell(
                       Formatters.rupiah(b.totalSavingAllocated),
+                      align: pw.TextAlign.right,
+                      color: _pdfDarkGray,
+                    ),
+                    _pdfCell(
                       Formatters.rupiah(b.freeBalance),
-                    ])
-                .toList(),
+                      align: pw.TextAlign.right,
+                      color: _pdfCreditGreen,
+                      bold: true,
+                    ),
+                  ],
+                );
+              }),
+            ],
           ),
-          pw.SizedBox(height: 16),
+          pw.SizedBox(height: 14),
 
-          // Top Pengeluaran & Pemasukan
+          // 5. Tabel Rincian Mutasi Transaksi (Format Kronologis Debit/Kredit ala Rekening Koran)
+          _pdfSectionHeading(
+            'RINCIAN MUTASI TRANSAKSI PERIODE',
+            trailing: '${combinedTx.length} transaksi (lama -> terbaru)',
+          ),
+          pw.SizedBox(height: 5),
+          if (combinedTx.isEmpty)
+            pw.Container(
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(
+                color: _pdfFillZebra,
+                borderRadius: pw.BorderRadius.circular(5),
+                border: pw.Border.all(color: _pdfBorderSoft, width: 0.6),
+              ),
+              child: pw.Text(
+                'Belum ada transaksi pemasukan atau pengeluaran pada rentang tanggal ini.',
+                style: const pw.TextStyle(fontSize: 8.2, color: _pdfMutedGray),
+              ),
+            )
+          else
+            pw.Table(
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+                bottom: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+                left: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+                right: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+                horizontalInside:
+                    pw.BorderSide(color: _pdfBorderSoft, width: 0.5),
+              ),
+              columnWidths: const {
+                0: pw.FixedColumnWidth(62),
+                1: pw.FlexColumnWidth(2.4),
+                2: pw.FixedColumnWidth(80),
+                3: pw.FixedColumnWidth(84),
+                4: pw.FixedColumnWidth(84),
+              },
+              children: [
+                pw.TableRow(
+                  repeat: true,
+                  decoration: const pw.BoxDecoration(color: _pdfBrandDeep),
+                  children: [
+                    _pdfCell('TANGGAL',
+                        color: PdfColors.white, size: 7.5, bold: true),
+                    _pdfCell('KETERANGAN',
+                        color: PdfColors.white, size: 7.5, bold: true),
+                    _pdfCell('DOMPET',
+                        color: PdfColors.white, size: 7.5, bold: true),
+                    _pdfCell('DEBIT',
+                        align: pw.TextAlign.right,
+                        color: PdfColors.white,
+                        size: 7.5,
+                        bold: true),
+                    _pdfCell('KREDIT',
+                        align: pw.TextAlign.right,
+                        color: PdfColors.white,
+                        size: 7.5,
+                        bold: true),
+                  ],
+                ),
+                ...combinedTx.asMap().entries.map((entry) {
+                  final item = entry.value;
+                  final isIncome = item.transaction.type == 'income';
+                  final desc = item.savingGoal != null
+                      ? '${item.transaction.description} [Saving: ${item.savingGoal!.name}]'
+                      : item.transaction.description;
+                  final subTag = !isIncome && item.category.expenseSubType != null
+                      ? ' (${item.category.expenseSubType!.toUpperCase()})'
+                      : '';
+                  return pw.TableRow(
+                    decoration: pw.BoxDecoration(
+                      color: entry.key.isEven ? PdfColors.white : _pdfFillZebra,
+                    ),
+                    children: [
+                      _pdfCell(item.transaction.date,
+                          color: _pdfDarkGray, size: 7.8),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 5.8,
+                        ),
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              _pdfSafe(desc),
+                              style: pw.TextStyle(
+                                fontSize: 8.2,
+                                fontWeight: pw.FontWeight.bold,
+                                color: _pdfInkDark,
+                              ),
+                            ),
+                            pw.SizedBox(height: 1.5),
+                            pw.Text(
+                              _pdfSafe('${item.category.name}$subTag'),
+                              style: const pw.TextStyle(
+                                fontSize: 7.1,
+                                color: _pdfMutedGray,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _pdfCell(item.paymentMethod.name,
+                          color: _pdfDarkGray, size: 7.8),
+                      _pdfCell(
+                        !isIncome
+                            ? Formatters.rupiah(item.transaction.amount)
+                            : '-',
+                        align: pw.TextAlign.right,
+                        color: !isIncome ? _pdfDebitRed : _pdfMutedGray,
+                        bold: !isIncome,
+                      ),
+                      _pdfCell(
+                        isIncome
+                            ? Formatters.rupiah(item.transaction.amount)
+                            : '-',
+                        align: pw.TextAlign.right,
+                        color: isIncome ? _pdfCreditGreen : _pdfMutedGray,
+                        bold: isIncome,
+                      ),
+                    ],
+                  );
+                }),
+              ],
+            ),
+
+          // 6. Ringkasan Kategori Pengeluaran & Pemasukan (jika ada)
           if (summary.expenseByCategoryDesc.isNotEmpty) ...[
-            pw.Text(
-              'Pengeluaran per Kategori (Terbesar ke Terkecil)',
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+            pw.SizedBox(height: 14),
+            _pdfSectionHeading(
+              'RINGKASAN PENGELUARAN PER KATEGORI',
+              trailing: 'Terbesar -> Terkecil',
             ),
-            pw.SizedBox(height: 6),
-            pw.TableHelper.fromTextArray(
-              headerDecoration: const pw.BoxDecoration(color: lightGray),
-              headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
-              cellStyle: const pw.TextStyle(fontSize: 9),
-              border: pw.TableBorder.all(color: borderGray, width: 0.5),
-              headers: ['Kategori', 'Sub', 'Nominal', 'Porsi'],
-              data: summary.expenseByCategoryDesc
-                  .map((c) => [
-                        c.category.name,
-                        (c.category.expenseSubType ?? '-').toUpperCase(),
-                        Formatters.rupiah(c.amount),
-                        '${c.percentage.toStringAsFixed(1)}%',
-                      ])
-                  .toList(),
+            pw.SizedBox(height: 5),
+            pw.Table(
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+                bottom: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+                left: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+                right: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+                horizontalInside:
+                    pw.BorderSide(color: _pdfBorderSoft, width: 0.5),
+              ),
+              columnWidths: const {
+                0: pw.FlexColumnWidth(2.4),
+                1: pw.FixedColumnWidth(70),
+                2: pw.FixedColumnWidth(100),
+                3: pw.FixedColumnWidth(62),
+              },
+              children: [
+                pw.TableRow(
+                  repeat: true,
+                  decoration: const pw.BoxDecoration(color: _pdfBrandDeep),
+                  children: [
+                    _pdfCell('KATEGORI',
+                        color: PdfColors.white, size: 7.5, bold: true),
+                    _pdfCell('SUB TIPE',
+                        color: PdfColors.white, size: 7.5, bold: true),
+                    _pdfCell('NOMINAL',
+                        align: pw.TextAlign.right,
+                        color: PdfColors.white,
+                        size: 7.5,
+                        bold: true),
+                    _pdfCell('PORSI',
+                        align: pw.TextAlign.right,
+                        color: PdfColors.white,
+                        size: 7.5,
+                        bold: true),
+                  ],
+                ),
+                ...summary.expenseByCategoryDesc.asMap().entries.map((entry) {
+                  final c = entry.value;
+                  return pw.TableRow(
+                    decoration: pw.BoxDecoration(
+                      color: entry.key.isEven ? PdfColors.white : _pdfFillZebra,
+                    ),
+                    children: [
+                      _pdfCell(c.category.name,
+                          color: _pdfInkDark, bold: true),
+                      _pdfCell((c.category.expenseSubType ?? '-').toUpperCase(),
+                          color: _pdfDarkGray, size: 7.6),
+                      _pdfCell(Formatters.rupiah(c.amount),
+                          align: pw.TextAlign.right,
+                          color: _pdfDebitRed,
+                          bold: true),
+                      _pdfCell('${c.percentage.toStringAsFixed(1)}%',
+                          align: pw.TextAlign.right, color: _pdfDarkGray),
+                    ],
+                  );
+                }),
+              ],
             ),
-            pw.SizedBox(height: 16),
           ],
 
           if (summary.incomeByCategoryDesc.isNotEmpty) ...[
-            pw.Text(
-              'Pemasukan per Kategori (Terbesar ke Terkecil)',
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+            pw.SizedBox(height: 14),
+            _pdfSectionHeading(
+              'RINGKASAN PEMASUKAN PER KATEGORI',
+              trailing: 'Terbesar -> Terkecil',
             ),
-            pw.SizedBox(height: 6),
-            pw.TableHelper.fromTextArray(
-              headerDecoration: const pw.BoxDecoration(color: lightGray),
-              headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
-              cellStyle: const pw.TextStyle(fontSize: 9),
-              border: pw.TableBorder.all(color: borderGray, width: 0.5),
-              headers: ['Kategori', 'Nominal', 'Porsi'],
-              data: summary.incomeByCategoryDesc
-                  .map((c) => [
-                        c.category.name,
-                        Formatters.rupiah(c.amount),
-                        '${c.percentage.toStringAsFixed(1)}%',
-                      ])
-                  .toList(),
+            pw.SizedBox(height: 5),
+            pw.Table(
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+                bottom: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+                left: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+                right: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+                horizontalInside:
+                    pw.BorderSide(color: _pdfBorderSoft, width: 0.5),
+              ),
+              columnWidths: const {
+                0: pw.FlexColumnWidth(2.6),
+                1: pw.FixedColumnWidth(110),
+                2: pw.FixedColumnWidth(68),
+              },
+              children: [
+                pw.TableRow(
+                  repeat: true,
+                  decoration: const pw.BoxDecoration(color: _pdfBrandDeep),
+                  children: [
+                    _pdfCell('KATEGORI',
+                        color: PdfColors.white, size: 7.5, bold: true),
+                    _pdfCell('NOMINAL',
+                        align: pw.TextAlign.right,
+                        color: PdfColors.white,
+                        size: 7.5,
+                        bold: true),
+                    _pdfCell('PORSI',
+                        align: pw.TextAlign.right,
+                        color: PdfColors.white,
+                        size: 7.5,
+                        bold: true),
+                  ],
+                ),
+                ...summary.incomeByCategoryDesc.asMap().entries.map((entry) {
+                  final c = entry.value;
+                  return pw.TableRow(
+                    decoration: pw.BoxDecoration(
+                      color: entry.key.isEven ? PdfColors.white : _pdfFillZebra,
+                    ),
+                    children: [
+                      _pdfCell(c.category.name,
+                          color: _pdfInkDark, bold: true),
+                      _pdfCell(Formatters.rupiah(c.amount),
+                          align: pw.TextAlign.right,
+                          color: _pdfCreditGreen,
+                          bold: true),
+                      _pdfCell('${c.percentage.toStringAsFixed(1)}%',
+                          align: pw.TextAlign.right, color: _pdfDarkGray),
+                    ],
+                  );
+                }),
+              ],
             ),
-            pw.SizedBox(height: 16),
           ],
 
-          // Saving Targets
           if (savingGoals.isNotEmpty) ...[
-            pw.Text(
-              'Status Target Saving',
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+            pw.SizedBox(height: 14),
+            _pdfSectionHeading(
+              'STATUS TARGET SAVING',
+              trailing: '${savingGoals.length} target',
             ),
-            pw.SizedBox(height: 6),
-            pw.TableHelper.fromTextArray(
-              headerDecoration: const pw.BoxDecoration(color: lightGray),
-              headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
-              border: pw.TableBorder.all(color: borderGray, width: 0.5),
-              headers: ['Target', 'Target Nominal', 'Terkumpul', 'Sisa', 'Split Payment Method'],
-              data: savingGoals
-                  .map((g) => [
-                        g.goal.name,
-                        Formatters.rupiah(g.goal.targetAmount),
-                        Formatters.rupiah(g.currentSaved),
-                        Formatters.rupiah(g.remainingTarget),
-                        g.methodSplits.isEmpty
-                            ? '-'
-                            : g.methodSplits
-                                .map((s) =>
-                                    '${s.paymentMethod.name}: ${Formatters.rupiah(s.amount)}')
-                                .join(', '),
-                      ])
-                  .toList(),
+            pw.SizedBox(height: 5),
+            pw.Table(
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+                bottom: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+                left: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+                right: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+                horizontalInside:
+                    pw.BorderSide(color: _pdfBorderSoft, width: 0.5),
+              ),
+              columnWidths: const {
+                0: pw.FlexColumnWidth(1.6),
+                1: pw.FixedColumnWidth(84),
+                2: pw.FixedColumnWidth(84),
+                3: pw.FlexColumnWidth(1.9),
+              },
+              children: [
+                pw.TableRow(
+                  repeat: true,
+                  decoration: const pw.BoxDecoration(color: _pdfBrandDeep),
+                  children: [
+                    _pdfCell('TARGET SAVING',
+                        color: PdfColors.white, size: 7.5, bold: true),
+                    _pdfCell('TARGET',
+                        align: pw.TextAlign.right,
+                        color: PdfColors.white,
+                        size: 7.5,
+                        bold: true),
+                    _pdfCell('TERKUMPUL',
+                        align: pw.TextAlign.right,
+                        color: PdfColors.white,
+                        size: 7.5,
+                        bold: true),
+                    _pdfCell('SPLIT DOMPET',
+                        color: PdfColors.white, size: 7.5, bold: true),
+                  ],
+                ),
+                ...savingGoals.asMap().entries.map((entry) {
+                  final g = entry.value;
+                  final splitText = g.methodSplits.isEmpty
+                      ? '-'
+                      : g.methodSplits
+                          .map((s) =>
+                              '${s.paymentMethod.name}: ${Formatters.rupiah(s.amount)}')
+                          .join(', ');
+                  return pw.TableRow(
+                    decoration: pw.BoxDecoration(
+                      color: entry.key.isEven ? PdfColors.white : _pdfFillZebra,
+                    ),
+                    children: [
+                      _pdfCell(g.goal.name, color: _pdfInkDark, bold: true),
+                      _pdfCell(Formatters.rupiah(g.goal.targetAmount),
+                          align: pw.TextAlign.right, color: _pdfDarkGray),
+                      _pdfCell(Formatters.rupiah(g.currentSaved),
+                          align: pw.TextAlign.right,
+                          color: _pdfCreditGreen,
+                          bold: true),
+                      _pdfCell(splitText, color: _pdfDarkGray, size: 7.5),
+                    ],
+                  );
+                }),
+              ],
             ),
-            pw.SizedBox(height: 16),
           ],
 
-          // Detail Income
-          if (incomes.isNotEmpty) ...[
-            pw.Text(
-              'Rincian Pemasukan (${incomes.length} transaksi)',
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 6),
-            pw.TableHelper.fromTextArray(
-              headerDecoration: const pw.BoxDecoration(color: lightGray),
-              headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
-              border: pw.TableBorder.all(color: borderGray, width: 0.5),
-              headers: ['Tanggal', 'Deskripsi', 'Kategori', 'Method', 'Nominal'],
-              data: incomes
-                  .map((i) => [
-                        i.transaction.date,
-                        _pdfSafe(i.transaction.description),
-                        _pdfSafe(i.category.name),
-                        _pdfSafe(i.paymentMethod.name),
-                        Formatters.rupiah(i.transaction.amount),
-                      ])
-                  .toList(),
-            ),
-            pw.SizedBox(height: 16),
-          ],
+          pw.SizedBox(height: 14),
 
-          // Detail Expenses
-          if (expenses.isNotEmpty) ...[
-            pw.Text(
-              'Rincian Pengeluaran (${expenses.length} transaksi)',
-              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+          // 7. Kotak Penutup + TERBILANG (Identik dengan Rekening Koran)
+          pw.Container(
+            padding: const pw.EdgeInsets.all(12),
+            decoration: pw.BoxDecoration(
+              color: _pdfFillZebra,
+              borderRadius: pw.BorderRadius.circular(6),
+              border: pw.Border.all(color: _pdfBrandPrimary, width: 0.9),
             ),
-            pw.SizedBox(height: 6),
-            pw.TableHelper.fromTextArray(
-              headerDecoration: const pw.BoxDecoration(color: lightGray),
-              headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
-              border: pw.TableBorder.all(color: borderGray, width: 0.5),
-              headers: ['Tanggal', 'Sub', 'Deskripsi', 'Kategori', 'Method', 'Nominal'],
-              data: expenses
-                  .map((e) => [
-                        e.transaction.date,
-                        (e.category.expenseSubType ?? '-').toUpperCase(),
-                        _pdfSafe(e.savingGoal != null
-                            ? '${e.transaction.description} [Saving: ${e.savingGoal!.name}]'
-                            : e.transaction.description),
-                        _pdfSafe(e.category.name),
-                        _pdfSafe(e.paymentMethod.name),
-                        Formatters.rupiah(e.transaction.amount),
-                      ])
-                  .toList(),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                  children: [
+                    pw.Text(
+                      'TOTAL SALDO REAL GABUNGAN SAAT INI',
+                      style: pw.TextStyle(
+                        fontSize: 8.8,
+                        fontWeight: pw.FontWeight.bold,
+                        color: _pdfBrandDeep,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                    pw.Text(
+                      Formatters.rupiah(totalRealBalance),
+                      style: pw.TextStyle(
+                        fontSize: 13.0,
+                        fontWeight: pw.FontWeight.bold,
+                        color: _pdfBrandDeep,
+                      ),
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 7),
+                pw.Container(height: 0.6, color: _pdfBorderSoft),
+                pw.SizedBox(height: 7),
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'Terbilang : ',
+                      style: pw.TextStyle(
+                        fontSize: 8.2,
+                        fontWeight: pw.FontWeight.bold,
+                        color: _pdfDarkGray,
+                      ),
+                    ),
+                    pw.Expanded(
+                      child: pw.Text(
+                        terbilangTotalSaldo,
+                        style: const pw.TextStyle(
+                          fontSize: 8.4,
+                          color: _pdfInkDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 5),
+                pw.Text(
+                  'Dokumen ini dibuat otomatis secara offline oleh ${AppConfig.appName} - Copyright © ${now.year} daysheet.id',
+                  style: const pw.TextStyle(fontSize: 7.2, color: _pdfMutedGray),
+                ),
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );
 
     return doc.save();
-  }
-
-  pw.Widget _pdfMetricBox(String label, String value, PdfColor accent) {
-    return pw.Expanded(
-      child: pw.Container(
-        padding: const pw.EdgeInsets.all(10),
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.grey300),
-          borderRadius: pw.BorderRadius.circular(6),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(label,
-                style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700)),
-            pw.SizedBox(height: 4),
-            pw.Text(
-              value,
-              style: pw.TextStyle(
-                fontSize: 11,
-                fontWeight: pw.FontWeight.bold,
-                color: accent,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   /// Export PDF & buka preview/share/print native (100% offline).
@@ -580,6 +1231,7 @@ class ExportService {
     final startDate = DateTime(year, month, 1);
     final endDate = DateTime(year, month + 1, 0);
     final now = DateTime.now();
+    final statementTheme = await _loadPdfTheme();
     final doc = pw.Document(
       title:
           'Rekening Koran ${report.accountLabel} - ${Formatters.monthYear(year, month)}',
@@ -587,113 +1239,40 @@ class ExportService {
       creator: '${AppConfig.appName} by daysheet.id',
     );
 
-    // Palet Formal Monokrom Hitam-Putih (Editorial Bank Statement)
-    const inkBlack = PdfColor.fromInt(0xFF111111);
-    const charcoal = PdfColor.fromInt(0xFF27272A);
-    const darkGray = PdfColor.fromInt(0xFF3F3F46);
-    const mutedGray = PdfColor.fromInt(0xFF71717A);
-    const borderDark = PdfColor.fromInt(0xFF27272A);
-    const borderSoft = PdfColor.fromInt(0xFFD4D4D8);
-    const fillLight = PdfColor.fromInt(0xFFF4F4F5);
-    const fillZebra = PdfColor.fromInt(0xFFFAFAFA);
-
     final netDelta = report.totalCredit - report.totalDebit;
     final terbilangAkhir = Formatters.terbilangRupiah(report.closingBalance);
 
-    pw.Widget buildSummaryBox({
-      required String label,
-      required String value,
-      bool inverted = false,
-    }) {
-      return pw.Expanded(
-        child: pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          decoration: pw.BoxDecoration(
-            color: inverted ? inkBlack : PdfColors.white,
-            borderRadius: pw.BorderRadius.circular(3),
-            border: pw.Border.all(
-              color: inverted ? inkBlack : borderSoft,
-              width: inverted ? 1.0 : 0.8,
-            ),
-          ),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(
-                label,
-                style: pw.TextStyle(
-                  fontSize: 7.2,
-                  fontWeight: pw.FontWeight.bold,
-                  color: inverted ? const PdfColor.fromInt(0xFFD4D4D8) : mutedGray,
-                  letterSpacing: 0.3,
-                ),
-              ),
-              pw.SizedBox(height: 4),
-              pw.Text(
-                value,
-                style: pw.TextStyle(
-                  fontSize: 10.2,
-                  fontWeight: pw.FontWeight.bold,
-                  color: inverted ? PdfColors.white : inkBlack,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    pw.Widget cellText(
-      String text, {
-      pw.TextAlign align = pw.TextAlign.left,
-      PdfColor color = inkBlack,
-      double size = 7.6,
-      bool bold = false,
-    }) {
-      return pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        child: pw.Text(
-          _pdfSafe(text),
-          textAlign: align,
-          style: pw.TextStyle(
-            fontSize: size,
-            fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-            color: color,
-          ),
-        ),
-      );
-    }
-
     final tableRows = <pw.TableRow>[
-      // Header Tabel Hitam Solid (berulang di setiap halaman)
+      // Header Tabel Calm Deep Emerald (berulang di setiap halaman)
       pw.TableRow(
         repeat: true,
-        decoration: const pw.BoxDecoration(color: inkBlack),
+        decoration: const pw.BoxDecoration(color: _pdfBrandDeep),
         children: [
-          cellText('TANGGAL', color: PdfColors.white, size: 7.6, bold: true),
-          cellText('KETERANGAN', color: PdfColors.white, size: 7.6, bold: true),
-          cellText('DEBIT',
+          _pdfCell('TANGGAL', color: PdfColors.white, size: 7.5, bold: true),
+          _pdfCell('KETERANGAN', color: PdfColors.white, size: 7.5, bold: true),
+          _pdfCell('DEBIT',
               align: pw.TextAlign.right,
               color: PdfColors.white,
-              size: 7.6,
+              size: 7.5,
               bold: true),
-          cellText('KREDIT',
+          _pdfCell('KREDIT',
               align: pw.TextAlign.right,
               color: PdfColors.white,
-              size: 7.6,
+              size: 7.5,
               bold: true),
-          cellText('SISA SALDO',
+          _pdfCell('SISA SALDO',
               align: pw.TextAlign.right,
               color: PdfColors.white,
-              size: 7.6,
+              size: 7.5,
               bold: true),
         ],
       ),
       // Baris 1: Saldo Sebelumnya (Awal Bulan)
       pw.TableRow(
-        decoration: const pw.BoxDecoration(color: fillLight),
+        decoration: const pw.BoxDecoration(color: _pdfFillLight),
         children: [
-          cellText(Formatters.isoDate(startDate), color: inkBlack, bold: true),
+          _pdfCell(Formatters.isoDate(startDate),
+              color: _pdfBrandDeep, bold: true),
           pw.Padding(
             padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 6.5),
             child: pw.Column(
@@ -702,29 +1281,29 @@ class ExportService {
                 pw.Text(
                   'SALDO SEBELUMNYA (AWAL BULAN)',
                   style: pw.TextStyle(
-                    fontSize: 8.1,
+                    fontSize: 8.2,
                     fontWeight: pw.FontWeight.bold,
-                    color: inkBlack,
+                    color: _pdfBrandDeep,
                   ),
                 ),
                 pw.Text(
                   'Saldo pembuka periode ${Formatters.monthYear(year, month)}',
-                  style: const pw.TextStyle(fontSize: 7.1, color: mutedGray),
+                  style: const pw.TextStyle(fontSize: 7.2, color: _pdfMutedGray),
                 ),
               ],
             ),
           ),
-          cellText('-', align: pw.TextAlign.right, color: mutedGray),
-          cellText('-', align: pw.TextAlign.right, color: mutedGray),
-          cellText(
+          _pdfCell('-', align: pw.TextAlign.right, color: _pdfMutedGray),
+          _pdfCell('-', align: pw.TextAlign.right, color: _pdfMutedGray),
+          _pdfCell(
             Formatters.rupiah(report.openingBalance),
             align: pw.TextAlign.right,
-            color: inkBlack,
+            color: _pdfBrandDeep,
             bold: true,
           ),
         ],
       ),
-      // Baris Mutasi Kronologis (Monokrom Tajam)
+      // Baris Mutasi Kronologis
       ...report.lines.asMap().entries.map((entry) {
         final idx = entry.key;
         final line = entry.value;
@@ -734,10 +1313,10 @@ class ExportService {
 
         return pw.TableRow(
           decoration: pw.BoxDecoration(
-            color: idx.isEven ? PdfColors.white : fillZebra,
+            color: idx.isEven ? PdfColors.white : _pdfFillZebra,
           ),
           children: [
-            cellText(line.date, color: darkGray, size: 7.9),
+            _pdfCell(line.date, color: _pdfDarkGray, size: 7.9),
             pw.Padding(
               padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 6),
               child: pw.Column(
@@ -746,38 +1325,38 @@ class ExportService {
                   pw.Text(
                     _pdfSafe(desc),
                     style: pw.TextStyle(
-                      fontSize: 8.2,
+                      fontSize: 8.3,
                       fontWeight: pw.FontWeight.bold,
-                      color: inkBlack,
+                      color: _pdfInkDark,
                     ),
                   ),
                   pw.SizedBox(height: 1.5),
                   pw.Text(
                     _pdfSafe(line.categoryOrType),
                     style: const pw.TextStyle(
-                      fontSize: 7.1,
-                      color: mutedGray,
+                      fontSize: 7.2,
+                      color: _pdfMutedGray,
                     ),
                   ),
                 ],
               ),
             ),
-            cellText(
+            _pdfCell(
               line.debit > 0 ? Formatters.rupiah(line.debit) : '-',
               align: pw.TextAlign.right,
-              color: line.debit > 0 ? inkBlack : mutedGray,
+              color: line.debit > 0 ? _pdfDebitRed : _pdfMutedGray,
               bold: line.debit > 0,
             ),
-            cellText(
+            _pdfCell(
               line.credit > 0 ? Formatters.rupiah(line.credit) : '-',
               align: pw.TextAlign.right,
-              color: line.credit > 0 ? charcoal : mutedGray,
+              color: line.credit > 0 ? _pdfCreditGreen : _pdfMutedGray,
               bold: line.credit > 0,
             ),
-            cellText(
+            _pdfCell(
               Formatters.rupiah(line.runningBalance),
               align: pw.TextAlign.right,
-              color: inkBlack,
+              color: _pdfInkDark,
               bold: true,
             ),
           ],
@@ -785,113 +1364,29 @@ class ExportService {
       }),
     ];
 
-    final statementTheme = pw.ThemeData.withFont(
-      base: pw.Font.courier(),
-      bold: pw.Font.courierBold(),
-      italic: pw.Font.courierOblique(),
-      boldItalic: pw.Font.courierBoldOblique(),
-    );
-
     doc.addPage(
       pw.MultiPage(
         theme: statementTheme,
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.fromLTRB(26, 26, 26, 24),
-        footer: (context) => pw.Container(
-          margin: const pw.EdgeInsets.only(top: 10),
-          padding: const pw.EdgeInsets.only(top: 6),
-          decoration: const pw.BoxDecoration(
-            border: pw.Border(
-              top: pw.BorderSide(color: borderSoft, width: 0.7),
-            ),
-          ),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(
-                'Copyright © ${now.year} daysheet.id  |  ${AppConfig.appName}',
-                style: const pw.TextStyle(fontSize: 7.8, color: mutedGray),
-              ),
-              pw.Text(
-                'Halaman ${context.pageNumber} dari ${context.pagesCount}',
-                style: pw.TextStyle(
-                  fontSize: 7.8,
-                  fontWeight: pw.FontWeight.bold,
-                  color: darkGray,
-                ),
-              ),
-            ],
-          ),
-        ),
+        footer: (context) => _buildEditorialFooter(context, now),
         build: (context) => [
-          // 1. Kop Surat Formal Hitam-Putih (Editorial Bank Statement Header)
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: pw.CrossAxisAlignment.end,
-            children: [
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    'REKENING KORAN',
-                    style: pw.TextStyle(
-                      color: inkBlack,
-                      fontSize: 18,
-                      fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                  pw.SizedBox(height: 3),
-                  pw.Text(
-                    'LAPORAN MUTASI BULANAN  |  ${Formatters.monthYear(year, month).toUpperCase()}',
-                    style: pw.TextStyle(
-                      color: mutedGray,
-                      fontSize: 8.2,
-                      fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
-              ),
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text(
-                    'daysheet.id',
-                    style: pw.TextStyle(
-                      color: inkBlack,
-                      fontSize: 12,
-                      fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 0.3,
-                    ),
-                  ),
-                  pw.SizedBox(height: 2),
-                  pw.Text(
-                    AppConfig.appName,
-                    style: const pw.TextStyle(color: darkGray, fontSize: 8.2),
-                  ),
-                  pw.Text(
-                    'Dicetak: ${Formatters.dateShort(now)}',
-                    style: const pw.TextStyle(color: mutedGray, fontSize: 7.6),
-                  ),
-                ],
-              ),
-            ],
+          // 1. Kop Surat Editorial Emerald-Sage (Seragam dengan Laporan Keuangan)
+          _buildEditorialHeader(
+            title: 'REKENING KORAN',
+            subtitle:
+                'LAPORAN MUTASI BULANAN  |  ${Formatters.monthYear(year, month).toUpperCase()}',
+            printedAt: now,
           ),
-          pw.SizedBox(height: 8),
-          // Garis Ganda Formal (Double Hairline Rule)
-          pw.Container(height: 1.8, color: inkBlack),
-          pw.SizedBox(height: 2),
-          pw.Container(height: 0.5, color: inkBlack),
           pw.SizedBox(height: 12),
 
-          // 2. Informasi Rekening & Periode (Kotak Border Monokrom Rapi)
+          // 2. Informasi Dompet & Periode
           pw.Container(
             padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: pw.BoxDecoration(
-              color: fillZebra,
-              borderRadius: pw.BorderRadius.circular(3),
-              border: pw.Border.all(color: borderSoft, width: 0.8),
+              color: _pdfFillZebra,
+              borderRadius: pw.BorderRadius.circular(6),
+              border: pw.Border.all(color: _pdfBorderSoft, width: 0.8),
             ),
             child: pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -902,11 +1397,11 @@ class ExportService {
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
-                        'REKENING / PAYMENT METHOD',
+                        'DOMPET KEUANGAN / REKENING',
                         style: pw.TextStyle(
-                          fontSize: 7.0,
+                          fontSize: 6.7,
                           fontWeight: pw.FontWeight.bold,
-                          color: mutedGray,
+                          color: _pdfMutedGray,
                         ),
                       ),
                       pw.SizedBox(height: 2),
@@ -917,7 +1412,7 @@ class ExportService {
                         style: pw.TextStyle(
                           fontSize: 9.8,
                           fontWeight: pw.FontWeight.bold,
-                          color: inkBlack,
+                          color: _pdfBrandDeep,
                         ),
                       ),
                     ],
@@ -931,9 +1426,9 @@ class ExportService {
                       pw.Text(
                         'RENTANG PERIODE',
                         style: pw.TextStyle(
-                          fontSize: 7.0,
+                          fontSize: 6.7,
                           fontWeight: pw.FontWeight.bold,
-                          color: mutedGray,
+                          color: _pdfMutedGray,
                         ),
                       ),
                       pw.SizedBox(height: 2),
@@ -942,7 +1437,7 @@ class ExportService {
                         style: pw.TextStyle(
                           fontSize: 8.8,
                           fontWeight: pw.FontWeight.bold,
-                          color: charcoal,
+                          color: _pdfCharcoal,
                         ),
                       ),
                     ],
@@ -956,9 +1451,9 @@ class ExportService {
                       pw.Text(
                         'MUTASI / SELISIH',
                         style: pw.TextStyle(
-                          fontSize: 7.0,
+                          fontSize: 6.7,
                           fontWeight: pw.FontWeight.bold,
-                          color: mutedGray,
+                          color: _pdfMutedGray,
                         ),
                       ),
                       pw.SizedBox(height: 2),
@@ -967,7 +1462,7 @@ class ExportService {
                         style: pw.TextStyle(
                           fontSize: 8.3,
                           fontWeight: pw.FontWeight.bold,
-                          color: inkBlack,
+                          color: netDelta >= 0 ? _pdfCreditGreen : _pdfDebitRed,
                         ),
                       ),
                     ],
@@ -978,28 +1473,31 @@ class ExportService {
           ),
           pw.SizedBox(height: 10),
 
-          // 3. Ringkasan 4 Kolom Monokrom Hitam-Putih
+          // 3. Ringkasan 4 Kolom Soft Emerald-Sage (tanpa warna biru ngejreng)
           pw.Row(
             children: [
-              buildSummaryBox(
+              _buildEditorialSummaryBox(
                 label: 'SALDO SEBELUMNYA',
                 value: Formatters.rupiah(report.openingBalance),
+                valueColor: _pdfBrandDeep,
               ),
               pw.SizedBox(width: 6),
-              buildSummaryBox(
+              _buildEditorialSummaryBox(
                 label: 'TOTAL KREDIT (MASUK)',
                 value: Formatters.rupiah(report.totalCredit),
+                valueColor: _pdfCreditGreen,
               ),
               pw.SizedBox(width: 6),
-              buildSummaryBox(
+              _buildEditorialSummaryBox(
                 label: 'TOTAL DEBIT (KELUAR)',
                 value: Formatters.rupiah(report.totalDebit),
+                valueColor: _pdfDebitRed,
               ),
               pw.SizedBox(width: 6),
-              buildSummaryBox(
+              _buildEditorialSummaryBox(
                 label: 'SISA SALDO AKHIR',
                 value: Formatters.rupiah(report.closingBalance),
-                inverted: true,
+                highlighted: true,
               ),
             ],
           ),
@@ -1008,23 +1506,23 @@ class ExportService {
             pw.Container(
               padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: pw.BoxDecoration(
-                color: fillLight,
-                borderRadius: pw.BorderRadius.circular(3),
-                border: pw.Border.all(color: borderSoft, width: 0.7),
+                color: _pdfFillLight,
+                borderRadius: pw.BorderRadius.circular(5),
+                border: pw.Border.all(color: _pdfBorderSoft, width: 0.7),
               ),
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'Catatan: Alokasi dana Saving di dalam saldo rekening saat ini',
-                    style: const pw.TextStyle(fontSize: 8.0, color: darkGray),
+                    'Catatan: Alokasi dana Saving di dalam saldo dompet saat ini',
+                    style: const pw.TextStyle(fontSize: 8.0, color: _pdfDarkGray),
                   ),
                   pw.Text(
                     Formatters.rupiah(report.currentSavingAllocated),
                     style: pw.TextStyle(
                       fontSize: 8.4,
                       fontWeight: pw.FontWeight.bold,
-                      color: inkBlack,
+                      color: _pdfBrandPrimary,
                     ),
                   ),
                 ],
@@ -1033,52 +1531,38 @@ class ExportService {
           ],
           pw.SizedBox(height: 14),
 
-          // 4. Tabel Rincian Mutasi (Hitam-Putih Tajam)
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(
-                'RINCIAN MUTASI REKENING',
-                style: pw.TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: pw.FontWeight.bold,
-                  color: inkBlack,
-                  letterSpacing: 0.4,
-                ),
-              ),
-              pw.Text(
-                'Kronologis (lama -> terbaru)',
-                style: const pw.TextStyle(fontSize: 7.6, color: mutedGray),
-              ),
-            ],
+          // 4. Tabel Rincian Mutasi
+          _pdfSectionHeading(
+            'RINCIAN MUTASI REKENING',
+            trailing: 'Kronologis (lama -> terbaru)',
           ),
           pw.SizedBox(height: 5),
           pw.Table(
             border: const pw.TableBorder(
-              top: pw.BorderSide(color: borderDark, width: 0.9),
-              bottom: pw.BorderSide(color: borderDark, width: 0.9),
-              left: pw.BorderSide(color: borderSoft, width: 0.6),
-              right: pw.BorderSide(color: borderSoft, width: 0.6),
-              horizontalInside: pw.BorderSide(color: borderSoft, width: 0.5),
+              top: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+              bottom: pw.BorderSide(color: _pdfBrandDeep, width: 0.9),
+              left: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+              right: pw.BorderSide(color: _pdfBorderSoft, width: 0.6),
+              horizontalInside: pw.BorderSide(color: _pdfBorderSoft, width: 0.5),
             ),
-            columnWidths: {
-              0: const pw.FixedColumnWidth(64),
-              1: const pw.FlexColumnWidth(2.4),
-              2: const pw.FixedColumnWidth(84),
-              3: const pw.FixedColumnWidth(84),
-              4: const pw.FixedColumnWidth(90),
+            columnWidths: const {
+              0: pw.FixedColumnWidth(64),
+              1: pw.FlexColumnWidth(2.4),
+              2: pw.FixedColumnWidth(84),
+              3: pw.FixedColumnWidth(84),
+              4: pw.FixedColumnWidth(90),
             },
             children: tableRows,
           ),
           pw.SizedBox(height: 14),
 
-          // 5. Ringkasan Sisa Saldo Akhir + TERBILANG (Formal Hitam-Putih)
+          // 5. Ringkasan Sisa Saldo Akhir + TERBILANG (Tema Soft Emerald-Sage)
           pw.Container(
             padding: const pw.EdgeInsets.all(12),
             decoration: pw.BoxDecoration(
-              color: fillZebra,
-              borderRadius: pw.BorderRadius.circular(3),
-              border: pw.Border.all(color: borderDark, width: 1.0),
+              color: _pdfFillZebra,
+              borderRadius: pw.BorderRadius.circular(6),
+              border: pw.Border.all(color: _pdfBrandPrimary, width: 0.9),
             ),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -1090,24 +1574,24 @@ class ExportService {
                     pw.Text(
                       'SISA SALDO AKHIR PERIODE ${Formatters.monthYear(year, month).toUpperCase()}',
                       style: pw.TextStyle(
-                        fontSize: 9.0,
+                        fontSize: 8.8,
                         fontWeight: pw.FontWeight.bold,
-                        color: inkBlack,
+                        color: _pdfBrandDeep,
                         letterSpacing: 0.3,
                       ),
                     ),
                     pw.Text(
                       Formatters.rupiah(report.closingBalance),
                       style: pw.TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 13.0,
                         fontWeight: pw.FontWeight.bold,
-                        color: inkBlack,
+                        color: _pdfBrandDeep,
                       ),
                     ),
                   ],
                 ),
                 pw.SizedBox(height: 7),
-                pw.Container(height: 0.6, color: borderSoft),
+                pw.Container(height: 0.6, color: _pdfBorderSoft),
                 pw.SizedBox(height: 7),
                 pw.Row(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -1117,7 +1601,7 @@ class ExportService {
                       style: pw.TextStyle(
                         fontSize: 8.3,
                         fontWeight: pw.FontWeight.bold,
-                        color: darkGray,
+                        color: _pdfDarkGray,
                       ),
                     ),
                     pw.Expanded(
@@ -1125,7 +1609,7 @@ class ExportService {
                         terbilangAkhir,
                         style: const pw.TextStyle(
                           fontSize: 8.5,
-                          color: inkBlack,
+                          color: _pdfInkDark,
                         ),
                       ),
                     ),
@@ -1134,7 +1618,7 @@ class ExportService {
                 pw.SizedBox(height: 5),
                 pw.Text(
                   'Dokumen ini dibuat otomatis secara offline oleh ${AppConfig.appName} - Copyright © ${now.year} daysheet.id',
-                  style: const pw.TextStyle(fontSize: 7.2, color: mutedGray),
+                  style: const pw.TextStyle(fontSize: 7.2, color: _pdfMutedGray),
                 ),
               ],
             ),

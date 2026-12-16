@@ -1,14 +1,15 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 8,
+  "latest_build_number": 9,
   "release_date": "2026-12-16",
   "force_update": false,
   "changelog": [
-    "Rilis perdana Simple Financial Planner (by daysheet.id)",
-    "Offline-first SQLite dengan saldo berjalan realtime & kartu rekening bertumpuk",
-    "Scan Struk Belanja 100% Offline (Google ML Kit OCR) + split item Needs/Wants",
-    "Saving Target multi payment method, pindah saldo antar kartu & withdraw fleksibel",
-    "Rekening Koran bulanan formal PDF hitam-putih dengan Terbilang, Export Excel, serta Backup & Restore SQLite"
+    "Rebranding resmi ke fimo by daysheet dengan tema hijau modern & font Inter 100% offline",
+    "Toolbar kapsul geser bergaya modern, slider kapsul di seluruh pengaturan & form, serta 3 avatar cepat",
+    "Scan Struk Hybrid: bingkai kamera + flash + Auto-Crop ML Kit Offline & opsi AI Vision + tombol Batal",
+    "Aktivitas: hapus massal dengan ceklis (Pilih / Pilih Semua), geser kiri, & tombol hapus di Edit Transaksi",
+    "Fitur ganti bahasa Indonesia (ID) & English (EN) secara instan tanpa restart",
+    "Laporan Keuangan PDF & Rekening Koran diseragamkan bertema Emerald-Sage tenang + Terbilang"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "ios_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest"

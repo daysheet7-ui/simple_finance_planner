@@ -13,7 +13,8 @@
 class AppConfig {
   AppConfig._();
 
-  static const String appName = 'Simple Financial Planner';
+  static const String appName = 'fimo by daysheet';
+  static const String appTagline = 'Plan your month. • Financial Monthly Planner';
 
   /// URL project Supabase Anda (contoh: https://abcdefgh.supabase.co)
   static const String supabaseUrl = String.fromEnvironment(
@@ -33,6 +34,14 @@ class AppConfig {
     'UPDATE_MANIFEST_URL',
     defaultValue:
         'https://raw.githubusercontent.com/daysheet7-ui/simple_finance_planner/main/docs/version.json',
+  );
+
+  /// Opsional: API Key Gemini Vision (dari Google AI Studio) jika ingin disuntik saat build.
+  /// Jika kosong, user tetap bisa memakai mode 100% Offline atau memasukkan API Key gratisnya
+  /// sendiri di pengaturan aplikasi tanpa biaya server untuk developer.
+  static const String geminiApiKey = String.fromEnvironment(
+    'GEMINI_API_KEY',
+    defaultValue: '',
   );
 
   static bool _isSecureHttpsUrl(String raw) {

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/performance/device_performance.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
@@ -12,13 +13,17 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
 import '../../core/widgets/payment_bank_card.dart';
+import '../../core/widgets/sliding_pill_control.dart';
+import '../../core/widgets/user_avatar_widget.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
 import '../../services/backup_service.dart';
 import '../../services/device_tracker_service.dart';
 import '../../services/export_service.dart';
+import '../../services/receipt_ai_service.dart';
 import '../../services/update_service.dart';
+import '../scanner/gemini_key_sheet.dart';
 import '../statement/bank_statement_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -60,9 +65,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final themeMode = ref.watch(themeModeProvider);
+    final appLang = ref.watch(appLanguageProvider);
+    final s = ref.watch(appStringsProvider);
     final performanceMode = ref.watch(performanceModeProvider);
     final effectiveLowEnd = ref.watch(effectiveLowEndModeProvider);
-    final paymentMethodsAsync = ref.watch(paymentMethodsProvider);
+    final scanEngine = ref.watch(receiptScanEngineProvider);
+    final savedGeminiKey = ref.watch(geminiApiKeyProvider);
+    final hasGeminiKey = ReceiptAiService.hasUsableKey(savedGeminiKey);
+    final userProfile = ref.watch(userProfileProvider);
 
     final hPad = ResponsiveLayout.horizontalPadding(context);
     Widget sectionWrap(Widget child) => Padding(
@@ -71,93 +81,110 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         );
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: ListView(
         cacheExtent: 650,
         padding: EdgeInsets.only(
-          bottom: ResponsiveLayout.isTabletOrLarger(context) ? 40 : 116,
+          bottom: ResponsiveLayout.isTabletOrLarger(context)
+              ? 40
+              : MediaQuery.paddingOf(context).bottom + 98,
         ),
         children: [
-          // Velora Profile-style Curved Luminous Gradient Header Banner
-          Container(
-            decoration: BoxDecoration(
-              gradient: AppColors.brandGradient(context),
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(30),
-              ),
-              boxShadow: AppColors.brandGlowShadow(context),
-            ),
-            child: SafeArea(
-              bottom: false,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1000),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Pengaturan',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.4,
+          // Header Profil menyatu mulus dengan latar hijau Livin' (tanpa kotak pemisah kasar)
+          SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1000),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.tr('Pengaturan', 'Settings'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          GestureDetector(
+                            onTap: () => showEditProfileSheet(context, ref),
+                            child: UserAvatarWidget(
+                              profile: userProfile,
+                              size: 58,
+                              borderWidth: 2,
+                              borderColor:
+                                  Colors.white.withValues(alpha: 0.85),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Container(
-                              width: 56,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.22),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.7),
-                                  width: 2,
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  userProfile.displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 17.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${AppConfig.appName} • $_versionLabel',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.55),
                               ),
-                              child: const Icon(
-                                Icons.account_balance_wallet_rounded,
-                                color: Colors.white,
-                                size: 28,
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.16),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: () =>
+                                showEditProfileSheet(context, ref),
+                            icon: const Icon(
+                              Icons.edit_rounded,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                            label: const Text(
+                              'Edit PP',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    AppConfig.appName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    '$_versionLabel • by daysheet.id',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -168,7 +195,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _SectionHeader(title: 'Master Data'),
+                const _SectionHeader(title: 'Master Data', onDarkBackdrop: true),
                 Card(
                   child: Column(
                     children: [
@@ -178,16 +205,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           color: AppColors.primary,
                         ),
                         title: const Text(
-                          'Kelola Payment Method',
+                          'Kelola Dompet Keuangan',
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        subtitle: Text(
-                          paymentMethodsAsync.when(
-                            data: (list) =>
-                                '${list.length} kartu & rekening aktif (pilih desain/gambar kartu & saldo awal)',
-                            loading: () => 'Memuat...',
-                            error: (_, _) => 'Atur dompet & desain kartu',
-                          ),
+                        subtitle: const Text(
+                          'Atur kartu atau rekening aktif serta input saldo awal',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.push(
@@ -208,7 +230,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                         subtitle: const Text(
-                          'Sub pengaturan Kategori Income, Kategori Needs & Kategori Wants',
+                          'Atur sub kategori income',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.push(
@@ -241,11 +263,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           color: AppColors.cyan,
                         ),
                         title: const Text(
-                          'Laporan Rekening Koran Bulanan',
+                          'Laporan Rekening Koran',
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                         subtitle: const Text(
-                          'Mutasi ala bank/ATM per bulan: Tanggal, Debit, Kredit, Saldo Sebelumnya & Sisa Saldo (PDF / Excel)',
+                          'Download Laporan Bank/ATM dalam bentuk pdf/excel',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.push(
@@ -378,7 +400,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _SectionHeader(title: 'Tampilan & Aplikasi'),
+                _SectionHeader(
+                  title: s.tr('Tampilan & Aplikasi', 'Appearance & App'),
+                ),
                 Card(
                   child: Column(
                     children: [
@@ -387,82 +411,136 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Tema Aplikasi',
-                              style: TextStyle(fontWeight: FontWeight.w600),
+                            Text(
+                              s.tr('Bahasa Aplikasi', 'App Language'),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              child: SegmentedButton<ThemeMode>(
-                                showSelectedIcon: false,
-                                segments: const [
-                                  ButtonSegment(
-                                    value: ThemeMode.system,
-                                    label: Text('Sistem'),
-                                  ),
-                                  ButtonSegment(
-                                    value: ThemeMode.light,
-                                    label: Text('Terang'),
-                                  ),
-                                  ButtonSegment(
-                                    value: ThemeMode.dark,
-                                    label: Text('Gelap'),
-                                  ),
-                                ],
-                                selected: {themeMode},
-                                onSelectionChanged: (set) {
-                                  ref
-                                      .read(themeModeProvider.notifier)
-                                      .setThemeMode(set.first);
-                                },
-                              ),
+                            SlidingPillControl<AppLanguage>(
+                              selectedValue: appLang,
+                              options: const [
+                                SlidingPillOption(
+                                  value: AppLanguage.id,
+                                  label: 'Indonesia (ID)',
+                                ),
+                                SlidingPillOption(
+                                  value: AppLanguage.en,
+                                  label: 'English (EN)',
+                                ),
+                              ],
+                              onChanged: (lang) {
+                                ref
+                                    .read(appLanguageProvider.notifier)
+                                    .setLanguage(lang);
+                              },
                             ),
                             const SizedBox(height: 14),
-                            const Text(
-                              'Mode Performa & Render Adaptif',
-                              style: TextStyle(fontWeight: FontWeight.w600),
+                            Text(
+                              s.tr('Tema Aplikasi', 'App Theme'),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 8),
+                            SlidingPillControl<ThemeMode>(
+                              selectedValue: themeMode,
+                              options: [
+                                SlidingPillOption(
+                                  value: ThemeMode.system,
+                                  label: s.tr('Sistem', 'System'),
+                                ),
+                                SlidingPillOption(
+                                  value: ThemeMode.light,
+                                  label: s.tr('Terang', 'Light'),
+                                ),
+                                SlidingPillOption(
+                                  value: ThemeMode.dark,
+                                  label: s.tr('Gelap', 'Dark'),
+                                ),
+                              ],
+                              onChanged: (mode) {
+                                ref
+                                    .read(themeModeProvider.notifier)
+                                    .setThemeMode(mode);
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              s.tr(
+                                'Mode Performa & Render Adaptif',
+                                'Performance & Adaptive Render',
+                              ),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               performanceMode == AppPerformanceMode.auto
-                                  ? 'Otomatis aktif (${effectiveLowEnd ? 'Mode Ringan terdeteksi' : 'Mode 120Hz Halus aktif'})'
+                                  ? s.tr(
+                                      'Otomatis aktif (${effectiveLowEnd ? 'Mode Ringan terdeteksi' : 'Mode 120Hz Halus aktif'})',
+                                      'Auto active (${effectiveLowEnd ? 'Lite Mode detected' : '120Hz Smooth Mode active'})',
+                                    )
                                   : (performanceMode == AppPerformanceMode.low
-                                      ? 'Mode Hemat: bayangan minimal agar sangat ringan di HP RAM kecil'
-                                      : 'Mode Tinggi: animasi pegas 120Hz & visual penuh'),
+                                      ? s.tr(
+                                          'Mode Hemat: bayangan minimal agar sangat ringan di HP RAM kecil',
+                                          'Eco Mode: minimal shadows for smooth performance on low-RAM phones',
+                                        )
+                                      : s.tr(
+                                          'Mode Tinggi: animasi pegas 120Hz & visual penuh',
+                                          'High Mode: 120Hz spring animations & full visuals',
+                                        )),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
                             const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              child: SegmentedButton<AppPerformanceMode>(
-                                showSelectedIcon: false,
-                                segments: const [
-                                  ButtonSegment(
-                                    value: AppPerformanceMode.auto,
-                                    label: Text('Otomatis'),
-                                  ),
-                                  ButtonSegment(
-                                    value: AppPerformanceMode.low,
-                                    label: Text('Hemat'),
-                                  ),
-                                  ButtonSegment(
-                                    value: AppPerformanceMode.high,
-                                    label: Text('Tinggi'),
-                                  ),
-                                ],
-                                selected: {performanceMode},
-                                onSelectionChanged: (set) {
-                                  ref
-                                      .read(performanceModeProvider.notifier)
-                                      .setMode(set.first);
-                                },
-                              ),
+                            SlidingPillControl<AppPerformanceMode>(
+                              selectedValue: performanceMode,
+                              options: [
+                                SlidingPillOption(
+                                  value: AppPerformanceMode.auto,
+                                  label: s.tr('Otomatis', 'Auto'),
+                                ),
+                                SlidingPillOption(
+                                  value: AppPerformanceMode.low,
+                                  label: s.tr('Hemat', 'Eco'),
+                                ),
+                                SlidingPillOption(
+                                  value: AppPerformanceMode.high,
+                                  label: s.tr('Tinggi', 'High'),
+                                ),
+                              ],
+                              onChanged: (mode) {
+                                ref
+                                    .read(performanceModeProvider.notifier)
+                                    .setMode(mode);
+                              },
                             ),
                           ],
                         ),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: Icon(
+                          scanEngine == ReceiptScanEngine.aiVision &&
+                                  hasGeminiKey
+                              ? Icons.auto_awesome_rounded
+                              : Icons.document_scanner_rounded,
+                          color: AppColors.primary,
+                        ),
+                        title: const Text(
+                          'Mode Scan Struk & AI Vision',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          scanEngine == ReceiptScanEngine.aiVision &&
+                                  hasGeminiKey
+                              ? 'Aktif: AI Vision (Gemini Flash) • Fallback Offline siap'
+                              : 'Aktif: Bawaan (100% Offline Pro • Auto-Crop & ML Kit)',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () =>
+                            showReceiptEngineSettingsSheet(context, ref),
                       ),
                       const Divider(),
                       ListTile(
@@ -698,18 +776,36 @@ Future<void> showUpdateDialog(BuildContext context, AppUpdateInfo info) {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
+  const _SectionHeader({
+    required this.title,
+    this.onDarkBackdrop = true,
+  });
   final String title;
+  final bool onDarkBackdrop;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),
       child: Text(
         title,
         style: Theme.of(context).textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w800,
-              color: Theme.of(context).colorScheme.primary,
+              color: onDarkBackdrop
+                  ? Colors.white
+                  : (isDark
+                      ? AppColors.primaryLight
+                      : const Color(0xFF0A5C44)),
+              shadows: onDarkBackdrop
+                  ? const [
+                      Shadow(
+                        color: Color(0x30064E3B),
+                        blurRadius: 4,
+                        offset: Offset(0, 1),
+                      ),
+                    ]
+                  : null,
             ),
       ),
     );
@@ -731,7 +827,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kartu & Rekening'),
+        title: const Text('Kelola Dompet Keuangan'),
         actions: [
           IconButton(
             tooltip: hideBalances ? 'Tampilkan Saldo' : 'Sembunyikan Saldo',
@@ -934,8 +1030,8 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                       children: [
                         Text(
                           existing == null
-                              ? 'Tambah Kartu / Payment Method'
-                              : 'Edit Kartu / Payment Method',
+                              ? 'Tambah Dompet Keuangan'
+                              : 'Edit Dompet Keuangan',
                           style: Theme.of(ctx)
                               .textTheme
                               .titleMedium
@@ -1086,7 +1182,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                             controller: nameCtrl,
                             textCapitalization: TextCapitalization.words,
                             decoration: const InputDecoration(
-                              labelText: 'Nama Payment Method',
+                              labelText: 'Nama Dompet Keuangan',
                               hintText: 'Contoh: blu by BCA, Bank BCA, GoPay',
                             ),
                             onChanged: (_) => setSheetState(() {}),
@@ -1143,7 +1239,11 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                             children: methodIcons.map((key) {
                               final sel = key == selectedIcon;
                               return ChoiceChip(
-                                label: Icon(IconCatalog.fromName(key), size: 18),
+                                label: IconCatalog.buildIcon(
+                                  key,
+                                  size: 18,
+                                  color: sel ? Colors.white : null,
+                                ),
                                 selected: sel,
                                 onSelected: (_) =>
                                     setSheetState(() => selectedIcon = key),
@@ -1481,8 +1581,8 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
                                   : Theme.of(ctx).dividerColor,
                             ),
                           ),
-                          child: Icon(
-                            IconCatalog.fromName(key),
+                          child: IconCatalog.buildIcon(
+                            key,
                             size: 18,
                             color: sel ? Color(selectedColor) : null,
                           ),
