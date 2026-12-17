@@ -33,6 +33,7 @@ class MainActivity : FlutterActivity() {
         }
 
         enableHighestRefreshRate()
+        ensurePrivacyDialog()
     }
 
     private fun ensurePrivacyDialog(): Dialog? {

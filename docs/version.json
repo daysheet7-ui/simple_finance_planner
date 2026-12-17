@@ -4,7 +4,7 @@
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Perbaikan layar privasi Recent Apps di Android 13-16 memakai setRecentsScreenshotEnabled(false) + NormalTheme windowBackground hijau fimo by daysheet + fullscreen Dialog shield di atas FlutterSurfaceView"
+    "Perbaikan layar privasi Recent Apps agar tetap menampilkan layar hijau fimo by daysheet baik saat langsung tekan garis tiga maupun setelah tekan tombol Home dulu (Android 13+ setRecentsScreenshotEnabled + NormalTheme + onUserLeaveHint)"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {
