@@ -94,7 +94,7 @@ class SavingScreen extends ConsumerWidget {
         ),
       ),
       body: RefreshIndicator(
-        onRefresh: () async => notifyDataChanged(ref),
+        onRefresh: () async => notifyDataChanged(ref, silent: true),
         child: _buildVirtualizedSavingList(
           context,
           ref,
@@ -672,7 +672,14 @@ class SavingScreen extends ConsumerWidget {
                   await ref
                       .read(financeRepositoryProvider)
                       .deleteOrArchiveSavingGoal(existing.id);
-                  notifyDataChanged(ref);
+                  notifyDataChanged(
+                    ref,
+                    message: ref.read(appStringsProvider).tr(
+                          'Target tabungan "${existing.name}" berhasil dihapus',
+                          'Savings goal "${existing.name}" deleted',
+                        ),
+                    type: ActionFeedbackType.deleted,
+                  );
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
                 style: TextButton.styleFrom(foregroundColor: AppColors.expense),
@@ -703,7 +710,17 @@ class SavingScreen extends ConsumerWidget {
                     colorHex: selectedColor,
                   );
                 }
-                notifyDataChanged(ref);
+                notifyDataChanged(
+                  ref,
+                  message: ref.read(appStringsProvider).tr(
+                        existing == null
+                            ? 'Target tabungan "${nameCtrl.text.trim()}" berhasil ditambahkan'
+                            : 'Target tabungan berhasil diperbarui',
+                        existing == null
+                            ? 'Savings goal "${nameCtrl.text.trim()}" created'
+                            : 'Savings goal updated',
+                      ),
+                );
                 if (ctx.mounted) Navigator.pop(ctx);
               },
               child: const Text('Simpan'),
@@ -951,7 +968,17 @@ class SavingScreen extends ConsumerWidget {
                               paymentMethodId: selectedPmId,
                             );
                           }
-                          notifyDataChanged(ref);
+                          notifyDataChanged(
+                            ref,
+                            message: ref.read(appStringsProvider).tr(
+                                  existing == null
+                                      ? 'Setoran tabungan ${Formatters.rupiah(amt)} berhasil disimpan'
+                                      : 'Perubahan catatan tabungan berhasil disimpan',
+                                  existing == null
+                                      ? 'Savings deposit ${Formatters.rupiah(amt)} saved'
+                                      : 'Savings record updated',
+                                ),
+                          );
                           if (ctx.mounted) Navigator.pop(ctx);
                         } on FinanceValidationException catch (e) {
                           if (ctx.mounted) {
@@ -1502,7 +1529,17 @@ class SavingScreen extends ConsumerWidget {
                                             ? null
                                             : destinationPaymentMethodId,
                                   );
-                              notifyDataChanged(ref);
+                              notifyDataChanged(
+                                ref,
+                                message: ref.read(appStringsProvider).tr(
+                                      deductsRealBalance
+                                          ? 'Penarikan tabungan berhasil disimpan'
+                                          : 'Saldo tabungan berhasil dipindahkan ke saldo bebas',
+                                      deductsRealBalance
+                                          ? 'Savings withdrawal saved'
+                                          : 'Savings moved back to free balance',
+                                    ),
+                              );
                               if (ctx.mounted) Navigator.pop(ctx);
                             } on FinanceValidationException catch (e) {
                               setSheetState(() => inlineError = e.message);
@@ -1846,7 +1883,13 @@ class SavingScreen extends ConsumerWidget {
                             amount: Formatters.parseRupiah(amountCtrl.text),
                             moveRealBalance: moveRealBalance,
                           );
-                          notifyDataChanged(ref);
+                          notifyDataChanged(
+                            ref,
+                            message: ref.read(appStringsProvider).tr(
+                                  'Saldo tabungan berhasil dipindahkan antar dompet',
+                                  'Savings balance moved between wallets',
+                                ),
+                          );
                           if (ctx.mounted) Navigator.pop(ctx);
                         } on FinanceValidationException catch (e) {
                           if (ctx.mounted) {
@@ -1884,7 +1927,14 @@ class SavingScreen extends ConsumerWidget {
       await ref
           .read(financeRepositoryProvider)
           .deleteSavingEntry(item.entry.id);
-      notifyDataChanged(ref);
+      notifyDataChanged(
+        ref,
+        message: ref.read(appStringsProvider).tr(
+              'Catatan tabungan berhasil dihapus',
+              'Savings record deleted',
+            ),
+        type: ActionFeedbackType.deleted,
+      );
     } on FinanceValidationException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

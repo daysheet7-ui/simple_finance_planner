@@ -11,6 +11,7 @@ import '../core/utils/formatters.dart';
 import '../data/models/finance_models.dart';
 import '../data/repositories/finance_repository.dart';
 import 'excel_share_helper.dart';
+import 'local_file_saver.dart';
 
 /// Layanan ekspor Rekening Koran (PDF & Excel) 100% offline.
 /// Baik unduhan bulanan maupun rentang tanggal bebas menghasilkan format
@@ -318,6 +319,30 @@ class ExportService {
     );
   }
 
+  /// Ekspor Excel Rekening Koran langsung ke folder `Download/fimo by daysheet/Rekening Koran/`.
+  Future<SavedLocalFile> saveExcelToAppFolder({
+    required DateTime startDate,
+    required DateTime endDate,
+    int? paymentMethodId,
+  }) async {
+    final normalizedStart = startDate.isAfter(endDate) ? endDate : startDate;
+    final normalizedEnd = startDate.isAfter(endDate) ? startDate : endDate;
+    final bytes = await buildExcelBytes(
+      startDate: normalizedStart,
+      endDate: normalizedEnd,
+      paymentMethodId: paymentMethodId,
+    );
+    final filename =
+        'Rekening_Koran_${Formatters.isoDate(normalizedStart)}_sd_${Formatters.isoDate(normalizedEnd)}.xlsx';
+    return saveFileToAppFolder(
+      bytes: bytes,
+      fileName: filename,
+      mimeType:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      subFolder: 'Rekening Koran',
+    );
+  }
+
   /// Ekspor Excel Rekening Koran ke file lokal & buka Share Sheet / download.
   Future<void> exportAndShareExcel({
     required DateTime startDate,
@@ -365,6 +390,29 @@ class ExportService {
       openingTitle: 'SALDO SEBELUMNYA (AWAL PERIODE)',
       openingSubtitle: 'Saldo pembuka periode $periodLabel',
       closingLabel: 'SISA SALDO AKHIR ($periodLabel)',
+    );
+  }
+
+  /// Ekspor PDF Rekening Koran langsung ke folder `Download/fimo by daysheet/Rekening Koran/`.
+  Future<SavedLocalFile> savePdfToAppFolder({
+    required DateTime startDate,
+    required DateTime endDate,
+    int? paymentMethodId,
+  }) async {
+    final normalizedStart = startDate.isAfter(endDate) ? endDate : startDate;
+    final normalizedEnd = startDate.isAfter(endDate) ? startDate : endDate;
+    final bytes = await buildPdfBytes(
+      startDate: normalizedStart,
+      endDate: normalizedEnd,
+      paymentMethodId: paymentMethodId,
+    );
+    final filename =
+        'Rekening_Koran_${Formatters.isoDate(normalizedStart)}_sd_${Formatters.isoDate(normalizedEnd)}.pdf';
+    return saveFileToAppFolder(
+      bytes: bytes,
+      fileName: filename,
+      mimeType: 'application/pdf',
+      subFolder: 'Rekening Koran',
     );
   }
 
@@ -416,6 +464,30 @@ class ExportService {
     );
   }
 
+  /// Ekspor PDF Rekening Koran bulanan langsung ke folder `Download/fimo by daysheet/Rekening Koran/`.
+  Future<SavedLocalFile> saveBankStatementPdfToAppFolder({
+    required int year,
+    required int month,
+    int? paymentMethodId,
+    String? accountSlug,
+  }) async {
+    final bytes = await buildBankStatementPdfBytes(
+      year: year,
+      month: month,
+      paymentMethodId: paymentMethodId,
+    );
+    final slug = (accountSlug ?? 'Semua_Rekening')
+        .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final mm = month.toString().padLeft(2, '0');
+    final filename = 'Rekening_Koran_${slug}_$year-$mm.pdf';
+    return saveFileToAppFolder(
+      bytes: bytes,
+      fileName: filename,
+      mimeType: 'application/pdf',
+      subFolder: 'Rekening Koran',
+    );
+  }
+
   Future<void> exportAndShareBankStatementPdf({
     required int year,
     required int month,
@@ -450,6 +522,31 @@ class ExportService {
       startDate: DateTime(year, month, 1),
       periodLabel: monthLabel,
       openingSubtitle: 'Saldo pembuka periode $monthLabel',
+    );
+  }
+
+  /// Ekspor Excel Rekening Koran bulanan langsung ke folder `Download/fimo by daysheet/Rekening Koran/`.
+  Future<SavedLocalFile> saveBankStatementExcelToAppFolder({
+    required int year,
+    required int month,
+    int? paymentMethodId,
+    String? accountSlug,
+  }) async {
+    final bytes = await buildBankStatementExcelBytes(
+      year: year,
+      month: month,
+      paymentMethodId: paymentMethodId,
+    );
+    final slug = (accountSlug ?? 'Semua_Rekening')
+        .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final mm = month.toString().padLeft(2, '0');
+    final filename = 'Rekening_Koran_${slug}_$year-$mm.xlsx';
+    return saveFileToAppFolder(
+      bytes: bytes,
+      fileName: filename,
+      mimeType:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      subFolder: 'Rekening Koran',
     );
   }
 

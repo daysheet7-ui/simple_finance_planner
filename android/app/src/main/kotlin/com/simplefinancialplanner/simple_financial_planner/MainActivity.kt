@@ -1,9 +1,12 @@
 package com.simplefinancialplanner.simple_financial_planner
 
+import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +20,7 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     companion object {
         private const val INSTALLER_CHANNEL = "com.simplefinancialplanner.app/apk_installer"
+        private const val STORAGE_CHANNEL = "com.simplefinancialplanner.app/local_storage"
     }
 
     private var privacyShieldView: ImageView? = null
@@ -176,6 +180,113 @@ class MainActivity : FlutterActivity() {
 
                 else -> result.notImplemented()
             }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            STORAGE_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "saveToPublicDownloads" -> {
+                    val rawName = call.argument<String>("fileName")?.trim().orEmpty()
+                    val mimeType = call.argument<String>("mimeType")?.trim().orEmpty()
+                        .ifEmpty { "application/octet-stream" }
+                    val rawSubFolder = call.argument<String>("subFolder")?.trim().orEmpty()
+                        .ifEmpty { "fimo by daysheet" }
+                    val bytes = call.argument<ByteArray>("bytes")
+
+                    if (rawName.isEmpty() || bytes == null || bytes.isEmpty()) {
+                        result.error("INVALID_ARGS", "Nama file atau isi data kosong.", null)
+                        return@setMethodCallHandler
+                    }
+
+                    val safeName = rawName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                    val safeSubFolder = rawSubFolder
+                        .split("/", "\\")
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() && it != "." && it != ".." }
+                        .joinToString("/")
+                        .ifEmpty { "fimo by daysheet" }
+
+                    try {
+                        val saved = saveBytesToAppDownloadsFolder(
+                            fileName = safeName,
+                            mimeType = mimeType,
+                            subFolder = safeSubFolder,
+                            bytes = bytes
+                        )
+                        result.success(saved)
+                    } catch (t: Throwable) {
+                        result.error(
+                            "SAVE_FAILED",
+                            t.message ?: "Gagal menyimpan file ke folder Download.",
+                            null
+                        )
+                    }
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /**
+     * Menyimpan file (Backup .sqlite, Rekening Koran .pdf / .xlsx) langsung ke folder
+     * publik `Download/fimo by daysheet/...` memakai MediaStore (Android 10+, 0 izin tambahan)
+     * dengan fallback aman ke folder eksternal aplikasi di Android 7-9.
+     */
+    private fun saveBytesToAppDownloadsFolder(
+        fileName: String,
+        mimeType: String,
+        subFolder: String,
+        bytes: ByteArray
+    ): Map<String, Any> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val relPath = "${Environment.DIRECTORY_DOWNLOADS}/$subFolder"
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, relPath)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = applicationContext.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("MediaStore gagal membuat file tujuan.")
+            try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    out.write(bytes)
+                    out.flush()
+                } ?: throw IllegalStateException("Tidak dapat membuka output stream.")
+
+                val doneValues = ContentValues().apply {
+                    put(MediaStore.Downloads.IS_PENDING, 0)
+                }
+                resolver.update(uri, doneValues, null, null)
+            } catch (e: Throwable) {
+                try {
+                    resolver.delete(uri, null, null)
+                } catch (_: Throwable) {
+                }
+                throw e
+            }
+            return mapOf(
+                "displayPath" to "Download/$subFolder/$fileName",
+                "uri" to uri.toString(),
+                "savedToPublicFolder" to true
+            )
+        } else {
+            val baseDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+            val targetDir = File(baseDir, subFolder)
+            if (!targetDir.exists()) {
+                targetDir.mkdirs()
+            }
+            val targetFile = File(targetDir, fileName)
+            targetFile.writeBytes(bytes)
+            return mapOf(
+                "displayPath" to "Android/data/$packageName/files/Download/$subFolder/$fileName",
+                "uri" to targetFile.absolutePath,
+                "savedToPublicFolder" to true
+            )
         }
     }
 

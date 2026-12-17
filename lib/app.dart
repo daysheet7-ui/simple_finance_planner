@@ -112,7 +112,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     super.initState();
     _syncPulseCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 680),
+      duration: const Duration(milliseconds: 2200),
     );
     // Sync metadata device anonim ke Supabase secara senyap HANYA saat online & dikonfigurasi
     DeviceTrackerService.syncDeviceIfOnline();
@@ -167,7 +167,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
       await prefs.setBool(flagKey, true);
       await ref.read(financeRepositoryProvider).clearAllBudgetAllocations();
       if (mounted) {
-        notifyDataChanged(ref);
+        notifyDataChanged(ref, silent: true);
       }
     } catch (_) {
       // Aman diabaikan bila storage belum siap
@@ -341,11 +341,23 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
         updateInfo.isUpdateAvailable &&
         !_dismissedUpdateBanner;
     final globalLoadingMsg = ref.watch(globalLoadingMessageProvider);
+    final actionFeedback = ref.watch(actionFeedbackProvider);
+
+    ref.listen<ActionFeedback?>(actionFeedbackProvider, (prev, next) {
+      if (!_showSplash &&
+          next != null &&
+          next.id != prev?.id &&
+          ref.read(globalLoadingMessageProvider) == null) {
+        _syncPulseCtrl.forward(from: 0.0);
+      }
+    });
 
     ref.listen<int>(dataRevisionProvider, (prev, next) {
       if (!_showSplash &&
           ref.read(globalLoadingMessageProvider) == null &&
-          next > (prev ?? 0)) {
+          next > (prev ?? 0) &&
+          !_syncPulseCtrl.isAnimating &&
+          ref.read(actionFeedbackProvider) == null) {
         _syncPulseCtrl.forward(from: 0.0);
       }
     });
@@ -552,6 +564,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
           Positioned.fill(
             child: FimoActionPulseToast(
               controller: _syncPulseCtrl,
+              message: actionFeedback?.message ??
+                  s.tr('Data berhasil diperbarui', 'Data updated'),
+              type: actionFeedback?.type ?? ActionFeedbackType.success,
             ),
           ),
         if (globalLoadingMsg != null)

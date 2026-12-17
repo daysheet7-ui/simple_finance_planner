@@ -14,7 +14,9 @@ import '../../core/widgets/stacked_bank_card_deck.dart';
 import '../../core/widgets/user_avatar_widget.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
+import '../../providers/ads_providers.dart';
 import '../../providers/app_providers.dart';
+import '../ads/ads_notifications_screen.dart';
 import '../saving/saving_screen.dart';
 import '../statement/bank_statement_screen.dart';
 import '../transactions/activity_detail_sheet.dart';
@@ -274,7 +276,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
-          onRefresh: () async => notifyDataChanged(ref),
+          onRefresh: () async => notifyDataChanged(ref, silent: true),
           child: ListView.builder(
             physics: const ClampingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
@@ -351,7 +353,65 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 4),
+        // Ikon Notifikasi Iklan / Info Promo (tepat di samping Pengaturan)
+        Consumer(
+          builder: (context, innerRef, _) {
+            final unread = innerRef.watch(unreadAdsCountProvider);
+            final s = innerRef.watch(appStringsProvider);
+            return IconButton(
+              key: const Key('dashboard_ads_notification_btn'),
+              tooltip: s.tr('Notifikasi & Promo', 'Notifications & Promos'),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AdsNotificationsScreen(),
+                  ),
+                );
+              },
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(
+                    Icons.notifications_outlined,
+                    color: Colors.white,
+                    size: 25,
+                  ),
+                  if (unread > 0)
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 16,
+                          minHeight: 16,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.expense,
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(color: Colors.white, width: 1.4),
+                        ),
+                        child: Text(
+                          unread > 9 ? '9+' : '$unread',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
         IconButton(
           tooltip: 'Pengaturan',
           onPressed: () => ref.read(selectedNavIndexProvider.notifier).state = 3,

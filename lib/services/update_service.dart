@@ -14,8 +14,11 @@ export 'apk_updater_helper.dart' show ApkInstallLaunchStatus;
 class AppUpdateInfo {
   const AppUpdateInfo({
     required this.currentVersion,
+    required this.currentBuildNumber,
     required this.latestVersion,
     required this.latestBuildNumber,
+    required this.currentSubVersion,
+    required this.latestSubVersion,
     required this.downloadUrl,
     required this.changelog,
     required this.forceUpdate,
@@ -23,12 +26,30 @@ class AppUpdateInfo {
   });
 
   final String currentVersion;
+  final int currentBuildNumber;
   final String latestVersion;
   final int latestBuildNumber;
+  final String currentSubVersion;
+  final String latestSubVersion;
   final String downloadUrl;
   final List<String> changelog;
   final bool forceUpdate;
   final bool isUpdateAvailable;
+
+  String formattedCurrentLabel({bool isEn = false}) =>
+      AppConfig.formatFullVersion(
+        currentVersion,
+        currentBuildNumber,
+        explicitSubVersion: currentSubVersion,
+        isEn: isEn,
+      );
+
+  String formattedLatestSubLabel({bool isEn = false}) =>
+      AppConfig.formatSubVersionLabel(
+        latestBuildNumber,
+        explicitSubVersion: latestSubVersion,
+        isEn: isEn,
+      );
 }
 
 class UpdateService {
@@ -39,19 +60,32 @@ class UpdateService {
   static bool _isValidHttpsUri(Uri? uri) =>
       uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
 
-  /// Mengecek ketersediaan update dari version.json (GitHub Releases / statis).
-  /// Mengembalikan null secara senyap jika offline atau URL belum dikonfigurasi.
+  /// Mengembalikan daftar kandidat URL manifest update (Cloudflare R2 -> WMS fallback)
+  /// tanpa ketergantungan pada repository GitHub private.
+  static List<Uri> _candidateManifestUris() {
+    final candidates = <Uri>[];
+    final seen = <String>{};
+    for (final raw in [
+      AppConfig.updateManifestUrl.trim(),
+      AppConfig.updateManifestFallbackUrl.trim(),
+    ]) {
+      final uri = Uri.tryParse(raw);
+      if (_isValidHttpsUri(uri) && seen.add(uri.toString())) {
+        candidates.add(uri!);
+      }
+    }
+    return candidates;
+  }
+
+  /// Mengecek ketersediaan update dari version.json (Cloudflare R2 / WMS `wms.daysheet.id`).
+  /// Mengembalikan null secara senyap jika offline atau server belum terjangkau.
   static Future<AppUpdateInfo?> checkForUpdate({
     bool throwOnError = false,
   }) async {
-    if (!AppConfig.isUpdateCheckerConfigured) {
-      return null;
-    }
-
-    final manifestUri = Uri.tryParse(AppConfig.updateManifestUrl.trim());
-    if (!_isValidHttpsUri(manifestUri)) {
+    final uris = _candidateManifestUris();
+    if (uris.isEmpty) {
       if (throwOnError) {
-        throw Exception('URL update harus menggunakan protokol aman HTTPS.');
+        throw Exception('URL pembaruan harus menggunakan protokol aman HTTPS.');
       }
       return null;
     }
@@ -70,40 +104,66 @@ class UpdateService {
       final pkg = await PackageInfo.fromPlatform();
       final currentBuild = int.tryParse(pkg.buildNumber) ?? 1;
 
-      final response = await http
-          .get(
-            manifestUri!,
-            headers: const {'Cache-Control': 'no-cache'},
-          )
-          .timeout(const Duration(seconds: 5));
+      http.Response? okResponse;
+      int? lastHttpStatus;
+      Object? lastError;
 
-      if (response.statusCode != 200) {
+      for (final manifestUri in uris) {
+        try {
+          final response = await http
+              .get(
+                manifestUri,
+                headers: const {
+                  'Accept': 'application/json',
+                  'Cache-Control': 'no-cache',
+                },
+              )
+              .timeout(const Duration(seconds: 5));
+
+          if (response.statusCode == 200 &&
+              response.bodyBytes.length <= _maxManifestBytes) {
+            okResponse = response;
+            break;
+          }
+          lastHttpStatus = response.statusCode;
+        } catch (e) {
+          lastError = e;
+        }
+      }
+
+      if (okResponse == null) {
         if (throwOnError) {
+          if (lastHttpStatus != null) {
+            throw Exception(
+              'Server pembaruan belum tersedia (HTTP $lastHttpStatus). Coba beberapa saat lagi.',
+            );
+          }
           throw Exception(
-            'Gagal menghubungi info rilis (HTTP ${response.statusCode}).',
+            'Tidak dapat menghubungi server pembaruan. Pastikan koneksi internet stabil.',
           );
         }
-        return null;
-      }
-
-      if (response.bodyBytes.length > _maxManifestBytes) {
-        if (throwOnError) {
-          throw Exception('Ukuran respons manifest rilis tidak valid.');
+        if (lastError != null) {
+          debugPrint('Silent update check skipped: $lastError');
         }
         return null;
       }
 
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      final decoded = jsonDecode(utf8.decode(okResponse.bodyBytes));
       if (decoded is! Map<String, dynamic>) {
         return null;
       }
       final data = decoded;
-      final rawLatestVer = (data['latest_version'] ?? pkg.version).toString().trim();
+      final rawLatestVer =
+          (data['latest_version'] ?? pkg.version).toString().trim();
       final latestVersion = rawLatestVer.length > 32
           ? rawLatestVer.substring(0, 32)
           : rawLatestVer;
       final latestBuild =
           (data['latest_build_number'] as num?)?.toInt() ?? currentBuild;
+      final explicitLatestSub =
+          (data['latest_sub_version'] ?? data['sub_version'] ?? '')
+              .toString()
+              .trim();
       final forceUpdate = data['force_update'] == true;
       final rawChangelog = data['changelog'];
       final changelog = rawChangelog is List
@@ -123,7 +183,7 @@ class UpdateService {
               : (data['android_download_url'] ?? '').toString().trim();
 
       // Di Android, pilih otomatis APK khusus arsitektur CPU (arm64-v8a / armeabi-v7a)
-      // jika tersedia di version.json agar unduhan in-app ~2.5x lebih cepat & hemat kuota!
+      // jika tersedia di version.json agar unduhan in-app dari Cloudflare R2 ~2.5x lebih cepat!
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         final abiUrls = data['android_abi_urls'];
         if (abiUrls is Map) {
@@ -143,10 +203,19 @@ class UpdateService {
       final hasNewer = latestBuild > currentBuild ||
           _compareSemver(latestVersion, pkg.version) > 0;
 
+      final currentSubCode = AppConfig.formatSubVersionCode(currentBuild);
+      final latestSubCode = AppConfig.formatSubVersionCode(
+        latestBuild,
+        explicitSubVersion: explicitLatestSub,
+      );
+
       return AppUpdateInfo(
-        currentVersion: '${pkg.version} (Build $currentBuild)',
+        currentVersion: pkg.version,
+        currentBuildNumber: currentBuild,
         latestVersion: latestVersion,
         latestBuildNumber: latestBuild,
+        currentSubVersion: currentSubCode,
+        latestSubVersion: latestSubCode,
         downloadUrl: safeDownloadUrl,
         changelog: changelog,
         forceUpdate: forceUpdate,

@@ -27,6 +27,43 @@ final financeRepositoryProvider = Provider<FinanceRepository>((ref) {
 /// agar seluruh provider reaktif otomatis memperbarui saldo, chart, & budget.
 final dataRevisionProvider = StateProvider<int>((ref) => 0);
 
+/// Jenis notifikasi informasi aksi (simpan, ubah, hapus, info, gagal)
+enum ActionFeedbackType { success, deleted, info, error }
+
+/// Payload informasi aksi yang tampil ringkas & jelas setelah simpan/ubah/hapus data.
+class ActionFeedback {
+  const ActionFeedback({
+    required this.id,
+    required this.message,
+    this.type = ActionFeedbackType.success,
+  });
+
+  final int id;
+  final String message;
+  final ActionFeedbackType type;
+}
+
+int _feedbackSeq = 0;
+
+/// State notifikasi aksi global (dipantau oleh `MainNavigationShell` -> `FimoActionPulseToast`).
+final actionFeedbackProvider = StateProvider<ActionFeedback?>((ref) => null);
+
+/// Tampilkan notifikasi informasi aksi yang jelas di bagian atas layar tanpa memblokir interaksi.
+void showActionFeedback(
+  WidgetRef ref,
+  String message, {
+  ActionFeedbackType type = ActionFeedbackType.success,
+}) {
+  final clean = message.trim();
+  if (clean.isEmpty) return;
+  _feedbackSeq++;
+  ref.read(actionFeedbackProvider.notifier).state = ActionFeedback(
+    id: _feedbackSeq,
+    message: clean,
+    type: type,
+  );
+}
+
 /// Pesan loading global (tampil dengan animasi logo `fimo` gede-kecil saat proses berat berlangsung)
 final globalLoadingMessageProvider = StateProvider<String?>((ref) => null);
 
@@ -82,8 +119,19 @@ final pinnedHomeAccountIdsProvider =
   return HomePinnedAccountsNotifier();
 });
 
-void notifyDataChanged(WidgetRef ref) {
+/// Menandai bahwa data lokal berubah agar seluruh layar & saldo otomatis segar.
+/// Bila [message] diberikan (dan [silent] = false), otomatis menampilkan notifikasi
+/// informasi yang jelas (misal "Transaksi berhasil disimpan" / "Data berhasil dihapus").
+void notifyDataChanged(
+  WidgetRef ref, {
+  String? message,
+  ActionFeedbackType type = ActionFeedbackType.success,
+  bool silent = false,
+}) {
   ref.read(dataRevisionProvider.notifier).state++;
+  if (!silent && message != null && message.trim().isNotEmpty) {
+    showActionFeedback(ref, message, type: type);
+  }
 }
 
 /// Theme Mode (Terang / Gelap) tersimpan di SharedPreferences

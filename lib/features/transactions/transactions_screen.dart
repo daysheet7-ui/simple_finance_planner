@@ -345,7 +345,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ),
       ),
       body: RefreshIndicator(
-        onRefresh: () async => notifyDataChanged(ref),
+        onRefresh: () async => notifyDataChanged(ref, silent: true),
         child: isWide
             ? ListView(
                 cacheExtent: 650,
@@ -1550,19 +1550,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       await ref
           .read(financeRepositoryProvider)
           .deleteTransaction(item.transaction.id);
-      notifyDataChanged(ref);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ref.read(appStringsProvider).tr(
-                    'Transaksi "${item.transaction.description}" berhasil dihapus.',
-                    'Transaction "${item.transaction.description}" deleted.',
-                  ),
+      notifyDataChanged(
+        ref,
+        message: ref.read(appStringsProvider).tr(
+              'Transaksi "${item.transaction.description}" berhasil dihapus',
+              'Transaction "${item.transaction.description}" deleted',
             ),
-          ),
-        );
-      }
+        type: ActionFeedbackType.deleted,
+      );
     }
   }
 
@@ -1599,16 +1594,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       await ref
           .read(financeRepositoryProvider)
           .deleteSavingEntry(item.entry.id);
-      notifyDataChanged(ref);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              s.tr('Catatan saving berhasil dihapus.', 'Saving entry deleted.'),
-            ),
-          ),
-        );
-      }
+      notifyDataChanged(
+        ref,
+        message: s.tr(
+          'Catatan tabungan berhasil dihapus',
+          'Savings record deleted',
+        ),
+        type: ActionFeedbackType.deleted,
+      );
     } on FinanceValidationException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1677,28 +1670,25 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           skippedCount++;
         }
       }
-      notifyDataChanged(ref);
+      notifyDataChanged(
+        ref,
+        message: skippedCount > 0
+            ? s.tr(
+                '$deletedCount catatan dihapus ($skippedCount tabungan dilewati karena dana terpakai)',
+                '$deletedCount deleted ($skippedCount savings skipped because funds were used)',
+              )
+            : s.tr(
+                '$deletedCount catatan berhasil dihapus',
+                '$deletedCount entries deleted',
+              ),
+        type: ActionFeedbackType.deleted,
+      );
       if (mounted) {
         setState(() {
           _selectionMode = false;
           _selectedTxIds.clear();
           _selectedSavingIds.clear();
         });
-        ScaffoldMessenger.of(this.context).showSnackBar(
-          SnackBar(
-            content: Text(
-              skippedCount > 0
-                  ? s.tr(
-                      '$deletedCount catatan dihapus ($skippedCount saving dilewati karena dananya sudah terpakai).',
-                      '$deletedCount deleted ($skippedCount saving entries skipped because funds were already used).',
-                    )
-                  : s.tr(
-                      '$deletedCount catatan berhasil dihapus.',
-                      '$deletedCount entries deleted.',
-                    ),
-            ),
-          ),
-        );
       }
     } finally {
       if (mounted) setState(() => _bulkDeleting = false);

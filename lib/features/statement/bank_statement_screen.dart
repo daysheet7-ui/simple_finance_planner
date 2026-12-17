@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
+import '../../core/widgets/saved_file_sheet.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
@@ -765,11 +766,33 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
     setState(() => _busy = true);
     try {
       final export = ExportService(ref.read(financeRepositoryProvider));
-      await export.exportAndShareBankStatementPdf(
-        year: _year,
-        month: _month,
-        paymentMethodId: _selectedPaymentMethodId,
-        accountSlug: report.accountLabel,
+      final saved = await runWithGlobalLoading(
+        ref,
+        () => export.saveBankStatementPdfToAppFolder(
+          year: _year,
+          month: _month,
+          paymentMethodId: _selectedPaymentMethodId,
+          accountSlug: report.accountLabel,
+        ),
+        message: 'Menyimpan PDF Rekening Koran...',
+      );
+      if (!mounted) return;
+      final s = ref.read(appStringsProvider);
+      showActionFeedback(
+        ref,
+        s.tr(
+          'PDF Rekening Koran tersimpan di folder Download/fimo by daysheet',
+          'Bank Statement PDF saved to Download/fimo by daysheet',
+        ),
+      );
+      await showSavedFileResultSheet(
+        context,
+        ref,
+        savedFile: saved,
+        title: s.tr('PDF Rekening Koran Tersimpan', 'Statement PDF Saved'),
+        shareSubject:
+            'Rekening Koran ${report.accountLabel} (${Formatters.monthYear(_year, _month)})',
+        icon: Icons.picture_as_pdf_rounded,
       );
     } catch (e) {
       if (mounted) {
@@ -786,11 +809,33 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
     setState(() => _busy = true);
     try {
       final export = ExportService(ref.read(financeRepositoryProvider));
-      await export.exportAndShareBankStatementExcel(
-        year: _year,
-        month: _month,
-        paymentMethodId: _selectedPaymentMethodId,
-        accountSlug: report.accountLabel,
+      final saved = await runWithGlobalLoading(
+        ref,
+        () => export.saveBankStatementExcelToAppFolder(
+          year: _year,
+          month: _month,
+          paymentMethodId: _selectedPaymentMethodId,
+          accountSlug: report.accountLabel,
+        ),
+        message: 'Menyimpan Excel Rekening Koran...',
+      );
+      if (!mounted) return;
+      final s = ref.read(appStringsProvider);
+      showActionFeedback(
+        ref,
+        s.tr(
+          'Excel Rekening Koran tersimpan di folder Download/fimo by daysheet',
+          'Bank Statement Excel saved to Download/fimo by daysheet',
+        ),
+      );
+      await showSavedFileResultSheet(
+        context,
+        ref,
+        savedFile: saved,
+        title: s.tr('Excel Rekening Koran Tersimpan', 'Statement Excel Saved'),
+        shareSubject:
+            'Rekening Koran ${report.accountLabel} (${Formatters.monthYear(_year, _month)})',
+        icon: Icons.table_view_rounded,
       );
     } catch (e) {
       if (mounted) {

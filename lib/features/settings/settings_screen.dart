@@ -16,6 +16,7 @@ import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/payment_bank_card.dart';
+import '../../core/widgets/saved_file_sheet.dart';
 import '../../core/widgets/sliding_pill_control.dart';
 import '../../core/widgets/user_avatar_widget.dart';
 import '../../data/database/app_database.dart';
@@ -26,6 +27,7 @@ import '../../services/backup_service.dart';
 import '../../services/device_tracker_service.dart';
 import '../../services/export_service.dart';
 import '../../services/update_service.dart';
+import '../ads/promo_banner_carousel.dart';
 import '../statement/bank_statement_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -41,8 +43,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busyExport = false;
   bool _busyBackup = false;
   bool _checkingUpdate = false;
-  String _versionLabel = '1.0.0';
+  String _pkgVersion = '1.1.0';
+  int _pkgBuildNumber = 5030;
   String _installId = '-';
+
+  String _formattedVersionLabel(AppStrings s) => AppConfig.formatFullVersion(
+        _pkgVersion,
+        _pkgBuildNumber,
+        isEn: s.isEn,
+      );
 
   @override
   void initState() {
@@ -58,7 +67,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final id = await DeviceTrackerService.getOrCreateInstallId();
     if (!mounted) return;
     setState(() {
-      _versionLabel = 'v${pkg.version} (Build ${pkg.buildNumber})';
+      _pkgVersion = pkg.version;
+      _pkgBuildNumber = int.tryParse(pkg.buildNumber) ?? 5030;
       _installId = id;
     });
   }
@@ -141,7 +151,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  '${AppConfig.appName} • $_versionLabel',
+                                  '${AppConfig.appName} • ${_formattedVersionLabel(s)}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -191,7 +201,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          // Banner iklan horizontal (hanya muncul saat online & server WMS punya promo aktif)
+          const Padding(
+            padding: EdgeInsets.only(top: 6, bottom: 10),
+            child: PromoBannerCarousel(),
+          ),
+          const SizedBox(height: 6),
           sectionWrap(
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -263,8 +278,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 _SectionHeader(
                   title: s.tr(
-                    'Rekening Koran (Luring)',
-                    'Bank Statements (Offline)',
+                    'Rekening Koran',
+                    'Bank Statements',
                   ),
                 ),
                 Card(
@@ -397,8 +412,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         subtitle: Text(
                           s.tr(
-                            'Simpan salinan penuh data lokal agar aman saat ganti HP',
-                            'Save a full copy of local data safely when switching phones',
+                            'Simpan langsung ke folder Download/fimo by daysheet (bisa dibagikan juga)',
+                            'Save directly to Download/fimo by daysheet folder (shareable too)',
                           ),
                         ),
                         trailing: _busyBackup
@@ -408,7 +423,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 child:
                                     CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : const Icon(Icons.share_rounded),
+                            : const Icon(Icons.download_for_offline_rounded),
                         onTap: _busyBackup ? null : _backupDb,
                       ),
                       const Divider(),
@@ -570,8 +585,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         subtitle: Text(
                           s.tr(
-                            'Versi saat ini: $_versionLabel • Membutuhkan internet',
-                            'Current version: $_versionLabel • Internet required',
+                            'Versi saat ini: ${_formattedVersionLabel(s)} • Membutuhkan internet',
+                            'Current version: ${_formattedVersionLabel(s)} • Internet required',
                           ),
                         ),
                         trailing: _checkingUpdate
@@ -616,13 +631,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _busyExport = true);
     try {
       final service = ExportService(ref.read(financeRepositoryProvider));
-      await runWithGlobalLoading(
+      final saved = await runWithGlobalLoading(
         ref,
-        () => service.exportAndShareExcel(
+        () => service.saveExcelToAppFolder(
           startDate: _exportStart,
           endDate: _exportEnd,
         ),
-        message: 'Membuat file Excel...',
+        message: 'Menyimpan file Excel...',
+      );
+      if (!mounted) return;
+      final s = ref.read(appStringsProvider);
+      showActionFeedback(
+        ref,
+        s.tr(
+          'Excel Rekening Koran tersimpan di Download/fimo by daysheet',
+          'Bank Statement Excel saved to Download/fimo by daysheet',
+        ),
+      );
+      await showSavedFileResultSheet(
+        context,
+        ref,
+        savedFile: saved,
+        title: s.tr('Excel Rekening Koran Tersimpan', 'Statement Excel Saved'),
+        shareSubject:
+            'Rekening Koran (${Formatters.dateShort(_exportStart)} - ${Formatters.dateShort(_exportEnd)})',
+        icon: Icons.table_view_rounded,
       );
     } catch (e) {
       if (mounted) {
@@ -639,13 +672,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _busyExport = true);
     try {
       final service = ExportService(ref.read(financeRepositoryProvider));
-      await runWithGlobalLoading(
+      final saved = await runWithGlobalLoading(
         ref,
-        () => service.exportAndSharePdf(
+        () => service.savePdfToAppFolder(
           startDate: _exportStart,
           endDate: _exportEnd,
         ),
-        message: 'Membuat PDF Rekening Koran...',
+        message: 'Menyimpan PDF Rekening Koran...',
+      );
+      if (!mounted) return;
+      final s = ref.read(appStringsProvider);
+      showActionFeedback(
+        ref,
+        s.tr(
+          'PDF Rekening Koran tersimpan di Download/fimo by daysheet',
+          'Bank Statement PDF saved to Download/fimo by daysheet',
+        ),
+      );
+      await showSavedFileResultSheet(
+        context,
+        ref,
+        savedFile: saved,
+        title: s.tr('PDF Rekening Koran Tersimpan', 'Statement PDF Saved'),
+        shareSubject:
+            'Rekening Koran (${Formatters.dateShort(_exportStart)} - ${Formatters.dateShort(_exportEnd)})',
+        icon: Icons.picture_as_pdf_rounded,
       );
     } catch (e) {
       if (mounted) {
@@ -661,16 +712,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _backupDb() async {
     setState(() => _busyBackup = true);
     try {
-      await runWithGlobalLoading(
+      final saved = await runWithGlobalLoading(
         ref,
         () => BackupService.backupDatabase(ref.read(databaseProvider)),
-        message: 'Membuat backup SQLite...',
+        message: 'Menyimpan cadangan data...',
       );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('File backup database siap disimpan/dibagikan.')),
-        );
-      }
+      if (!mounted) return;
+      final s = ref.read(appStringsProvider);
+      showActionFeedback(
+        ref,
+        s.tr(
+          'Cadangan data tersimpan di Download/fimo by daysheet/Backup',
+          'Backup saved to Download/fimo by daysheet/Backup',
+        ),
+      );
+      await showSavedFileResultSheet(
+        context,
+        ref,
+        savedFile: saved,
+        title: s.tr('Cadangan Data Tersimpan', 'Data Backup Saved'),
+        shareSubject: 'Backup Database fimo by daysheet',
+        icon: Icons.backup_rounded,
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -753,10 +816,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
       if (!mounted) return;
       if (info == null || !info.isUpdateAvailable) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Aplikasi sudah versi terbaru ($_versionLabel).'),
+        final s = ref.read(appStringsProvider);
+        showActionFeedback(
+          ref,
+          s.tr(
+            'Aplikasi sudah versi terbaru (${_formattedVersionLabel(s)})',
+            'App is up to date (${_formattedVersionLabel(s)})',
           ),
+          type: ActionFeedbackType.info,
         );
       } else {
         await showUpdateDialog(context, info);
@@ -933,7 +1000,7 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Terpasang: ${info.currentVersion}  →  Build ${info.latestBuildNumber}',
+                'Terpasang: ${info.formattedCurrentLabel()}  →  ${info.formattedLatestSubLabel()}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: theme.colorScheme.onSurfaceVariant,
@@ -1959,7 +2026,14 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                       .read(financeRepositoryProvider)
                                       .deleteOrArchivePaymentMethod(
                                           existing.id);
-                                  notifyDataChanged(ref);
+                                  notifyDataChanged(
+                                    ref,
+                                    message: ref.read(appStringsProvider).tr(
+                                          'Dompet "${existing.name}" berhasil dihapus',
+                                          'Wallet "${existing.name}" deleted',
+                                        ),
+                                    type: ActionFeedbackType.deleted,
+                                  );
                                   if (ctx.mounted) Navigator.pop(ctx);
                                 },
                                 icon: const Icon(Icons.delete_outline_rounded,
@@ -2044,7 +2118,17 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                           customImagePath == null,
                                     );
                                   }
-                                  notifyDataChanged(ref);
+                                  notifyDataChanged(
+                                    ref,
+                                    message: ref.read(appStringsProvider).tr(
+                                          existing == null
+                                              ? 'Dompet "${nameCtrl.text.trim()}" berhasil ditambahkan'
+                                              : 'Perubahan dompet berhasil disimpan',
+                                          existing == null
+                                              ? 'Wallet "${nameCtrl.text.trim()}" added'
+                                              : 'Wallet changes saved',
+                                        ),
+                                  );
                                   if (ctx.mounted) Navigator.pop(ctx);
                                 },
                                 icon: const Icon(Icons.check_rounded),
@@ -2380,7 +2464,14 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
                   await ref
                       .read(financeRepositoryProvider)
                       .deleteOrArchiveCategory(existing.id);
-                  notifyDataChanged(ref);
+                  notifyDataChanged(
+                    ref,
+                    message: ref.read(appStringsProvider).tr(
+                          'Kategori "${existing.name}" berhasil dihapus',
+                          'Category "${existing.name}" deleted',
+                        ),
+                    type: ActionFeedbackType.deleted,
+                  );
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
                 child: const Text('Hapus'),
@@ -2410,7 +2501,17 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
                     expenseSubType: expenseSubType,
                   );
                 }
-                notifyDataChanged(ref);
+                notifyDataChanged(
+                  ref,
+                  message: ref.read(appStringsProvider).tr(
+                        existing == null
+                            ? 'Kategori "${nameCtrl.text.trim()}" berhasil ditambahkan'
+                            : 'Perubahan kategori berhasil disimpan',
+                        existing == null
+                            ? 'Category "${nameCtrl.text.trim()}" created'
+                            : 'Category changes saved',
+                      ),
+                );
                 if (ctx.mounted) Navigator.pop(ctx);
               },
               child: const Text('Simpan'),

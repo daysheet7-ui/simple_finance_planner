@@ -35,7 +35,7 @@ class BudgetScreen extends ConsumerWidget {
         title: Text(s.tr('Anggaran', 'Budgeting')),
       ),
       body: RefreshIndicator(
-        onRefresh: () async => notifyDataChanged(ref),
+        onRefresh: () async => notifyDataChanged(ref, silent: true),
         child: _buildVirtualizedBudgetList(
           context,
           ref,
@@ -583,7 +583,14 @@ class BudgetScreen extends ConsumerWidget {
                               month: summary.month,
                               expenseSubType: subType,
                             );
-                        notifyDataChanged(ref);
+                        notifyDataChanged(
+                          ref,
+                          message: ref.read(appStringsProvider).tr(
+                                'Semua anggaran $title berhasil dikosongkan',
+                                'All $title budgets cleared',
+                              ),
+                          type: ActionFeedbackType.deleted,
+                        );
                       },
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -735,7 +742,14 @@ class BudgetScreen extends ConsumerWidget {
                                           item.category.id: 0,
                                         },
                                       );
-                                  notifyDataChanged(ref);
+                                  notifyDataChanged(
+                                    ref,
+                                    message: ref.read(appStringsProvider).tr(
+                                          'Anggaran "${item.category.name}" berhasil dihapus',
+                                          'Budget "${item.category.name}" removed',
+                                        ),
+                                    type: ActionFeedbackType.deleted,
+                                  );
                                 },
                                 child: Padding(
                                   padding: const EdgeInsets.all(3),
@@ -972,7 +986,14 @@ class BudgetScreen extends ConsumerWidget {
                                       editingItem.category.id: 0,
                                     },
                                   );
-                              notifyDataChanged(ref);
+                              notifyDataChanged(
+                                ref,
+                                message: ref.read(appStringsProvider).tr(
+                                      'Anggaran "${editingItem.category.name}" berhasil dihapus',
+                                      'Budget "${editingItem.category.name}" removed',
+                                    ),
+                                type: ActionFeedbackType.deleted,
+                              );
                               if (ctx.mounted) Navigator.pop(ctx);
                             },
                             child: const Text('Hapus Budget'),
@@ -1042,7 +1063,13 @@ class BudgetScreen extends ConsumerWidget {
                               month: summary.month,
                               categoryAllocations: {categoryId: nominal},
                             );
-                            notifyDataChanged(ref);
+                            notifyDataChanged(
+                              ref,
+                              message: ref.read(appStringsProvider).tr(
+                                    'Anggaran "$catName" (${Formatters.rupiah(nominal)}) berhasil disimpan',
+                                    'Budget "$catName" (${Formatters.rupiah(nominal)}) saved',
+                                  ),
+                            );
                             if (ctx.mounted) Navigator.pop(ctx);
                           },
                           icon: const Icon(Icons.check_rounded, size: 19),
@@ -1143,7 +1170,13 @@ class BudgetScreen extends ConsumerWidget {
                       incomeFilterMode: mode,
                       selectedIncomeCategoryIds: selected,
                     );
-                notifyDataChanged(ref);
+                notifyDataChanged(
+                  ref,
+                  message: ref.read(appStringsProvider).tr(
+                        'Sumber penghasilan anggaran berhasil disimpan',
+                        'Budget income source saved',
+                      ),
+                );
                 if (ctx.mounted) Navigator.pop(ctx);
               },
               child: const Text('Simpan'),
@@ -1361,7 +1394,13 @@ class BudgetScreen extends ConsumerWidget {
                             month: summary.month,
                             categoryAllocations: map,
                           );
-                      notifyDataChanged(ref);
+                      notifyDataChanged(
+                        ref,
+                        message: ref.read(appStringsProvider).tr(
+                              'Alokasi anggaran berhasil disimpan',
+                              'Budget allocations saved',
+                            ),
+                      );
                       if (ctx.mounted) Navigator.pop(ctx);
                     },
                     icon: const Icon(Icons.save_rounded),

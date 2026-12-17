@@ -150,14 +150,14 @@ Future<void> showTransactionDetailSheet(
     ),
     onDelete: () async {
       await ref.read(financeRepositoryProvider).deleteTransaction(tx.id);
-      notifyDataChanged(ref);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(s.tr('Transaksi berhasil dihapus', 'Transaction deleted')),
-          ),
-        );
-      }
+      notifyDataChanged(
+        ref,
+        message: s.tr(
+          'Transaksi "${tx.description}" berhasil dihapus',
+          'Transaction "${tx.description}" deleted',
+        ),
+        type: ActionFeedbackType.deleted,
+      );
     },
   );
 }
@@ -296,16 +296,14 @@ Future<void> showSavingDetailSheet(
     onDelete: () async {
       try {
         await ref.read(financeRepositoryProvider).deleteSavingEntry(entry.id);
-        notifyDataChanged(ref);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                s.tr('Catatan saving berhasil dihapus', 'Saving record deleted'),
-              ),
-            ),
-          );
-        }
+        notifyDataChanged(
+          ref,
+          message: s.tr(
+            'Catatan tabungan berhasil dihapus',
+            'Savings record deleted',
+          ),
+          type: ActionFeedbackType.deleted,
+        );
       } on FinanceValidationException catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

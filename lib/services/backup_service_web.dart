@@ -1,11 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database/app_database.dart';
+import 'local_file_saver.dart';
 
 class BackupService {
   BackupService._();
 
-  static Future<void> backupDatabase(AppDatabase db) async {
+  static Future<SavedLocalFile> backupDatabase(AppDatabase db) async {
     throw Exception(
       'Backup file .sqlite tersedia saat dijalankan di APK Android / iOS.',
     );

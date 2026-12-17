@@ -599,6 +599,13 @@ Future<void> showEditProfileSheet(
                           avatarPath: draftAvatarPath,
                           clearAvatar: draftAvatarPath == null,
                         );
+                    showActionFeedback(
+                      ref,
+                      ref.read(appStringsProvider).tr(
+                            'Profil berhasil disimpan',
+                            'Profile saved',
+                          ),
+                    );
                     if (ctx.mounted) Navigator.pop(ctx);
                   },
                   icon: const Icon(Icons.check_rounded),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../providers/app_providers.dart';
 import '../theme/app_theme.dart';
 
 /// Indikator loading minimalis & bersih memakai logotype `fimo by daysheet`
@@ -110,7 +111,7 @@ class _FimoLogoLoaderState extends State<FimoLogoLoader>
 }
 
 /// Overlay loading bersih untuk proses asinkron (ekspor, restore, cek update):
-/// cukup logotype `fimo` putih membesar-mengecil di atas tabir gelap halus tanpa kotak berat.
+/// logotype `fimo` putih membesar-mengecil beserta keterangan proses di atas tabir halus.
 class FimoLoadingOverlay extends StatelessWidget {
   const FimoLoadingOverlay({
     super.key,
@@ -137,8 +138,8 @@ class FimoLoadingOverlay extends StatelessWidget {
                 message!,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  fontSize: 12.5,
+                  color: Colors.white.withValues(alpha: 0.94),
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                   shadows: const [
                     Shadow(color: Color(0x45000000), blurRadius: 8),
@@ -153,33 +154,55 @@ class FimoLoadingOverlay extends StatelessWidget {
   }
 }
 
-/// Efek loading satu siklus super bersih (hanya logotype `fimo` membesar-mengecil
-/// tanpa kotak/border/teks) setiap kali selesai input, ubah, atau hapus data.
+/// Toast notifikasi informasi modern yang muncul halus di bagian atas layar setiap kali
+/// pengguna menyimpan, mengubah, menghapus, atau memulihkan data — memberikan pesan status
+/// yang jelas (bukan sekadar loading screen gelap kosong) tanpa menghalangi sentuhan.
 class FimoActionPulseToast extends StatelessWidget {
   const FimoActionPulseToast({
     super.key,
     required this.controller,
+    this.message = 'Data berhasil diperbarui',
+    this.type = ActionFeedbackType.success,
   });
 
   final AnimationController controller;
+  final String message;
+  final ActionFeedbackType type;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     final scaleAnim = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween(begin: 0.80, end: 1.15)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 38,
+        tween: Tween(begin: 0.88, end: 1.02)
+            .chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 14,
       ),
       TweenSequenceItem(
-        tween: Tween(begin: 1.15, end: 0.88)
-            .chain(CurveTween(curve: Curves.easeInOut)),
-        weight: 32,
-      ),
-      TweenSequenceItem(
-        tween: Tween(begin: 0.88, end: 1.0)
+        tween: Tween(begin: 1.02, end: 1.0)
             .chain(CurveTween(curve: Curves.easeOut)),
-        weight: 30,
+        weight: 8,
+      ),
+      TweenSequenceItem(tween: ConstantTween(1.0), weight: 64),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 0.95)
+            .chain(CurveTween(curve: Curves.easeIn)),
+        weight: 14,
+      ),
+    ]).animate(controller);
+
+    final slideAnim = TweenSequence<Offset>([
+      TweenSequenceItem(
+        tween: Tween(begin: const Offset(0, -0.35), end: Offset.zero)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 16,
+      ),
+      TweenSequenceItem(tween: ConstantTween(Offset.zero), weight: 70),
+      TweenSequenceItem(
+        tween: Tween(begin: Offset.zero, end: const Offset(0, -0.25))
+            .chain(CurveTween(curve: Curves.easeIn)),
+        weight: 14,
       ),
     ]).animate(controller);
 
@@ -187,27 +210,51 @@ class FimoActionPulseToast extends StatelessWidget {
       TweenSequenceItem(
         tween: Tween(begin: 0.0, end: 1.0)
             .chain(CurveTween(curve: Curves.easeOut)),
-        weight: 18,
+        weight: 12,
       ),
-      TweenSequenceItem(tween: ConstantTween(1.0), weight: 56),
+      TweenSequenceItem(tween: ConstantTween(1.0), weight: 72),
       TweenSequenceItem(
         tween: Tween(begin: 1.0, end: 0.0)
             .chain(CurveTween(curve: Curves.easeIn)),
-        weight: 26,
+        weight: 16,
       ),
     ]).animate(controller);
+
+    final (IconData icon, Color accentColor) = switch (type) {
+      ActionFeedbackType.success => (Icons.check_rounded, AppColors.income),
+      ActionFeedbackType.deleted => (
+          Icons.delete_outline_rounded,
+          AppColors.expense
+        ),
+      ActionFeedbackType.info => (Icons.info_outline_rounded, AppColors.cyan),
+      ActionFeedbackType.error => (Icons.error_outline_rounded, AppColors.expense),
+    };
+
+    final pillBg = isDark
+        ? const Color(0xFF0E2930)
+        : Colors.white;
+    final textColor = isDark
+        ? Colors.white
+        : const Color(0xFF0E2A24);
+    final borderColor = accentColor.withValues(alpha: isDark ? 0.45 : 0.30);
 
     return IgnorePointer(
       child: AnimatedBuilder(
         animation: controller,
         builder: (context, child) {
           if (controller.isDismissed) return const SizedBox.shrink();
-          return ColoredBox(
-            color: Colors.black.withValues(alpha: 0.22 * opacityAnim.value),
-            child: Center(
-              child: Opacity(
-                opacity: opacityAnim.value,
-                child: child,
+          return SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+                child: FadeTransition(
+                  opacity: opacityAnim,
+                  child: SlideTransition(
+                    position: slideAnim,
+                    child: child,
+                  ),
+                ),
               ),
             ),
           );
@@ -215,14 +262,59 @@ class FimoActionPulseToast extends StatelessWidget {
         child: RepaintBoundary(
           child: ScaleTransition(
             scale: scaleAnim,
-            child: Image.asset(
-              'assets/images/fimo_logotype.png',
-              width: 108,
-              fit: BoxFit.contain,
-              color: Colors.white,
-              colorBlendMode: BlendMode.srcIn,
-              filterQuality: FilterQuality.medium,
-              gaplessPlayback: true,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pillBg,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: borderColor, width: 1.2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.36 : 0.14,
+                        ),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: accentColor.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(icon, color: accentColor, size: 17),
+                      ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          message,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: textColor,
+                            fontSize: 13.2,
+                            fontWeight: FontWeight.w700,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ),

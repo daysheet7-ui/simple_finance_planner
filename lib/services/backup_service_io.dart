@@ -4,13 +4,13 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../core/utils/formatters.dart';
 import '../data/database/app_database.dart';
 import '../data/database/connection/connection_native.dart';
 import '../providers/app_providers.dart';
+import 'local_file_saver.dart';
 
 class BackupService {
   BackupService._();
@@ -27,20 +27,28 @@ class BackupService {
     'budgets',
   };
 
-  static Future<void> backupDatabase(AppDatabase db) async {
+  static Future<SavedLocalFile> backupDatabase(AppDatabase db) async {
     final tempDir = await getTemporaryDirectory();
     await _cleanupOldTempBackups(tempDir);
 
-    final stamp = Formatters.isoDate(DateTime.now());
-    final filename = 'SimpleFinancialPlanner_Backup_$stamp.sqlite';
-    final backupPath = p.join(tempDir.path, filename);
+    final now = DateTime.now();
+    final stamp = Formatters.isoDate(now);
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    final filename = 'fimo_backup_${stamp}_$hh$mm.sqlite';
+    final tempBackupPath = p.join(tempDir.path, filename);
 
-    await db.exportBackupTo(backupPath);
-    final file = File(backupPath);
+    await db.exportBackupTo(tempBackupPath);
+    final bytes = await File(tempBackupPath).readAsBytes();
+    try {
+      await File(tempBackupPath).delete();
+    } catch (_) {}
 
-    await Share.shareXFiles(
-      [XFile(file.path)],
-      subject: 'Backup Database Simple Financial Planner ($stamp)',
+    return saveFileToAppFolder(
+      bytes: bytes,
+      fileName: filename,
+      mimeType: 'application/octet-stream',
+      subFolder: 'Backup',
     );
   }
 
@@ -119,12 +127,18 @@ class BackupService {
         if (await stagingFile.exists()) await stagingFile.delete();
       } catch (_) {}
       ref.invalidate(databaseProvider);
-      notifyDataChanged(ref);
+      notifyDataChanged(ref, silent: true);
       throw Exception('Gagal memulihkan database (data lama tetap aman): $e');
     }
 
     ref.invalidate(databaseProvider);
-    notifyDataChanged(ref);
+    notifyDataChanged(
+      ref,
+      message: ref.read(appStringsProvider).tr(
+            'Database berhasil dipulihkan! Seluruh data telah diperbarui',
+            'Database restored! All data has been updated',
+          ),
+    );
     return true;
   }
 

@@ -864,7 +864,15 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
       await ref
           .read(financeRepositoryProvider)
           .deleteTransaction(existing.transaction.id);
-      notifyDataChanged(ref);
+      final s = ref.read(appStringsProvider);
+      notifyDataChanged(
+        ref,
+        message: s.tr(
+          'Transaksi "${existing.transaction.description}" berhasil dihapus',
+          'Transaction "${existing.transaction.description}" deleted',
+        ),
+        type: ActionFeedbackType.deleted,
+      );
       if (mounted) Navigator.pop(context);
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -912,7 +920,22 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
           savingGoalId: savingGoalId,
         );
       }
-      notifyDataChanged(ref);
+      final s = ref.read(appStringsProvider);
+      final feedbackMsg = widget.existingItem != null
+          ? s.tr(
+              'Perubahan transaksi berhasil disimpan',
+              'Transaction changes saved',
+            )
+          : (_type == 'income'
+              ? s.tr(
+                  'Pemasukan ${Formatters.rupiah(amount)} berhasil disimpan',
+                  'Income ${Formatters.rupiah(amount)} saved',
+                )
+              : s.tr(
+                  'Pengeluaran ${Formatters.rupiah(amount)} berhasil disimpan',
+                  'Expense ${Formatters.rupiah(amount)} saved',
+                ));
+      notifyDataChanged(ref, message: feedbackMsg);
       if (mounted) Navigator.pop(context);
     } on FinanceValidationException catch (e) {
       if (mounted) {

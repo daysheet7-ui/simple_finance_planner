@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simple_financial_planner/app.dart';
+import 'package:simple_financial_planner/core/config/app_config.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_logo_loader.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_splash_overlay.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
@@ -12,9 +13,13 @@ import 'package:simple_financial_planner/core/widgets/payment_bank_card.dart';
 import 'package:simple_financial_planner/core/widgets/stacked_bank_card_deck.dart';
 import 'package:simple_financial_planner/data/database/app_database.dart';
 import 'package:simple_financial_planner/data/repositories/finance_repository.dart';
+import 'package:simple_financial_planner/features/ads/ads_notifications_screen.dart';
+import 'package:simple_financial_planner/features/ads/promo_banner_carousel.dart';
 import 'package:simple_financial_planner/features/dashboard/widgets/planned_actual_bar_chart.dart';
 import 'package:simple_financial_planner/features/onboarding/onboarding_screen.dart';
+import 'package:simple_financial_planner/providers/ads_providers.dart';
 import 'package:simple_financial_planner/providers/app_providers.dart';
+import 'package:simple_financial_planner/services/ads_service.dart';
 
 void main() {
   setUpAll(() async {
@@ -38,6 +43,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
           onboardingCompletedProvider.overrideWith(
             (ref) => OnboardingCompletedNotifier(initialCompleted: true),
           ),
@@ -144,6 +152,8 @@ void main() {
     );
     expect(find.text('Atur sub kategori pemasukan'), findsOneWidget);
     expect(find.text('Laporan Rekening Koran'), findsOneWidget);
+    expect(find.text('Rekening Koran'), findsOneWidget);
+    expect(find.text('Rekening Koran (Luring)'), findsNothing);
     expect(
       find.text('Unduh Laporan Bank/ATM dalam bentuk PDF/Excel'),
       findsOneWidget,
@@ -217,6 +227,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
           onboardingCompletedProvider.overrideWith(
             (ref) => OnboardingCompletedNotifier(initialCompleted: true),
           ),
@@ -247,6 +260,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
           effectiveLowEndModeProvider.overrideWithValue(true),
           onboardingCompletedProvider.overrideWith(
             (ref) => OnboardingCompletedNotifier(initialCompleted: true),
@@ -308,6 +324,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
           onboardingCompletedProvider.overrideWith(
             (ref) => OnboardingCompletedNotifier(initialCompleted: true),
           ),
@@ -369,6 +388,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
           onboardingCompletedProvider.overrideWith(
             (ref) => OnboardingCompletedNotifier(initialCompleted: true),
           ),
@@ -424,6 +446,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
           onboardingCompletedProvider.overrideWith(
             (ref) => OnboardingCompletedNotifier(initialCompleted: true),
           ),
@@ -559,6 +584,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
           onboardingCompletedProvider.overrideWith(
             (ref) => OnboardingCompletedNotifier(initialCompleted: true),
           ),
@@ -583,13 +611,18 @@ void main() {
     // Uji FimoActionPulseToast terpasang & FimoLogoLoader me-render logotype gede-kecil
     expect(find.byType(FimoActionPulseToast), findsOneWidget);
 
-    // Trigger perubahan data (dataRevisionProvider) -> animasi pulse logotype bersih tanpa kotak/teks muncul lalu selesai halus
+    // Trigger notifikasi aksi -> menampilkan pesan informasi jelas (bukan loading screen kosong)
     final container = ProviderScope.containerOf(
       tester.element(find.text('Dompet')),
     );
-    container.read(dataRevisionProvider.notifier).state++;
-    await tester.pump(const Duration(milliseconds: 180));
+    container.read(actionFeedbackProvider.notifier).state = const ActionFeedback(
+      id: 99,
+      message: 'Transaksi Rp 50.000 berhasil disimpan',
+      type: ActionFeedbackType.success,
+    );
+    await tester.pump(const Duration(milliseconds: 220));
     expect(find.byType(FimoActionPulseToast), findsOneWidget);
+    expect(find.text('Transaksi Rp 50.000 berhasil disimpan'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(FimoActionPulseToast),
@@ -597,6 +630,7 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.pump(const Duration(milliseconds: 2300));
     await tester.pumpAndSettle();
 
     // Uji screenshot-safe: AppLifecycleState.inactive (dipicu screenshot/notifikasi)
@@ -629,6 +663,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
           onboardingCompletedProvider.overrideWith(
             (ref) => OnboardingCompletedNotifier(initialCompleted: false),
           ),
@@ -706,6 +743,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
           onboardingCompletedProvider.overrideWith(
             (ref) => OnboardingCompletedNotifier(initialCompleted: false),
           ),
@@ -728,5 +768,117 @@ void main() {
     expect(find.text('Dompet'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool(OnboardingCompletedNotifier.prefKey), isTrue);
+  });
+
+  testWidgets(
+      'Sub Versi formatting, WMS Ads Notification bell (sorted newest->oldest + date) & Profile online-only banner carousel',
+      (WidgetTester tester) async {
+    // 1. Uji format Sub Versi 0001 / 0002 (tanpa Build 5030)
+    expect(AppConfig.formatSubVersionLabel(5030), 'Sub Versi 0001');
+    expect(AppConfig.formatSubVersionLabel(5031), 'Sub Versi 0002');
+    expect(
+      AppConfig.formatFullVersion('1.1.0', 5030),
+      'v1.1.0 • Sub Versi 0001',
+    );
+    expect(
+      AppConfig.formatFullVersion('1.1.0', 5030, isEn: true),
+      'v1.1.0 • Sub Version 0001',
+    );
+
+    // 2. Uji parsing & pengurutan iklan dari WMS (terbaru/terbesar -> terlama/terkecil)
+    final parsed = AdsService.parseFeedJson({
+      'ads': [
+        {
+          'id': 'ad-old',
+          'title': 'Promo Lama November',
+          'description': 'Info promo lama',
+          'badge': 'Info',
+          'published_at': '2026-11-10T09:00:00+07:00',
+          'is_active': true,
+        },
+        {
+          'id': 'ad-new',
+          'title': 'Promo Spesial Desember',
+          'description': 'Diskon akhir tahun fimo',
+          'badge': 'Promo',
+          'published_at': '2026-12-18T10:00:00+07:00',
+          'is_active': true,
+        },
+        {
+          'id': 'ad-inactive',
+          'title': 'Iklan Nonaktif',
+          'published_at': '2026-12-19T10:00:00+07:00',
+          'is_active': false,
+        },
+      ],
+    });
+    expect(parsed.length, 2);
+    expect(parsed.first.id, 'ad-new');
+    expect(parsed.last.id, 'ad-old');
+
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+          promoAdsProvider.overrideWith(
+            (ref) async => AdsFeedResult(isOnline: true, items: parsed),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 3. Ikon lonceng notifikasi muncul di samping Pengaturan di Beranda dengan badge 2 unread
+    expect(find.byKey(const Key('dashboard_ads_notification_btn')), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+
+    // Tap lonceng -> buka AdsNotificationsScreen terurut terbaru ke terlama + tanggal publish
+    await tester.tap(find.byKey(const Key('dashboard_ads_notification_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AdsNotificationsScreen), findsOneWidget);
+    expect(find.text('Promo Spesial Desember'), findsOneWidget);
+    expect(find.text('Promo Lama November'), findsOneWidget);
+    expect(find.text('18 Des 2026'), findsOneWidget);
+    expect(find.text('10 Nov 2026'), findsOneWidget);
+    expect(
+      tester.getRect(find.text('Promo Spesial Desember')).top,
+      lessThan(tester.getRect(find.text('Promo Lama November')).top),
+    );
+
+    // Kembali ke Beranda -> badge 2 otomatis bersih karena sudah dibaca
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('dashboard_ads_notification_btn')),
+        matching: find.text('2'),
+      ),
+      findsNothing,
+    );
+
+    // 4. Tab Profil -> Banner iklan muncul (kiri = terbaru) & tidak ada teks (Luring)
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(PromoBannerCarousel), findsOneWidget);
+    expect(find.text('Promo Spesial Desember'), findsOneWidget);
+    expect(find.text('Rekening Koran'), findsOneWidget);
+    expect(find.text('Rekening Koran (Luring)'), findsNothing);
   });
 }
