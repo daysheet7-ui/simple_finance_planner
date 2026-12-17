@@ -1,10 +1,10 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5028,
-  "release_date": "2026-12-17",
+  "latest_build_number": 5029,
+  "release_date": "2026-12-18",
   "force_update": false,
   "changelog": [
-    "Layar onboarding diselaraskan penuh dengan tema hijau emerald-mint aplikasi (termasuk halaman isi nama panggilan) dan fokus pada dompet, anggaran, tabungan, serta Rekening Koran",
+    "Layar input nama onboarding kini tampil putih bersih & kontras tinggi selaras dengan slide pengenalan sehingga seluruh teks dan tombol mudah dibaca",
     "Urutan Beranda disempurnakan: Informasi Tabungan tampil lebih dulu di atas grafik Kebutuhan, Keinginan & Tabungan",
     "Perbaikan mode privasi screenshot & 4 menu navigasi bawah lebih ringkas dengan ukuran APK jauh lebih ringan"
   ],

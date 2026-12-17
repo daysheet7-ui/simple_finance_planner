@@ -478,264 +478,247 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   }
 
   // ===========================================================================
-  // TAHAP 2: PERSONALISASI NAMA PANGGILAN (Selaras dengan tema hijau-mint apk)
+  // TAHAP 2: PERSONALISASI NAMA PANGGILAN (Putih bersih, selaras & kontras tinggi)
   // ===========================================================================
   Widget _buildNameStep(BuildContext context, AppStrings s) {
     final size = MediaQuery.sizeOf(context);
     final isCompact = size.width < 360 || size.height < 640;
     final hasTypedName = _nameCtrl.text.trim().isNotEmpty;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final promptColor =
-        isDark ? Colors.white.withValues(alpha: 0.92) : const Color(0xFF063B2D);
-    final helperColor =
-        isDark ? Colors.white.withValues(alpha: 0.72) : const Color(0xFF084B3A);
-    final inputFillColor = isDark
-        ? Colors.white.withValues(alpha: 0.14)
-        : Colors.white.withValues(alpha: 0.94);
-    final inputTextColor = isDark ? Colors.white : const Color(0xFF063B2D);
-    final inputHintColor = isDark
-        ? Colors.white.withValues(alpha: 0.48)
-        : const Color(0xFF5D8C7D);
-    final inputEnabledBorderColor = isDark
-        ? Colors.white.withValues(alpha: 0.22)
-        : Colors.white;
-    final inputFocusedBorderColor =
-        isDark ? AppColors.primaryLight : AppColors.primaryDeep;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       key: const ValueKey<String>('onboarding_name_stage'),
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         resizeToAvoidBottomInset: true,
-        backgroundColor: isDark ? AppColors.darkBackground : AppColors.primary,
-        body: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: AppColors.pageBackdropGradient(context),
-          ),
-          child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: CustomScrollView(
-                  physics: const ClampingScrollPhysics(),
-                  slivers: [
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          24,
-                          isCompact ? 10 : 16,
-                          24,
-                          isCompact ? 16 : 24,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Baris Atas: Kembali ke slide + Tombol Lewati di kanan atas
-                            Row(
-                              children: [
-                                IconButton(
-                                  tooltip: s.tr('Kembali', 'Back'),
-                                  style: IconButton.styleFrom(
-                                    backgroundColor:
-                                        Colors.white.withValues(alpha: 0.20),
-                                    foregroundColor: Colors.white,
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: CustomScrollView(
+                physics: const ClampingScrollPhysics(),
+                slivers: [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        isCompact ? 10 : 16,
+                        24,
+                        isCompact ? 16 : 24,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Baris Atas: Kembali ke slide + Tombol Lewati di kanan atas
+                          Row(
+                            children: [
+                              IconButton(
+                                tooltip: s.tr('Kembali', 'Back'),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFFEAF8F3),
+                                  foregroundColor: AppColors.primaryDeep,
+                                ),
+                                onPressed: _backToSlides,
+                                icon: const Icon(
+                                  Icons.arrow_back_ios_new_rounded,
+                                  size: 18,
+                                ),
+                              ),
+                              const Spacer(),
+                              TextButton(
+                                key: const Key('onboarding_name_skip_btn'),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppColors.primaryDeep,
+                                  backgroundColor: const Color(0xFFEAF8F3),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 8,
                                   ),
-                                  onPressed: _backToSlides,
-                                  icon: const Icon(
-                                    Icons.arrow_back_ios_new_rounded,
-                                    size: 18,
+                                  shape: const StadiumBorder(),
+                                ),
+                                onPressed: _submitting
+                                    ? null
+                                    : () => _finishOnboarding(saveName: false),
+                                child: Text(
+                                  s.tr('Lewati', 'Skip'),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                const Spacer(),
-                                TextButton(
-                                  key: const Key('onboarding_name_skip_btn'),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    backgroundColor:
-                                        Colors.white.withValues(alpha: 0.20),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 8,
-                                    ),
-                                    shape: const StadiumBorder(),
-                                  ),
-                                  onPressed: _submitting
-                                      ? null
-                                      : () =>
-                                          _finishOnboarding(saveName: false),
-                                  child: Text(
-                                    s.tr('Lewati', 'Skip'),
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
+                              ),
+                            ],
+                          ),
+
+                          SizedBox(height: isCompact ? 18 : 28),
+
+                          // Logo fimo by daysheet teal-emerald selaras dengan Tahap 1
+                          ShaderMask(
+                            blendMode: BlendMode.srcIn,
+                            shaderCallback: (bounds) => const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color(0xFF14B8A6),
+                                Color(0xFF0FA378),
+                                Color(0xFF0A7D5C),
                               ],
-                            ),
-
-                            SizedBox(height: isCompact ? 18 : 28),
-
-                            // Logo putih fimo by daysheet di kiri atas
-                            Image.asset(
+                            ).createShader(bounds),
+                            child: Image.asset(
                               'assets/images/fimo_logotype.png',
                               height: isCompact ? 34 : 42,
                               fit: BoxFit.contain,
                               filterQuality: FilterQuality.high,
                             ),
+                          ),
 
-                            SizedBox(height: isCompact ? 14 : 20),
+                          SizedBox(height: isCompact ? 14 : 20),
 
-                            // Headline tegas & hangat
-                            Text(
-                              s.tr(
-                                'Kelola uang,\nlebih tenang di fimo',
-                                'Smart finance,\nsimpler with fimo',
-                              ),
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: isCompact ? 27 : 33,
-                                fontWeight: FontWeight.w800,
-                                height: 1.15,
-                                letterSpacing: -0.9,
-                              ),
+                          // Headline tegas kontras tinggi di atas latar putih bersih
+                          Text(
+                            s.tr(
+                              'Kelola uang,\nlebih tenang di fimo',
+                              'Smart finance,\nsimpler with fimo',
                             ),
-
-                            const Spacer(),
-                            SizedBox(height: isCompact ? 24 : 36),
-
-                            // Bagian input nama panggilan di bawah (responsif saat keyboard muncul)
-                            Text(
-                              s.tr(
-                                'Siapa nama panggilan kamu?',
-                                'What should we call you?',
-                              ),
-                              style: TextStyle(
-                                color: promptColor,
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                              ),
+                            style: TextStyle(
+                              color: const Color(0xFF0E1726),
+                              fontSize: isCompact ? 27 : 33,
+                              fontWeight: FontWeight.w800,
+                              height: 1.15,
+                              letterSpacing: -0.9,
                             ),
-                            const SizedBox(height: 12),
+                          ),
 
-                            TextField(
-                              key: const Key('onboarding_name_input'),
-                              controller: _nameCtrl,
-                              focusNode: _nameFocusNode,
-                              textCapitalization: TextCapitalization.words,
-                              textInputAction: TextInputAction.done,
-                              maxLength: 36,
-                              style: TextStyle(
-                                color: inputTextColor,
-                                fontSize: isCompact ? 19 : 22,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.3,
-                              ),
-                              cursorColor: inputFocusedBorderColor,
-                              decoration: InputDecoration(
-                                counterText: '',
-                                hintText: s.tr('Nama kamu', 'Your name'),
-                                hintStyle: TextStyle(
-                                  color: inputHintColor,
-                                  fontSize: isCompact ? 19 : 22,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                                filled: true,
-                                fillColor: inputFillColor,
-                                contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 22,
-                                  vertical: isCompact ? 16 : 20,
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(24),
-                                  borderSide: BorderSide(
-                                    color: inputEnabledBorderColor,
-                                    width: 1.4,
-                                  ),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(24),
-                                  borderSide: BorderSide(
-                                    color: inputFocusedBorderColor,
-                                    width: 2.0,
-                                  ),
-                                ),
-                              ),
-                              onSubmitted: (_) => _finishOnboarding(
-                                saveName: _nameCtrl.text.trim().isNotEmpty,
-                              ),
+                          const Spacer(),
+                          SizedBox(height: isCompact ? 24 : 36),
+
+                          // Bagian input nama panggilan di bawah (responsif saat keyboard muncul)
+                          Text(
+                            s.tr(
+                              'Siapa nama panggilan kamu?',
+                              'What should we call you?',
                             ),
+                            style: const TextStyle(
+                              color: Color(0xFF0E1726),
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
 
-                            const SizedBox(height: 12),
-
-                            Text(
-                              s.tr(
-                                'Nama ini tampil di sapaan Beranda & profil kamu. Kamu bisa mengubahnya kapan saja di Pengaturan.',
-                                'Shown on your Home greeting & profile. You can change it anytime in Settings.',
-                              ),
-                              style: TextStyle(
-                                color: helperColor,
-                                fontSize: 12.5,
-                                height: 1.4,
+                          TextField(
+                            key: const Key('onboarding_name_input'),
+                            controller: _nameCtrl,
+                            focusNode: _nameFocusNode,
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.done,
+                            maxLength: 36,
+                            style: TextStyle(
+                              color: const Color(0xFF0E1726),
+                              fontSize: isCompact ? 19 : 21,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                            ),
+                            cursorColor: AppColors.primary,
+                            decoration: InputDecoration(
+                              counterText: '',
+                              hintText: s.tr('Nama kamu', 'Your name'),
+                              hintStyle: TextStyle(
+                                color: const Color(0xFF64748B),
+                                fontSize: isCompact ? 19 : 21,
                                 fontWeight: FontWeight.w600,
                               ),
-                            ),
-
-                            SizedBox(height: isCompact ? 20 : 28),
-
-                            // Tombol Lanjut (simpan nama) / Lewati jika kosong
-                            SizedBox(
-                              width: double.infinity,
-                              height: isCompact ? 48 : 54,
-                              child: FilledButton(
-                                key: const Key('onboarding_continue_btn'),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: hasTypedName
-                                      ? (isDark
-                                          ? AppColors.primaryLight
-                                          : AppColors.primaryDeep)
-                                      : (isDark
-                                          ? Colors.white.withValues(alpha: 0.22)
-                                          : Colors.white
-                                              .withValues(alpha: 0.86)),
-                                  foregroundColor: hasTypedName
-                                      ? (isDark
-                                          ? const Color(0xFF062328)
-                                          : Colors.white)
-                                      : (isDark
-                                          ? Colors.white
-                                          : AppColors.primaryDeep),
-                                  elevation: 0,
-                                  shape: const StadiumBorder(),
-                                  textStyle: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.2,
-                                  ),
+                              filled: true,
+                              fillColor: const Color(0xFFF2FAF7),
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 22,
+                                vertical: isCompact ? 16 : 20,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24),
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFBBE6D8),
+                                  width: 1.5,
                                 ),
-                                onPressed: _submitting
-                                    ? null
-                                    : () => _finishOnboarding(
-                                          saveName: hasTypedName,
-                                        ),
-                                child: Text(
-                                  hasTypedName
-                                      ? s.tr('Lanjut', 'Next')
-                                      : s.tr(
-                                          'Lewati dulu',
-                                          'Skip for now',
-                                        ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24),
+                                borderSide: const BorderSide(
+                                  color: AppColors.primary,
+                                  width: 2.0,
                                 ),
                               ),
                             ),
-                          ],
-                        ),
+                            onSubmitted: (_) => _finishOnboarding(
+                              saveName: _nameCtrl.text.trim().isNotEmpty,
+                            ),
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          Text(
+                            s.tr(
+                              'Nama ini tampil di sapaan Beranda & profil kamu. Kamu bisa mengubahnya kapan saja di Pengaturan.',
+                              'Shown on your Home greeting & profile. You can change it anytime in Settings.',
+                            ),
+                            style: const TextStyle(
+                              color: Color(0xFF475569),
+                              fontSize: 13,
+                              height: 1.45,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+
+                          SizedBox(height: isCompact ? 20 : 28),
+
+                          // Tombol Lanjut (simpan nama) / Lewati jika kosong
+                          SizedBox(
+                            width: double.infinity,
+                            height: isCompact ? 48 : 54,
+                            child: FilledButton(
+                              key: const Key('onboarding_continue_btn'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: hasTypedName
+                                    ? AppColors.primary
+                                    : const Color(0xFFEAF8F3),
+                                foregroundColor: hasTypedName
+                                    ? Colors.white
+                                    : AppColors.primaryDeep,
+                                side: hasTypedName
+                                    ? null
+                                    : const BorderSide(
+                                        color: Color(0xFFB6E5D6),
+                                        width: 1.2,
+                                      ),
+                                elevation: 0,
+                                shape: const StadiumBorder(),
+                                textStyle: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                              onPressed: _submitting
+                                  ? null
+                                  : () => _finishOnboarding(
+                                        saveName: hasTypedName,
+                                      ),
+                              child: Text(
+                                hasTypedName
+                                    ? s.tr('Lanjut', 'Next')
+                                    : s.tr(
+                                        'Lewati dulu',
+                                        'Skip for now',
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
