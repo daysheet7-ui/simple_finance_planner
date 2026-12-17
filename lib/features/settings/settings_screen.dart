@@ -1795,78 +1795,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                               ),
                               const SizedBox(height: 14),
 
-                              // 3. Kustomisasi Teks Pojok Kiri Atas & Logo/Teks Kanan Bawah (berlaku untuk SEMUA kartu)
-                              const Text(
-                                'Label Pojok Kiri Atas (Opsional)',
-                                style: TextStyle(fontWeight: FontWeight.w700),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Ubah teks di pojok kiri kartu (misal: MANDIRI, BCA, OVO, atau kosongkan untuk ikut jenis kartu).',
-                                style: Theme.of(ctx)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(fontSize: 11.5),
-                              ),
-                              const SizedBox(height: 6),
-                              SizedBox(
-                                height: 34,
-                                child: ListView(
-                                  scrollDirection: Axis.horizontal,
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.only(right: 6),
-                                      child: ChoiceChip(
-                                        label: const Text('Ikuti Jenis'),
-                                        visualDensity: VisualDensity.compact,
-                                        selected:
-                                            topLabelCtrl.text.trim().isEmpty,
-                                        onSelected: (_) => setSheetState(
-                                            () => topLabelCtrl.clear()),
-                                      ),
-                                    ),
-                                    ...CardStyleCatalog.topLabelSuggestions
-                                        .map((lbl) {
-                                      final sel = topLabelCtrl.text
-                                              .trim()
-                                              .toUpperCase() ==
-                                          lbl;
-                                      return Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 6),
-                                        child: ChoiceChip(
-                                          label: Text(lbl),
-                                          visualDensity: VisualDensity.compact,
-                                          selected: sel,
-                                          onSelected: (_) => setSheetState(
-                                              () => topLabelCtrl.text = lbl),
-                                        ),
-                                      );
-                                    }),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: topLabelCtrl,
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                                decoration: InputDecoration(
-                                  labelText: 'Teks Kiri Atas Custom',
-                                  hintText:
-                                      'Contoh: MANDIRI, BCA, OVO (kosong = $selectedType)',
-                                  suffixIcon: topLabelCtrl.text.isEmpty
-                                      ? null
-                                      : IconButton(
-                                          icon: const Icon(Icons.clear_rounded),
-                                          onPressed: () => setSheetState(
-                                              () => topLabelCtrl.clear()),
-                                        ),
-                                ),
-                                onChanged: (_) => setSheetState(() {}),
-                              ),
-                              const SizedBox(height: 14),
-
+                              // 3. Kustomisasi Logo / Tulisan Pojok Kanan Bawah (berlaku untuk SEMUA kartu)
                               const Text(
                                 'Logo / Tulisan Pojok Kanan Bawah (Opsional)',
                                 style: TextStyle(fontWeight: FontWeight.w700),

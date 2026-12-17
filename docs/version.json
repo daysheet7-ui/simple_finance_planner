@@ -1,12 +1,11 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5015,
+  "latest_build_number": 5016,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Badge pojok kanan bawah template E-Wallet (OVO Matte, DANA Azure, GoPay Sky) otomatis mengikuti nama dompetnya (OVO, DANA, GOPAY) bukan E-WALLET",
-    "Kustomisasi bebas label pojok kiri atas (MANDIRI, BCA, OVO, atau ketik sendiri) dan logo/tulisan pojok kanan bawah (VISA, MASTERCARD, DEBIT, QRIS, GPN, atau ketik sendiri) berlaku untuk semua template & kartu custom",
-    "Perbaikan unggah gambar kartu dari galeri Android agar langsung tersimpan & tampil sebagai kartu Desain Custom dengan penamaan bebas"
+    "Ikon aplikasi dan splash screen (Android native & animasi pembuka) kini memakai logo resmi fimo by daysheet",
+    "Pengaturan label kartu disederhanakan hanya ke pojok kanan bawah (VISA, MASTERCARD, DEBIT, OVO, DANA, GOPAY, atau ketik bebas) tanpa form pojok kiri atas"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {

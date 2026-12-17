@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/config/app_config.dart';
 import 'core/responsive/responsive_layout.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/fimo_splash_overlay.dart';
 import 'core/widgets/modern_bottom_nav_bar.dart';
 import 'core/widgets/rooster_bank_icon.dart';
 import 'core/widgets/user_avatar_widget.dart';
@@ -24,7 +25,12 @@ import 'providers/app_providers.dart';
 import 'services/device_tracker_service.dart';
 
 class SimpleFinancialPlannerApp extends ConsumerWidget {
-  const SimpleFinancialPlannerApp({super.key});
+  const SimpleFinancialPlannerApp({
+    super.key,
+    this.showSplash = true,
+  });
+
+  final bool showSplash;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,13 +73,18 @@ class SimpleFinancialPlannerApp extends ConsumerWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: const MainNavigationShell(),
+      home: MainNavigationShell(showSplash: showSplash),
     );
   }
 }
 
 class MainNavigationShell extends ConsumerStatefulWidget {
-  const MainNavigationShell({super.key});
+  const MainNavigationShell({
+    super.key,
+    this.showSplash = true,
+  });
+
+  final bool showSplash;
 
   @override
   ConsumerState<MainNavigationShell> createState() =>
@@ -82,6 +93,7 @@ class MainNavigationShell extends ConsumerStatefulWidget {
 
 class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
   bool _dismissedUpdateBanner = false;
+  late bool _showSplash = widget.showSplash;
   final Set<int> _activatedTabs = {0};
 
   static const _screens = [
@@ -379,8 +391,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
       ),
     );
 
+    final Widget shell;
     if (isWide) {
-      return Scaffold(
+      shell = Scaffold(
         body: Row(
           children: [
             NavigationRail(
@@ -449,22 +462,36 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
           ],
         ),
       );
+    } else {
+      // Floating Telegram-style capsule bottom navigation bar (0 BackdropFilter, 120Hz mulus)
+      shell = AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          extendBody: true,
+          body: bodyContent,
+          bottomNavigationBar: ModernBottomNavBar(
+            items: localizedNavItems,
+            selectedIndex: selectedIndex,
+            userProfile: userProfile,
+            onSelected: (i) =>
+                ref.read(selectedNavIndexProvider.notifier).state = i,
+          ),
+        ),
+      );
     }
 
-    // Floating Telegram-style capsule bottom navigation bar (0 BackdropFilter, 120Hz mulus)
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        extendBody: true,
-        body: bodyContent,
-        bottomNavigationBar: ModernBottomNavBar(
-          items: localizedNavItems,
-          selectedIndex: selectedIndex,
-          userProfile: userProfile,
-          onSelected: (i) =>
-              ref.read(selectedNavIndexProvider.notifier).state = i,
+    if (!_showSplash) return shell;
+    return Stack(
+      children: [
+        shell,
+        Positioned.fill(
+          child: FimoSplashOverlay(
+            onFinished: () {
+              if (mounted) setState(() => _showSplash = false);
+            },
+          ),
         ),
-      ),
+      ],
     );
   }
 }

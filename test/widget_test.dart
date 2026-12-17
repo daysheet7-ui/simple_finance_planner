@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simple_financial_planner/app.dart';
+import 'package:simple_financial_planner/core/widgets/fimo_splash_overlay.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/payment_bank_card.dart';
 import 'package:simple_financial_planner/core/widgets/stacked_bank_card_deck.dart';
@@ -536,5 +537,42 @@ void main() {
     expect(saved.cardTopLabel, 'DANA PRIBADI');
     expect(saved.cardBadgeLabel, 'QRIS');
     expect(saved.customDesignName, 'Desain Anime');
+  });
+
+  testWidgets('FimoSplashOverlay renders logo brand and dismisses automatically',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: true),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(FimoSplashOverlay), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(FimoSplashOverlay),
+        matching: find.text('fimo by daysheet'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Pengatur Keuangan Pribadi • Luring'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.byType(FimoSplashOverlay), findsNothing);
+    expect(find.text('Pengatur Keuangan Pribadi • Luring'), findsNothing);
+    expect(find.text('Dompet'), findsOneWidget);
   });
 }

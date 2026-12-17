@@ -2,7 +2,7 @@ name: simple_financial_planner
 description: "Offline-first personal financial planner with SQLite, saving goals, budgeting, Excel and PDF export."
 publish_to: 'none'
 
-version: 1.1.0+5015
+version: 1.1.0+5016
 
 environment:
   sdk: ^3.14.2
@@ -66,6 +66,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/daysheet_logo.png
+    - assets/images/fimo_app_icon.png
+    - assets/images/fimo_wordmark_white.png
     - assets/fonts/Inter-Regular.ttf
     - assets/fonts/Inter-Bold.ttf
     - assets/fonts/Inter-Italic.ttf
