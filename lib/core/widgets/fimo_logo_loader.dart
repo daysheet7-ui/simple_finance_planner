@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Indikator loading resmi bertema logo `fimo by daysheet` dengan animasi
-/// membesar-mengecil ("gede-kecil") yang halus pada 60/120Hz.
+/// Indikator loading minimalis & bersih memakai logotype `fimo by daysheet`
+/// dengan animasi membesar-mengecil ("gede-kecil") yang halus di 60/120Hz.
 class FimoLogoLoader extends StatefulWidget {
   const FimoLogoLoader({
     super.key,
@@ -33,12 +33,12 @@ class _FimoLogoLoaderState extends State<FimoLogoLoader>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 620),
+      duration: const Duration(milliseconds: 580),
     );
-    _scale = Tween<double>(begin: 0.84, end: 1.12).animate(
+    _scale = Tween<double>(begin: 0.84, end: 1.13).animate(
       CurvedAnimation(parent: _ctrl, curve: Curves.easeInOutCubic),
     );
-    _opacity = Tween<double>(begin: 0.78, end: 1.0).animate(
+    _opacity = Tween<double>(begin: 0.80, end: 1.0).animate(
       CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
     );
     if (widget.animate) {
@@ -109,81 +109,75 @@ class _FimoLogoLoaderState extends State<FimoLogoLoader>
   }
 }
 
-/// Overlay loading penuh yang tampil saat operasi asinkron berlangsung
-/// (misal ekspor PDF/Excel, restore database, scan struk, atau cek pembaruan).
+/// Overlay loading bersih untuk proses asinkron (ekspor, restore, cek update):
+/// cukup logotype `fimo` putih membesar-mengecil di atas tabir gelap halus tanpa kotak berat.
 class FimoLoadingOverlay extends StatelessWidget {
   const FimoLoadingOverlay({
     super.key,
-    required this.message,
+    this.message,
   });
 
-  final String message;
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: Colors.black.withValues(alpha: 0.36),
+      color: Colors.black.withValues(alpha: 0.34),
       child: Center(
-        child: Container(
-          constraints: const BoxConstraints(minWidth: 168, maxWidth: 240),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: isDark
-                  ? AppColors.darkBorder
-                  : AppColors.primary.withValues(alpha: 0.16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const FimoLogoLoader(
+              width: 112,
+              color: Colors.white,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.16),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+            if (message != null && message!.trim().isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text(
+                message!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.92),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  shadows: const [
+                    Shadow(color: Color(0x45000000), blurRadius: 8),
+                  ],
+                ),
               ),
             ],
-          ),
-          child: FimoLogoLoader(
-            width: 96,
-            message: message,
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Efek denyut loading satu siklus (gede-kecil lalu hilang halus) yang otomatis
-/// muncul sesaat setelah user menyimpan/mengubah/menghapus data.
+/// Efek loading satu siklus super bersih (hanya logotype `fimo` membesar-mengecil
+/// tanpa kotak/border/teks) setiap kali selesai input, ubah, atau hapus data.
 class FimoActionPulseToast extends StatelessWidget {
   const FimoActionPulseToast({
     super.key,
     required this.controller,
-    this.message = 'Menyimpan data...',
   });
 
   final AnimationController controller;
-  final String message;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tintColor = isDark ? const Color(0xFF4ADE80) : AppColors.primary;
-
     final scaleAnim = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween(begin: 0.80, end: 1.14)
+        tween: Tween(begin: 0.80, end: 1.15)
             .chain(CurveTween(curve: Curves.easeOutCubic)),
         weight: 38,
       ),
       TweenSequenceItem(
-        tween: Tween(begin: 1.14, end: 0.90)
+        tween: Tween(begin: 1.15, end: 0.88)
             .chain(CurveTween(curve: Curves.easeInOut)),
         weight: 32,
       ),
       TweenSequenceItem(
-        tween: Tween(begin: 0.90, end: 1.02)
+        tween: Tween(begin: 0.88, end: 1.0)
             .chain(CurveTween(curve: Curves.easeOut)),
         weight: 30,
       ),
@@ -209,7 +203,7 @@ class FimoActionPulseToast extends StatelessWidget {
         builder: (context, child) {
           if (controller.isDismissed) return const SizedBox.shrink();
           return ColoredBox(
-            color: Colors.black.withValues(alpha: 0.14 * opacityAnim.value),
+            color: Colors.black.withValues(alpha: 0.22 * opacityAnim.value),
             child: Center(
               child: Opacity(
                 opacity: opacityAnim.value,
@@ -218,49 +212,18 @@ class FimoActionPulseToast extends StatelessWidget {
             ),
           );
         },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: isDark
-                  ? AppColors.darkBorder
-                  : AppColors.primary.withValues(alpha: 0.2),
+        child: RepaintBoundary(
+          child: ScaleTransition(
+            scale: scaleAnim,
+            child: Image.asset(
+              'assets/images/fimo_logotype.png',
+              width: 108,
+              fit: BoxFit.contain,
+              color: Colors.white,
+              colorBlendMode: BlendMode.srcIn,
+              filterQuality: FilterQuality.medium,
+              gaplessPlayback: true,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.14),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ScaleTransition(
-                scale: scaleAnim,
-                child: Image.asset(
-                  'assets/images/fimo_logotype.png',
-                  width: 88,
-                  fit: BoxFit.contain,
-                  color: tintColor,
-                  colorBlendMode: BlendMode.srcIn,
-                  filterQuality: FilterQuality.medium,
-                  gaplessPlayback: true,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                message,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
           ),
         ),
       ),

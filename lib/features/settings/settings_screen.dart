@@ -1031,6 +1031,13 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
                 ),
               ],
               if (_downloading) ...[
+                const SizedBox(height: 18),
+                Center(
+                  child: FimoLogoLoader(
+                    width: 112,
+                    color: isDark ? AppColors.primaryLight : AppColors.primary,
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1066,13 +1073,15 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  hasKnownTotal
-                      ? '${_formatMb(_receivedBytes)} MB / ${_formatMb(_totalBytes)} MB'
-                      : '${_formatMb(_receivedBytes)} MB terunduh...',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                Center(
+                  child: Text(
+                    hasKnownTotal
+                        ? '${_formatMb(_receivedBytes)} MB / ${_formatMb(_totalBytes)} MB'
+                        : '${_formatMb(_receivedBytes)} MB terunduh...',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ],
@@ -2100,11 +2109,13 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
       ),
     );
 
-    nameCtrl.dispose();
-    initBalCtrl.dispose();
-    topLabelCtrl.dispose();
-    badgeLabelCtrl.dispose();
-    customDesignNameCtrl.dispose();
+    Future.delayed(const Duration(milliseconds: 350), () {
+      nameCtrl.dispose();
+      initBalCtrl.dispose();
+      topLabelCtrl.dispose();
+      badgeLabelCtrl.dispose();
+      customDesignNameCtrl.dispose();
+    });
   }
 }
 

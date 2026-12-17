@@ -7,17 +7,13 @@ void main() async {
   const iconSrcPath =
       r'C:/Users/dandi120502/.gemini/antigravity/brain/ad047552-e527-49d6-bf36-08c47c490ad1/.user_uploaded/media_1797500013399_109d1252.png';
   const splashSrcPath =
-      r'C:/Users/dandi120502\.gemini\antigravity\brain\ad047552-e527-49d6-bf36-08c47c490ad1\.user_uploaded\media_1797502003974_ea5e5cb8.png';
+      r'C:/Users/dandi120502/.gemini/antigravity/brain/ad047552-e527-49d6-bf36-08c47c490ad1/.user_uploaded/media_1797505205217_6dda4255.png';
   const logotypeSrcPath =
-      r'C:/Users/dandi120502\.gemini\antigravity\brain\ad047552-e527-49d6-bf36-08c47c490ad1\.user_uploaded\media_1797502003976_403f2d76.png';
+      r'C:/Users/dandi120502/.gemini/antigravity/brain/ad047552-e527-49d6-bf36-08c47c490ad1/.user_uploaded/media_1797502003976_403f2d76.png';
 
   final iconRaw = img.decodeImage(await File(iconSrcPath).readAsBytes())!;
-  final splashRaw = img.decodeImage(
-    await File(splashSrcPath.replaceAll(r'\', '/')).readAsBytes(),
-  )!;
-  final logoRaw = img.decodeImage(
-    await File(logotypeSrcPath.replaceAll(r'\', '/')).readAsBytes(),
-  )!;
+  final splashRaw = img.decodeImage(await File(splashSrcPath).readAsBytes())!;
+  final logoRaw = img.decodeImage(await File(logotypeSrcPath).readAsBytes())!;
 
   stdout.writeln(
     'Icon: ${iconRaw.width}x${iconRaw.height} | '
@@ -56,28 +52,27 @@ void main() async {
   await File('assets/images/fimo_logotype.png')
       .writeAsBytes(img.encodePng(logoResized));
 
-  // 3. Native Android Splash Logo (512x512 square canvas, logotype centered at ~64% width)
-  final splashLogoW = (512 * 0.64).round();
-  final splashLogoH = (splashLogoW * logoRaw.height / logoRaw.width).round();
-  final splashLogoFit = img.copyResize(
-    logoRaw,
-    width: splashLogoW,
-    height: splashLogoH,
+  // 3. Portrait Splash image (untuk Flutter & Native Android background)
+  final splashOpt = img.copyResize(
+    splashRaw,
+    width: 720,
+    height: (720 * splashRaw.height / splashRaw.width).round(),
     interpolation: img.Interpolation.cubic,
   );
-  final splashCanvas = img.Image(width: 512, height: 512, numChannels: 4);
-  img.compositeImage(
-    splashCanvas,
-    splashLogoFit,
-    dstX: ((512 - splashLogoW) / 2).round(),
-    dstY: ((512 - splashLogoH) / 2).round(),
-  );
+  final splashBytes = img.encodePng(splashOpt);
+  await File('assets/images/fimo_splash_portrait.png').writeAsBytes(splashBytes);
+
   await Directory('android/app/src/main/res/drawable-nodpi')
       .create(recursive: true);
-  await File('android/app/src/main/res/drawable-nodpi/splash_logo.png')
-      .writeAsBytes(img.encodePng(splashCanvas));
+  await File('android/app/src/main/res/drawable-nodpi/splash_portrait_native.png')
+      .writeAsBytes(splashBytes);
 
-  // 4. Adaptive Icon Foreground using exact crisp logotype centered inside 432x432 safe zone
+  // Transparent 16x16 drawable agar Android 12+ tidak menampilkan ikon bulat biru terpotong
+  final transparentIcon = img.Image(width: 16, height: 16, numChannels: 4);
+  await File('android/app/src/main/res/drawable-nodpi/splash_transparent.png')
+      .writeAsBytes(img.encodePng(transparentIcon));
+
+  // 4. Adaptive Icon Foreground (hanya untuk launcher icon HP)
   final fgW = (432 * 0.64).round();
   final fgH = (fgW * logoRaw.height / logoRaw.width).round();
   final fgFit = img.copyResize(
@@ -96,19 +91,5 @@ void main() async {
   await File('android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png')
       .writeAsBytes(img.encodePng(fgCanvas));
 
-  // 5. Portrait Splash background (resized 720w for lightweight fast GPU upload if needed)
-  final splashOpt = img.copyResize(
-    splashRaw,
-    width: 720,
-    height: (720 * splashRaw.height / splashRaw.width).round(),
-    interpolation: img.Interpolation.cubic,
-  );
-  await File('assets/images/fimo_splash_portrait.png')
-      .writeAsBytes(img.encodePng(splashOpt));
-
-  stdout.writeln(
-    'Generated fimo_logotype.png (${logoResized.width}x${logoResized.height}), '
-    'splash_logo.png (512x512), ic_launcher_foreground.png (432x432), '
-    'and fimo_splash_portrait.png (${splashOpt.width}x${splashOpt.height})',
-  );
+  stdout.writeln('Updated brand assets & native portrait splash cleanly!');
 }

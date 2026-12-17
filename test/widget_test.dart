@@ -572,13 +572,20 @@ void main() {
     // Uji FimoActionPulseToast terpasang & FimoLogoLoader me-render logotype gede-kecil
     expect(find.byType(FimoActionPulseToast), findsOneWidget);
 
-    // Trigger perubahan data (dataRevisionProvider) -> animasi pulse loading muncul lalu selesai halus
+    // Trigger perubahan data (dataRevisionProvider) -> animasi pulse logotype bersih tanpa kotak/teks muncul lalu selesai halus
     final container = ProviderScope.containerOf(
       tester.element(find.text('Dompet')),
     );
     container.read(dataRevisionProvider.notifier).state++;
     await tester.pump(const Duration(milliseconds: 180));
-    expect(find.text('Memperbarui data...'), findsOneWidget);
+    expect(find.byType(FimoActionPulseToast), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(FimoActionPulseToast),
+        matching: find.byType(ScaleTransition),
+      ),
+      findsOneWidget,
+    );
     await tester.pumpAndSettle();
   });
 }

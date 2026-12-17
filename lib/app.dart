@@ -126,7 +126,13 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     super.didChangeDependencies();
     if (!_precachedAssets) {
       _precachedAssets = true;
-      precacheImage(const AssetImage('assets/images/fimo_logotype.png'), context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        precacheImage(
+          const AssetImage('assets/images/fimo_logotype.png'),
+          context,
+        );
+      });
     }
   }
 
@@ -518,7 +524,6 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
         Positioned.fill(
           child: FimoActionPulseToast(
             controller: _syncPulseCtrl,
-            message: s.tr('Memperbarui data...', 'Updating data...'),
           ),
         ),
         if (globalLoadingMsg != null)
