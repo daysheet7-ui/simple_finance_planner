@@ -1,10 +1,10 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5024,
+  "latest_build_number": 5025,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Ikon aplikasi fimo by daysheet kini jauh lebih tajam, jernih, dan mudah terbaca di semua ukuran layar Android",
+    "Ikon aplikasi fimo by daysheet kini 100% vektor penuh dengan proporsi pas, sangat tajam di semua ukuran layar, dan mendukung Ikon Bertema (Android 13+)",
     "Layar privasi Recent Apps fimo by daysheet tampil bersih berwarna hijau saat berpindah aplikasi",
     "Kustomisasi kartu dompet, dialog unduh pembaruan lebih ringkas, dan info penyimpanan lebih bersih"
   ],

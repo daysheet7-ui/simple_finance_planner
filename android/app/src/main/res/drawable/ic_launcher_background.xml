@@ -4,20 +4,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Lapisan langit biru muda penuh -->
+    <!-- Lapisan langit biru muda penuh (full-bleed 108dp, bebas tepi kotak) -->
     <path
-        android:fillColor="#82D5EE"
+        android:fillColor="#86D3EF"
         android:pathData="M0,0 H108 V108 H0 Z" />
     <!-- Gelombang tosca tengah -->
     <path
-        android:fillColor="#45BFCC"
-        android:pathData="M0,93 Q26,38 108,17 L108,108 L0,108 Z" />
+        android:fillColor="#4BC1D3"
+        android:pathData="M8.63,117.96 A89.25,89.25 0 1,0 187.13,117.96 A89.25,89.25 0 1,0 8.63,117.96 Z" />
     <!-- Gelombang hijau mint bawah -->
     <path
-        android:fillColor="#89DCC6"
-        android:pathData="M0,93 Q42,50 108,17 L108,108 L0,108 Z" />
-    <!-- Lengkung mint pekat kanan bawah -->
-    <path
-        android:fillColor="#62D7AC"
-        android:pathData="M71,108 C65,75 82,42 108,33 L108,108 Z" />
+        android:fillColor="#88DBC8"
+        android:pathData="M-3.24,135.77 A88.7,88.7 0 1,0 174.16,135.77 A88.7,88.7 0 1,0 -3.24,135.77 Z" />
+    <!-- Lengkung mint cerah kanan bawah (terklip presisi di bawah gelombang mint) -->
+    <group>
+        <clip-path android:pathData="M-3.24,135.77 A88.7,88.7 0 1,0 174.16,135.77 A88.7,88.7 0 1,0 -3.24,135.77 Z" />
+        <path
+            android:fillColor="#5ED7B0"
+            android:pathData="M64.81,79.68 A35.43,35.43 0 1,0 135.67,79.68 A35.43,35.43 0 1,0 64.81,79.68 Z" />
+    </group>
 </vector>
