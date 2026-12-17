@@ -4,6 +4,17 @@ import 'package:intl/intl.dart';
 class Formatters {
   Formatters._();
 
+  /// Sinkron otomatis dengan AppLanguageNotifier agar semua format tanggal,
+  /// bulan, singkatan angka, & terbilang mengikuti bahasa aktif (ID / EN).
+  static bool isEnglish = false;
+
+  static void setEnglish(bool value) {
+    isEnglish = value;
+  }
+
+  static String _localeCode(bool? isEn) =>
+      (isEn ?? isEnglish) ? 'en_US' : 'id_ID';
+
   static final NumberFormat _idrFormat = NumberFormat.currency(
     locale: 'id_ID',
     symbol: 'Rp ',
@@ -21,21 +32,26 @@ class Formatters {
 
   static String plainNumber(int amount) => _plainNumberFormat.format(amount);
 
-  /// Ringkas untuk sumbu chart: Rp 1,5 jt / Rp 500 rb
-  static String compactRupiah(int amount) {
+  /// Ringkas untuk sumbu chart: Rp 1,5 jt / Rp 500 rb (ID) atau Rp 1.5M / Rp 500K (EN)
+  static String compactRupiah(int amount, {bool? isEn}) {
+    final en = isEn ?? isEnglish;
     final neg = amount < 0 ? '-' : '';
     final v = amount.abs();
     if (v >= 1000000000) {
       final num = v / 1000000000;
-      return '${neg}Rp ${num.toStringAsFixed(num >= 10 ? 0 : 1).replaceAll('.', ',')} M';
+      final s = num.toStringAsFixed(num >= 10 ? 0 : 1);
+      return en ? '${neg}Rp ${s}B' : '${neg}Rp ${s.replaceAll('.', ',')} M';
     }
     if (v >= 1000000) {
       final num = v / 1000000;
-      return '${neg}Rp ${num.toStringAsFixed(num >= 10 ? 0 : 1).replaceAll('.', ',')} jt';
+      final s = num.toStringAsFixed(num >= 10 ? 0 : 1);
+      return en ? '${neg}Rp ${s}M' : '${neg}Rp ${s.replaceAll('.', ',')} jt';
     }
     if (v >= 1000) {
       final num = v / 1000;
-      return '${neg}Rp ${num.toStringAsFixed(0)} rb';
+      return en
+          ? '${neg}Rp ${num.toStringAsFixed(0)}K'
+          : '${neg}Rp ${num.toStringAsFixed(0)} rb';
     }
     return '${neg}Rp $v';
   }
@@ -46,20 +62,21 @@ class Formatters {
     return int.tryParse(digitsOnly) ?? 0;
   }
 
-  static String dateShort(DateTime date) {
-    return DateFormat('dd MMM yyyy', 'id_ID').format(date);
+  static String dateShort(DateTime date, {bool? isEn}) {
+    return DateFormat('dd MMM yyyy', _localeCode(isEn)).format(date);
   }
 
-  static String dateFull(DateTime date) {
-    return DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(date);
+  static String dateFull(DateTime date, {bool? isEn}) {
+    return DateFormat('EEEE, dd MMM yyyy', _localeCode(isEn)).format(date);
   }
 
-  static String monthYear(int year, int month) {
-    return DateFormat('MMMM yyyy', 'id_ID').format(DateTime(year, month));
+  static String monthYear(int year, int month, {bool? isEn}) {
+    return DateFormat('MMMM yyyy', _localeCode(isEn))
+        .format(DateTime(year, month));
   }
 
-  static String monthName(int month) {
-    return DateFormat('MMMM', 'id_ID').format(DateTime(2026, month));
+  static String monthName(int month, {bool? isEn}) {
+    return DateFormat('MMMM', _localeCode(isEn)).format(DateTime(2026, month));
   }
 
   static String isoDate(DateTime date) {
@@ -71,13 +88,87 @@ class Formatters {
 
   static DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-  /// Mengubah angka nominal Rupiah menjadi kalimat Terbilang Bahasa Indonesia formal.
-  /// Contoh: 7500000 -> "Tujuh Juta Lima Ratus Ribu Rupiah"
-  static String terbilangRupiah(int amount) {
+  /// Mengubah angka nominal Rupiah menjadi kalimat Terbilang (ID) atau In Words (EN).
+  /// Contoh ID: 1000000 -> "Satu Juta Rupiah"
+  /// Contoh EN: 1000000 -> "One Million Rupiah"
+  static String terbilangRupiah(int amount, {bool? isEn}) {
+    final en = isEn ?? isEnglish;
+    if (en) {
+      if (amount == 0) return 'Zero Rupiah';
+      final prefix = amount < 0 ? 'Minus ' : '';
+      final words = _englishWords(amount.abs()).trim();
+      return '$prefix$words Rupiah';
+    }
     if (amount == 0) return 'Nol Rupiah';
     final prefix = amount < 0 ? 'Minus ' : '';
     final words = _terbilangWords(amount.abs()).trim();
     return '$prefix$words Rupiah';
+  }
+
+  static String _englishWords(int n) {
+    const belowTwenty = [
+      '',
+      'One',
+      'Two',
+      'Three',
+      'Four',
+      'Five',
+      'Six',
+      'Seven',
+      'Eight',
+      'Nine',
+      'Ten',
+      'Eleven',
+      'Twelve',
+      'Thirteen',
+      'Fourteen',
+      'Fifteen',
+      'Sixteen',
+      'Seventeen',
+      'Eighteen',
+      'Nineteen',
+    ];
+    const tens = [
+      '',
+      '',
+      'Twenty',
+      'Thirty',
+      'Forty',
+      'Fifty',
+      'Sixty',
+      'Seventy',
+      'Eighty',
+      'Ninety',
+    ];
+
+    if (n < 20) return belowTwenty[n];
+    if (n < 100) {
+      final rem = n % 10;
+      return rem == 0 ? tens[n ~/ 10] : '${tens[n ~/ 10]} ${belowTwenty[rem]}';
+    }
+    if (n < 1000) {
+      final rem = n % 100;
+      final head = '${belowTwenty[n ~/ 100]} Hundred';
+      return rem == 0 ? head : '$head ${_englishWords(rem)}';
+    }
+    if (n < 1000000) {
+      final rem = n % 1000;
+      final head = '${_englishWords(n ~/ 1000)} Thousand';
+      return rem == 0 ? head : '$head ${_englishWords(rem)}';
+    }
+    if (n < 1000000000) {
+      final rem = n % 1000000;
+      final head = '${_englishWords(n ~/ 1000000)} Million';
+      return rem == 0 ? head : '$head ${_englishWords(rem)}';
+    }
+    if (n < 1000000000000) {
+      final rem = n % 1000000000;
+      final head = '${_englishWords(n ~/ 1000000000)} Billion';
+      return rem == 0 ? head : '$head ${_englishWords(rem)}';
+    }
+    final rem = n % 1000000000000;
+    final head = '${_englishWords(n ~/ 1000000000000)} Trillion';
+    return rem == 0 ? head : '$head ${_englishWords(rem)}';
   }
 
   static String _terbilangWords(int n) {

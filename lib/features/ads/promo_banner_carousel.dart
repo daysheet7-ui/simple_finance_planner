@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,12 +9,23 @@ import '../../providers/ads_providers.dart';
 import '../../providers/app_providers.dart';
 import '../../services/ads_service.dart';
 
-/// Carousel banner iklan horizontal untuk halaman Profil:
+/// Carousel banner iklan otomatis ala Shopee untuk halaman Profil:
 /// - Hanya tampil ketika perangkat ONLINE dan server `wms.daysheet.id` mengirim iklan aktif.
 /// - Urutan: dari KIRI terbesar/terbaru hingga ke KANAN terlama.
-/// - Gaya modern dengan kartu berikutnya sedikit mengintip di tepi kiri-kanan (viewportFraction 0.88).
+/// - Mode Portrait (`portraitMode: true`, default): kartu vertikal di sebelah kiri Data Utama,
+///   bergeser otomatis (auto-slide), mulus menyambung tanpa celah/pembatas antar gambar,
+///   dan indikator titik mungil di bagian bawah.
 class PromoBannerCarousel extends ConsumerStatefulWidget {
-  const PromoBannerCarousel({super.key});
+  const PromoBannerCarousel({
+    super.key,
+    this.portraitMode = true,
+    this.height,
+    this.autoSlideInterval = const Duration(seconds: 4),
+  });
+
+  final bool portraitMode;
+  final double? height;
+  final Duration autoSlideInterval;
 
   @override
   ConsumerState<PromoBannerCarousel> createState() =>
@@ -20,18 +33,58 @@ class PromoBannerCarousel extends ConsumerStatefulWidget {
 }
 
 class _PromoBannerCarouselState extends ConsumerState<PromoBannerCarousel> {
-  late final PageController _pageCtrl;
-  int _activeIndex = 0;
+  static const int _loopBaseMultiplier = 500;
 
-  @override
-  void initState() {
-    super.initState();
-    _pageCtrl = PageController(viewportFraction: 0.88);
+  PageController? _pageCtrl;
+  Timer? _autoSlideTimer;
+  int _activeRealIndex = 0;
+  int _trackedBannerCount = 0;
+  bool _userDragging = false;
+
+  void _ensureController(int count) {
+    if (count == _trackedBannerCount && _pageCtrl != null) return;
+    _trackedBannerCount = count;
+    _activeRealIndex = 0;
+    _pageCtrl?.dispose();
+    if (count <= 0) {
+      _pageCtrl = null;
+      _stopAutoSlide();
+      return;
+    }
+    final initialPage = count > 1 ? count * _loopBaseMultiplier : 0;
+    _pageCtrl = PageController(
+      initialPage: initialPage,
+      viewportFraction: 1.0,
+    );
+    _restartAutoSlide(count);
+  }
+
+  void _restartAutoSlide(int count) {
+    _stopAutoSlide();
+    if (count <= 1) return;
+    _autoSlideTimer = Timer.periodic(widget.autoSlideInterval, (_) {
+      if (!mounted || _userDragging) return;
+      final ctrl = _pageCtrl;
+      if (ctrl == null || !ctrl.hasClients) return;
+      final currentPage =
+          ctrl.page?.round() ?? ctrl.initialPage;
+      ctrl.animateToPage(
+        currentPage + 1,
+        duration: const Duration(milliseconds: 460),
+        curve: Curves.easeInOutCubic,
+      );
+    });
+  }
+
+  void _stopAutoSlide() {
+    _autoSlideTimer?.cancel();
+    _autoSlideTimer = null;
   }
 
   @override
   void dispose() {
-    _pageCtrl.dispose();
+    _stopAutoSlide();
+    _pageCtrl?.dispose();
     super.dispose();
   }
 
@@ -49,71 +102,124 @@ class _PromoBannerCarouselState extends ConsumerState<PromoBannerCarousel> {
     final adsAsync = ref.watch(promoAdsProvider);
     final feed = adsAsync.valueOrNull;
     if (feed == null || !feed.isOnline) {
+      _ensureController(0);
       return const SizedBox.shrink();
     }
     final banners = feed.bannerItems;
     if (banners.isEmpty) {
+      _ensureController(0);
       return const SizedBox.shrink();
     }
 
-    final safeIndex = _activeIndex.clamp(0, banners.length - 1);
-    final screenW = MediaQuery.sizeOf(context).width;
-    final bannerHeight = (screenW * 0.34).clamp(124.0, 168.0);
+    _ensureController(banners.length);
+    final ctrl = _pageCtrl!;
+    final safeIndex = _activeRealIndex.clamp(0, banners.length - 1);
+    final resolvedHeight = widget.height ??
+        (widget.portraitMode
+            ? 232.0
+            : (MediaQuery.sizeOf(context).width * 0.34).clamp(124.0, 168.0));
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: bannerHeight,
-          child: PageView.builder(
-            controller: _pageCtrl,
-            itemCount: banners.length,
-            onPageChanged: (idx) => setState(() => _activeIndex = idx),
-            itemBuilder: (context, idx) {
-              final ad = banners[idx];
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: _PromoBannerCard(
-                  ad: ad,
-                  onTap: () => _onTapAd(ad),
+    return Listener(
+      onPointerDown: (_) => _userDragging = true,
+      onPointerUp: (_) => _userDragging = false,
+      onPointerCancel: (_) => _userDragging = false,
+      child: Container(
+        height: resolvedHeight,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.14),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Seamless edge-to-edge PageView: ZERO gap/border/pembatas antar slide ala Shopee
+              PageView.builder(
+                controller: ctrl,
+                padEnds: false,
+                itemCount: banners.length > 1
+                    ? banners.length * _loopBaseMultiplier * 2
+                    : 1,
+                onPageChanged: (pageIdx) {
+                  final realIdx = pageIdx % banners.length;
+                  if (realIdx != _activeRealIndex && mounted) {
+                    setState(() => _activeRealIndex = realIdx);
+                  }
+                },
+                itemBuilder: (context, pageIdx) {
+                  final ad = banners[pageIdx % banners.length];
+                  return _PromoBannerSlide(
+                    ad: ad,
+                    portraitMode: widget.portraitMode,
+                    onTap: () => _onTapAd(ad),
+                  );
+                },
+              ),
+
+              // Indikator titik mungil di bawah (menyatu di atas gambar ala Shopee)
+              if (banners.length > 1)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.only(top: 18, bottom: 8),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.36),
+                          ],
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List<Widget>.generate(banners.length, (i) {
+                          final selected = i == safeIndex;
+                          return AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                            height: 5.5,
+                            width: selected ? 14 : 5.5,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.50),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
+                  ),
                 ),
-              );
-            },
+            ],
           ),
         ),
-        if (banners.length > 1) ...[
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List<Widget>.generate(banners.length, (i) {
-              final selected = i == safeIndex;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                height: 5.5,
-                width: selected ? 18 : 5.5,
-                decoration: BoxDecoration(
-                  color: selected
-                      ? Colors.white
-                      : Colors.white.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              );
-            }),
-          ),
-        ],
-      ],
+      ),
     );
   }
 }
 
-class _PromoBannerCard extends StatelessWidget {
-  const _PromoBannerCard({
+class _PromoBannerSlide extends StatelessWidget {
+  const _PromoBannerSlide({
     required this.ad,
+    required this.portraitMode,
     required this.onTap,
   });
 
   final PromoAdItem ad;
+  final bool portraitMode;
   final VoidCallback onTap;
 
   @override
@@ -121,15 +227,11 @@ class _PromoBannerCard extends StatelessWidget {
     final hasImage = ad.bannerImageUrl != null;
     return Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
         child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: const LinearGradient(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
@@ -138,13 +240,6 @@ class _PromoBannerCard extends StatelessWidget {
                 Color(0xFF0EA5E9),
               ],
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.14),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
           ),
           child: hasImage
               ? Stack(
@@ -153,24 +248,32 @@ class _PromoBannerCard extends StatelessWidget {
                     Image.network(
                       ad.bannerImageUrl!,
                       fit: BoxFit.cover,
+                      width: double.infinity,
+                      height: double.infinity,
                       filterQuality: FilterQuality.high,
-                      errorBuilder: (_, _, _) => _FallbackBannerBody(ad: ad),
+                      errorBuilder: (_, _, _) => _FallbackBannerBody(
+                        ad: ad,
+                        portraitMode: portraitMode,
+                      ),
                       loadingBuilder: (context, child, progress) {
                         if (progress == null) return child;
-                        return _FallbackBannerBody(ad: ad);
+                        return _FallbackBannerBody(
+                          ad: ad,
+                          portraitMode: portraitMode,
+                        );
                       },
                     ),
-                    // Label tipis di pojok kanan atas agar tetap jelas ini info promo
+                    // Label tipis di pojok kanan atas agar jelas ini promo/info
                     Positioned(
                       top: 8,
-                      right: 10,
+                      right: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 7,
                           vertical: 2.5,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.42),
+                          color: Colors.black.withValues(alpha: 0.44),
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Text(
@@ -185,7 +288,7 @@ class _PromoBannerCard extends StatelessWidget {
                     ),
                   ],
                 )
-              : _FallbackBannerBody(ad: ad),
+              : _FallbackBannerBody(ad: ad, portraitMode: portraitMode),
         ),
       ),
     );
@@ -193,71 +296,107 @@ class _PromoBannerCard extends StatelessWidget {
 }
 
 class _FallbackBannerBody extends StatelessWidget {
-  const _FallbackBannerBody({required this.ad});
+  const _FallbackBannerBody({
+    required this.ad,
+    required this.portraitMode,
+  });
 
   final PromoAdItem ad;
+  final bool portraitMode;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: EdgeInsets.fromLTRB(
+        portraitMode ? 12 : 16,
+        portraitMode ? 12 : 14,
+        portraitMode ? 12 : 16,
+        portraitMode ? 24 : 14,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment:
+            portraitMode ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.24),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  ad.badge ?? 'Promo',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
+              Flexible(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.24),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    ad.badge ?? 'Promo',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
-              Text(
-                Formatters.dateShort(ad.publishedAt),
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.85),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
+              if (!portraitMode) ...[
+                const Spacer(),
+                Text(
+                  Formatters.dateShort(ad.publishedAt),
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            ad.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              height: 1.2,
-            ),
-          ),
-          if (ad.description.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              ad.description,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.90),
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                ad.title,
+                maxLines: portraitMode ? 4 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: portraitMode ? 14 : 15,
+                  fontWeight: FontWeight.w800,
+                  height: 1.2,
+                ),
               ),
-            ),
-          ],
+              if (ad.description.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(
+                  ad.description,
+                  maxLines: portraitMode ? 3 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.90),
+                    fontSize: portraitMode ? 11 : 11.5,
+                    fontWeight: FontWeight.w500,
+                    height: 1.25,
+                  ),
+                ),
+              ],
+              if (portraitMode) ...[
+                const SizedBox(height: 6),
+                Text(
+                  Formatters.dateShort(ad.publishedAt),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.80),
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ],
       ),
     );
@@ -291,11 +430,11 @@ Future<void> showPromoAdDetailSheet(
             if (ad.bannerImageUrl != null) ...[
               ClipRRect(
                 borderRadius: BorderRadius.circular(18),
-                child: AspectRatio(
-                  aspectRatio: 2.35,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 340),
                   child: Image.network(
                     ad.bannerImageUrl!,
-                    fit: BoxFit.cover,
+                    fit: BoxFit.contain,
                     errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
@@ -331,8 +470,8 @@ Future<void> showPromoAdDetailSheet(
                 const SizedBox(width: 5),
                 Text(
                   s.tr(
-                    'Dipublikasikan ${Formatters.dateShort(ad.publishedAt)}',
-                    'Published ${Formatters.dateShort(ad.publishedAt)}',
+                    'Dipublikasikan ${Formatters.dateShort(ad.publishedAt, isEn: false)}',
+                    'Published ${Formatters.dateShort(ad.publishedAt, isEn: true)}',
                   ),
                   style: TextStyle(
                     fontSize: 12,

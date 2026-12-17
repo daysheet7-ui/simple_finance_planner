@@ -7,8 +7,8 @@ import '../../core/theme/app_theme.dart';
 import '../../providers/app_providers.dart';
 
 /// Onboarding 2 tahap yang tampil 1x saat aplikasi pertama kali dibuka pasca-install:
-/// - Tahap 1: Story carousel modern 3 slide (gaya clean white fintech + toggle bahasa ID/EN + progress bar cerita)
-/// - Tahap 2: Layar personalisasi nama panggilan (tema hijau-teal fimo penuh, bisa isi nama atau langsung Lewati)
+/// - Tahap 1: Story carousel modern 2 slide (gaya clean white fintech + toggle bahasa ID/EN + progress bar cerita)
+/// - Tahap 2: Layar personalisasi nama panggilan (putih bersih kontras tinggi, bisa isi nama atau langsung Lewati)
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -25,7 +25,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     with SingleTickerProviderStateMixin {
-  static const int _slideCount = 3;
+  static const int _slideCount = 2;
   static const Duration _storyDuration = Duration(milliseconds: 5200);
 
   late final PageController _pageCtrl;
@@ -74,7 +74,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     if (status != AnimationStatus.completed || !mounted || _showNameStep) {
       return;
     }
-    final next = (_currentSlide + 1) % _slideCount;
+    if (_currentSlide >= _slideCount - 1) {
+      return;
+    }
+    final next = _currentSlide + 1;
     if (_pageCtrl.hasClients) {
       _pageCtrl.animateToPage(
         next,
@@ -184,38 +187,28 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     final slides = <_OnboardingSlideData>[
       _OnboardingSlideData(
         title: s.tr(
-          'Atur keuangan makin rapi bareng fimo!',
-          'Stay on top of your money with fimo!',
+          'Semua dompet, satu layar.',
+          'All wallets, one screen.',
         ),
         subtitle: s.tr(
-          'Catat pemasukan, pengeluaran, dan pantau semua dompet secara real-time dalam satu aplikasi.',
-          'Track every wallet, income, and expense in real time — all in one clean app.',
+          'Pantau keluar-masuk uang dan cek semua saldomu kapan saja tanpa perlu pindah-pindah aplikasi.',
+          'Track your cash flow and check every balance anytime without switching apps.',
         ),
         imageAsset: 'assets/images/onboard_wallet.jpg',
       ),
       _OnboardingSlideData(
         title: s.tr(
-          'Jaga anggaran & target tabungan makin mudah',
-          'Smart budgeting & savings goals made easy',
+          'Data aman di HP, ekspor rekap mudah.',
+          'Data safe on phone, easy statement export.',
         ),
         subtitle: s.tr(
-          'Atur plafon Kebutuhan & Keinginan tiap bulan, lalu pantau progres target tabunganmu secara langsung.',
-          'Plan your monthly Needs & Wants budgets and track every savings goal in real time.',
-        ),
-        imageAsset: 'assets/images/onboard_budget_saving.jpg',
-      ),
-      _OnboardingSlideData(
-        title: s.tr(
-          '100% offline, aman, siap ekspor kapan saja',
-          '100% offline, private, ready to export',
-        ),
-        subtitle: s.tr(
-          'Data tersimpan aman di HP kamu. Unduh Rekening Koran PDF & Excel layaknya ATM bank.',
-          'All data stays privately on your phone. Download bank-grade PDF & Excel statements anytime.',
+          'Tetap jalan meski tanpa internet. Mau simpan arsip? Tinggal unduh jadi PDF atau Excel.',
+          'Works smoothly even offline. Need an archive? Just download as PDF or Excel.',
         ),
         imageAsset: 'assets/images/onboard_offline_report.jpg',
       ),
     ];
+    final isLastSlide = _currentSlide >= _slideCount - 1;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       key: const ValueKey<String>('onboarding_slides_stage'),
@@ -392,7 +385,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     ),
                   ),
 
-                  // Bottom CTA: Tombol Kapsul Mint "Mulai Sekarang" + Link Lewati
+                  // Bottom CTA: Slide 1 = "Mulai" + "Lewati", Slide Terakhir = "Mulai Sekarang" saja
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       24,
@@ -421,50 +414,34 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                             ),
                             onPressed: _goToNameStep,
                             child: Text(
-                              s.tr('Mulai Sekarang', 'Get Started'),
+                              isLastSlide
+                                  ? s.tr('Mulai Sekarang', 'Get Started')
+                                  : s.tr('Mulai', 'Start'),
                             ),
                           ),
                         ),
-                        SizedBox(height: isCompact ? 10 : 14),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              s.tr(
-                                'Ingin langsung masuk? ',
-                                'Want to jump right in? ',
+                        if (!isLastSlide) ...[
+                          SizedBox(height: isCompact ? 10 : 14),
+                          GestureDetector(
+                            key: const Key('onboarding_slides_skip_btn'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _finishOnboarding(saveName: false),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
                               ),
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF1E293B),
-                              ),
-                            ),
-                            GestureDetector(
-                              key: const Key('onboarding_slides_skip_btn'),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _finishOnboarding(saveName: false),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 4,
-                                ),
-                                child: Text(
-                                  s.tr('Lewati', 'Skip'),
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF0D9488),
-                                    decoration: TextDecoration.underline,
-                                    decorationColor: Color(0xFF0D9488),
-                                    decorationThickness: 1.6,
-                                  ),
+                              child: Text(
+                                s.tr('Lewati', 'Skip'),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0D9488),
                                 ),
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -578,8 +555,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                           // Headline tegas kontras tinggi di atas latar putih bersih
                           Text(
                             s.tr(
-                              'Kelola uang,\nlebih tenang di fimo',
-                              'Smart finance,\nsimpler with fimo',
+                              'Atur batas belanja,\ncapai targetmu.',
+                              'Set spending limits,\nreach your goals.',
                             ),
                             style: TextStyle(
                               color: const Color(0xFF0E1726),

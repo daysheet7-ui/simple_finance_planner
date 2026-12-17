@@ -49,6 +49,7 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
 
   /// Cache kartu per paymentMethod.id agar PaymentBankCard.build() tidak dipanggil ulang tiap pixel drag.
   final Map<int, Widget> _cachedCards = {};
+  String _lastLocaleCode = '';
 
   static const double _cardHeight = 186.0;
   static const double _peekSpaceTop = 18.0;
@@ -82,6 +83,16 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
           }
         }
       });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final localeCode = Localizations.maybeLocaleOf(context)?.languageCode ?? '';
+    if (localeCode != _lastLocaleCode) {
+      _lastLocaleCode = localeCode;
+      _rebuildCardCache();
+    }
   }
 
   @override

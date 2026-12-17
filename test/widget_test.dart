@@ -6,6 +6,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simple_financial_planner/app.dart';
 import 'package:simple_financial_planner/core/config/app_config.dart';
+import 'package:simple_financial_planner/core/l10n/app_strings.dart';
+import 'package:simple_financial_planner/core/utils/formatters.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_logo_loader.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_splash_overlay.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
@@ -17,14 +19,17 @@ import 'package:simple_financial_planner/features/ads/ads_notifications_screen.d
 import 'package:simple_financial_planner/features/ads/promo_banner_carousel.dart';
 import 'package:simple_financial_planner/features/dashboard/widgets/planned_actual_bar_chart.dart';
 import 'package:simple_financial_planner/features/onboarding/onboarding_screen.dart';
+import 'package:simple_financial_planner/features/statement/bank_statement_screen.dart';
 import 'package:simple_financial_planner/providers/ads_providers.dart';
 import 'package:simple_financial_planner/providers/app_providers.dart';
 import 'package:simple_financial_planner/services/ads_service.dart';
+import 'package:simple_financial_planner/services/export_service.dart';
 
 void main() {
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('id_ID', null);
+    await initializeDateFormatting('en_US', null);
   });
 
   testWidgets(
@@ -680,31 +685,35 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2000));
     expect(find.byType(FimoSplashOverlay), findsOneWidget);
 
-    // 2. Setelah 3.5 detik selesai -> tampil Onboarding Tahap 1
+    // 2. Setelah 3.5 detik selesai -> tampil Onboarding Tahap 1 Slide 1
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byType(FimoSplashOverlay), findsNothing);
     expect(find.byType(OnboardingScreen), findsOneWidget);
-    expect(find.text('Atur keuangan makin rapi bareng fimo!'), findsOneWidget);
-    expect(find.text('Mulai Sekarang'), findsOneWidget);
+    expect(find.text('Semua dompet, satu layar.'), findsOneWidget);
+    expect(find.text('Mulai'), findsOneWidget);
+    expect(find.byKey(const Key('onboarding_slides_skip_btn')), findsOneWidget);
 
-    // 3. Uji toggle bahasa ID -> EN -> ID secara instan & pastikan Slide 2 bahas anggaran/tabungan (tanpa struk)
+    // 3. Uji toggle bahasa ID -> EN -> ID secara instan & pastikan Slide 2 adalah slide terakhir (tanpa Lewati)
     await tester.tap(find.byKey(const Key('onboarding_lang_toggle')));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Stay on top of your money with fimo!'), findsOneWidget);
-    expect(find.text('Get Started'), findsOneWidget);
+    expect(find.text('All wallets, one screen.'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
     await tester.tap(find.byKey(const Key('onboarding_lang_toggle')));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Mulai Sekarang'), findsOneWidget);
+    expect(find.text('Mulai'), findsOneWidget);
     await tester.drag(find.byType(PageView), const Offset(-320, 0));
     await tester.pump(const Duration(milliseconds: 450));
-    expect(find.text('Jaga anggaran & target tabungan makin mudah'), findsOneWidget);
+    expect(find.text('Data aman di HP, ekspor rekap mudah.'), findsOneWidget);
+    expect(find.text('Mulai Sekarang'), findsOneWidget);
+    expect(find.byKey(const Key('onboarding_slides_skip_btn')), findsNothing);
     expect(find.textContaining('struk'), findsNothing);
     expect(find.textContaining('Struk'), findsNothing);
 
-    // 4. Klik Mulai Sekarang -> masuk Tahap 2 (Input Nama)
+    // 4. Klik Mulai Sekarang -> masuk Tahap 2 (Input Nama) dengan headline baru
     await tester.tap(find.byKey(const Key('onboarding_start_btn')));
     await tester.pumpAndSettle();
+    expect(find.text('Atur batas belanja,\ncapai targetmu.'), findsOneWidget);
     expect(find.text('Siapa nama panggilan kamu?'), findsOneWidget);
     expect(find.text('Lewati dulu'), findsOneWidget);
 
@@ -870,15 +879,121 @@ void main() {
       findsNothing,
     );
 
-    // 4. Tab Profil -> Banner iklan muncul (kiri = terbaru) & tidak ada teks (Luring)
+    // 4. Tab Profil -> Banner iklan portrait tampil di KIRI berdampingan dengan Data Utama di KANAN ala Shopee
     await tester.tap(find.descendant(
       of: find.byType(ModernBottomNavBar),
       matching: find.text('Profil'),
     ));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(PromoBannerCarousel), findsOneWidget);
     expect(find.text('Promo Spesial Desember'), findsOneWidget);
+    expect(find.text('Data Utama'), findsOneWidget);
     expect(find.text('Rekening Koran'), findsOneWidget);
     expect(find.text('Rekening Koran (Luring)'), findsNothing);
+    final bannerRect = tester.getRect(find.byType(PromoBannerCarousel));
+    final masterRect = tester.getRect(find.text('Data Utama'));
+    expect(bannerRect.height, greaterThan(bannerRect.width));
+    expect(bannerRect.right, lessThan(masterRect.left));
+  });
+
+  testWidgets(
+      'English mode translates Wallets, Wallet Detail Sheet, Bank Statement UI, and English PDF/Excel exports',
+      (WidgetTester tester) async {
+    expect(Formatters.terbilangRupiah(1000000, isEn: true), 'One Million Rupiah');
+    expect(Formatters.terbilangRupiah(0, isEn: true), 'Zero Rupiah');
+    expect(Formatters.monthYear(2026, 12, isEn: true), 'December 2026');
+    expect(
+      CardStyleCatalog.localizedCardType('Tabungan', isEn: true),
+      'Savings',
+    );
+
+    SharedPreferences.setMockInitialValues({'fimo_app_language_v1': 'en'});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final repo = FinanceRepository(testDb);
+    await repo.createPaymentMethod(
+      name: 'Mandiri',
+      initialBalance: 1000000,
+      initialBalanceDate: DateTime(2026, 12, 16),
+      cardStyle: 'mandiri_navy',
+      cardType: 'Tabungan',
+    );
+    final export = ExportService(repo);
+
+    // Uji generasi bytes PDF & Excel dalam Bahasa Inggris
+    final pdfBytesEn = await export.buildBankStatementPdfBytes(
+      year: 2026,
+      month: 12,
+      isEn: true,
+    );
+    expect(pdfBytesEn.length, greaterThan(500));
+    final excelBytesEn = await export.buildBankStatementExcelBytes(
+      year: 2026,
+      month: 12,
+      isEn: true,
+    );
+    expect(excelBytesEn.length, greaterThan(500));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Beranda dalam English: Hello, Full free balance, Savings badge, Swipe hint
+    expect(find.text('Hello,'), findsOneWidget);
+    expect(find.text('Wallets'), findsOneWidget);
+    expect(find.text('Savings'), findsAtLeastNWidgets(1));
+    expect(find.text('Full free balance'), findsAtLeastNWidgets(1));
+    expect(find.text('Saldo bebas penuh'), findsNothing);
+    expect(
+      find.text('Swipe card up / down to switch wallet'),
+      findsOneWidget,
+    );
+
+    // Buka detail dompet -> semua baris detail berbahasa Inggris
+    await tester.tap(find.byType(PaymentBankCard).last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Opening Balance'), findsOneWidget);
+    expect(find.text('Current Balance (Actual)'), findsOneWidget);
+    expect(find.text('Includes Savings Balance'), findsOneWidget);
+    expect(find.text('Free Balance (Excl. Savings)'), findsOneWidget);
+    expect(find.textContaining('View / Download'), findsOneWidget);
+
+    // Tap tombol ke Bank Statement -> semua label & terbilang berbahasa Inggris
+    await tester.tap(find.textContaining('View / Download'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BankStatementScreen), findsOneWidget);
+    expect(find.text('Bank Statement'), findsOneWidget);
+    expect(find.text('Download PDF'), findsOneWidget);
+    expect(find.text('Download Excel'), findsOneWidget);
+    expect(find.text('Opening Balance'), findsOneWidget);
+    expect(find.text('Closing Balance'), findsOneWidget);
+    expect(find.text('Total Credit (In)'), findsOneWidget);
+    expect(find.text('Total Debit (Out)'), findsOneWidget);
+    expect(find.text('Statement Transactions'), findsOneWidget);
+    expect(find.text('OPENING BALANCE'), findsOneWidget);
+    expect(find.text('Saldo Sebelumnya'), findsNothing);
+    expect(find.text('Daftar Mutasi Rekening'), findsNothing);
+
+    // Pastikan Formatters kembali ke default ID setelah tes selesai
+    Formatters.setEnglish(false);
+    expect(AppLanguage.id.name, 'id');
   });
 }

@@ -8,6 +8,7 @@ import 'package:printing/printing.dart';
 
 import '../core/config/app_config.dart';
 import '../core/utils/formatters.dart';
+import '../core/widgets/payment_bank_card.dart';
 import '../data/models/finance_models.dart';
 import '../data/repositories/finance_repository.dart';
 import 'excel_share_helper.dart';
@@ -89,6 +90,7 @@ class ExportService {
     required String title,
     required String subtitle,
     required DateTime printedAt,
+    required bool isEn,
   }) {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -154,7 +156,9 @@ class ExportService {
                   ),
                 ),
                 pw.Text(
-                  'Dicetak: ${Formatters.dateShort(printedAt)}',
+                  isEn
+                      ? 'Printed: ${Formatters.dateShort(printedAt, isEn: true)}'
+                      : 'Dicetak: ${Formatters.dateShort(printedAt, isEn: false)}',
                   style: const pw.TextStyle(color: _pdfMutedGray, fontSize: 7.3),
                 ),
               ],
@@ -174,7 +178,11 @@ class ExportService {
     );
   }
 
-  pw.Widget _buildEditorialFooter(pw.Context context, DateTime now) {
+  pw.Widget _buildEditorialFooter(
+    pw.Context context,
+    DateTime now, {
+    required bool isEn,
+  }) {
     return pw.Container(
       margin: const pw.EdgeInsets.only(top: 10),
       padding: const pw.EdgeInsets.only(top: 6),
@@ -191,7 +199,9 @@ class ExportService {
             style: const pw.TextStyle(fontSize: 7.6, color: _pdfMutedGray),
           ),
           pw.Text(
-            'Halaman ${context.pageNumber} dari ${context.pagesCount}',
+            isEn
+                ? 'Page ${context.pageNumber} of ${context.pagesCount}'
+                : 'Halaman ${context.pageNumber} dari ${context.pagesCount}',
             style: pw.TextStyle(
               fontSize: 7.6,
               fontWeight: pw.FontWeight.bold,
@@ -301,6 +311,7 @@ class ExportService {
     required DateTime startDate,
     required DateTime endDate,
     int? paymentMethodId,
+    bool isEn = false,
   }) async {
     final normalizedStart = startDate.isAfter(endDate) ? endDate : startDate;
     final normalizedEnd = startDate.isAfter(endDate) ? startDate : endDate;
@@ -308,14 +319,18 @@ class ExportService {
       startDate: normalizedStart,
       endDate: normalizedEnd,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
     final periodLabel =
-        '${Formatters.dateShort(normalizedStart)} - ${Formatters.dateShort(normalizedEnd)}';
+        '${Formatters.dateShort(normalizedStart, isEn: isEn)} - ${Formatters.dateShort(normalizedEnd, isEn: isEn)}';
     return _buildBankStatementExcelFromReport(
       report: report,
       startDate: normalizedStart,
       periodLabel: periodLabel,
-      openingSubtitle: 'Saldo pembuka periode $periodLabel',
+      openingSubtitle: isEn
+          ? 'Opening balance for period $periodLabel'
+          : 'Saldo pembuka periode $periodLabel',
+      isEn: isEn,
     );
   }
 
@@ -324,6 +339,7 @@ class ExportService {
     required DateTime startDate,
     required DateTime endDate,
     int? paymentMethodId,
+    bool isEn = false,
   }) async {
     final normalizedStart = startDate.isAfter(endDate) ? endDate : startDate;
     final normalizedEnd = startDate.isAfter(endDate) ? startDate : endDate;
@@ -331,15 +347,17 @@ class ExportService {
       startDate: normalizedStart,
       endDate: normalizedEnd,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
-    final filename =
-        'Rekening_Koran_${Formatters.isoDate(normalizedStart)}_sd_${Formatters.isoDate(normalizedEnd)}.xlsx';
+    final filename = isEn
+        ? 'Bank_Statement_${Formatters.isoDate(normalizedStart)}_to_${Formatters.isoDate(normalizedEnd)}.xlsx'
+        : 'Rekening_Koran_${Formatters.isoDate(normalizedStart)}_sd_${Formatters.isoDate(normalizedEnd)}.xlsx';
     return saveFileToAppFolder(
       bytes: bytes,
       fileName: filename,
       mimeType:
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      subFolder: 'Rekening Koran',
+      subFolder: isEn ? 'Bank Statement' : 'Rekening Koran',
     );
   }
 
@@ -348,6 +366,7 @@ class ExportService {
     required DateTime startDate,
     required DateTime endDate,
     int? paymentMethodId,
+    bool isEn = false,
   }) async {
     final normalizedStart = startDate.isAfter(endDate) ? endDate : startDate;
     final normalizedEnd = startDate.isAfter(endDate) ? startDate : endDate;
@@ -355,14 +374,17 @@ class ExportService {
       startDate: normalizedStart,
       endDate: normalizedEnd,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
-    final filename =
-        'Rekening_Koran_${Formatters.isoDate(normalizedStart)}_sd_${Formatters.isoDate(normalizedEnd)}.xlsx';
+    final filename = isEn
+        ? 'Bank_Statement_${Formatters.isoDate(normalizedStart)}_to_${Formatters.isoDate(normalizedEnd)}.xlsx'
+        : 'Rekening_Koran_${Formatters.isoDate(normalizedStart)}_sd_${Formatters.isoDate(normalizedEnd)}.xlsx';
     await shareExcelBytes(
       bytes: bytes,
       filename: filename,
-      subject:
-          'Rekening Koran (${Formatters.dateShort(normalizedStart)} - ${Formatters.dateShort(normalizedEnd)})',
+      subject: isEn
+          ? 'Bank Statement (${Formatters.dateShort(normalizedStart, isEn: true)} - ${Formatters.dateShort(normalizedEnd, isEn: true)})'
+          : 'Rekening Koran (${Formatters.dateShort(normalizedStart, isEn: false)} - ${Formatters.dateShort(normalizedEnd, isEn: false)})',
     );
   }
 
@@ -371,6 +393,7 @@ class ExportService {
     required DateTime startDate,
     required DateTime endDate,
     int? paymentMethodId,
+    bool isEn = false,
   }) async {
     final normalizedStart = startDate.isAfter(endDate) ? endDate : startDate;
     final normalizedEnd = startDate.isAfter(endDate) ? startDate : endDate;
@@ -378,18 +401,31 @@ class ExportService {
       startDate: normalizedStart,
       endDate: normalizedEnd,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
     final periodLabel =
-        '${Formatters.dateShort(normalizedStart)} - ${Formatters.dateShort(normalizedEnd)}';
+        '${Formatters.dateShort(normalizedStart, isEn: isEn)} - ${Formatters.dateShort(normalizedEnd, isEn: isEn)}';
+    final accountLabel = report.localizedAccountLabel(isEn: isEn);
     return _buildBankStatementPdfFromReport(
       report: report,
       startDate: normalizedStart,
       endDate: normalizedEnd,
-      docTitle: 'Rekening Koran ${report.accountLabel} - $periodLabel',
-      headerSubtitle: 'MUTASI REKENING  |  ${periodLabel.toUpperCase()}',
-      openingTitle: 'SALDO SEBELUMNYA (AWAL PERIODE)',
-      openingSubtitle: 'Saldo pembuka periode $periodLabel',
-      closingLabel: 'SISA SALDO AKHIR ($periodLabel)',
+      docTitle: isEn
+          ? 'Bank Statement $accountLabel - $periodLabel'
+          : 'Rekening Koran $accountLabel - $periodLabel',
+      headerSubtitle: isEn
+          ? 'ACCOUNT STATEMENT  |  ${periodLabel.toUpperCase()}'
+          : 'MUTASI REKENING  |  ${periodLabel.toUpperCase()}',
+      openingTitle: isEn
+          ? 'OPENING BALANCE (START OF PERIOD)'
+          : 'SALDO SEBELUMNYA (AWAL PERIODE)',
+      openingSubtitle: isEn
+          ? 'Opening balance for period $periodLabel'
+          : 'Saldo pembuka periode $periodLabel',
+      closingLabel: isEn
+          ? 'CLOSING BALANCE ($periodLabel)'
+          : 'SISA SALDO AKHIR ($periodLabel)',
+      isEn: isEn,
     );
   }
 
@@ -398,6 +434,7 @@ class ExportService {
     required DateTime startDate,
     required DateTime endDate,
     int? paymentMethodId,
+    bool isEn = false,
   }) async {
     final normalizedStart = startDate.isAfter(endDate) ? endDate : startDate;
     final normalizedEnd = startDate.isAfter(endDate) ? startDate : endDate;
@@ -405,14 +442,16 @@ class ExportService {
       startDate: normalizedStart,
       endDate: normalizedEnd,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
-    final filename =
-        'Rekening_Koran_${Formatters.isoDate(normalizedStart)}_sd_${Formatters.isoDate(normalizedEnd)}.pdf';
+    final filename = isEn
+        ? 'Bank_Statement_${Formatters.isoDate(normalizedStart)}_to_${Formatters.isoDate(normalizedEnd)}.pdf'
+        : 'Rekening_Koran_${Formatters.isoDate(normalizedStart)}_sd_${Formatters.isoDate(normalizedEnd)}.pdf';
     return saveFileToAppFolder(
       bytes: bytes,
       fileName: filename,
       mimeType: 'application/pdf',
-      subFolder: 'Rekening Koran',
+      subFolder: isEn ? 'Bank Statement' : 'Rekening Koran',
     );
   }
 
@@ -421,6 +460,7 @@ class ExportService {
     required DateTime startDate,
     required DateTime endDate,
     int? paymentMethodId,
+    bool isEn = false,
   }) async {
     final normalizedStart = startDate.isAfter(endDate) ? endDate : startDate;
     final normalizedEnd = startDate.isAfter(endDate) ? startDate : endDate;
@@ -428,9 +468,11 @@ class ExportService {
       startDate: normalizedStart,
       endDate: normalizedEnd,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
-    final filename =
-        'Rekening_Koran_${Formatters.isoDate(normalizedStart)}_sd_${Formatters.isoDate(normalizedEnd)}.pdf';
+    final filename = isEn
+        ? 'Bank_Statement_${Formatters.isoDate(normalizedStart)}_to_${Formatters.isoDate(normalizedEnd)}.pdf'
+        : 'Rekening_Koran_${Formatters.isoDate(normalizedStart)}_sd_${Formatters.isoDate(normalizedEnd)}.pdf';
     await Printing.sharePdf(bytes: bytes, filename: filename);
   }
 
@@ -442,25 +484,39 @@ class ExportService {
     required int year,
     required int month,
     int? paymentMethodId,
+    bool isEn = false,
   }) async {
     final report = await repository.getMonthlyBankStatement(
       year: year,
       month: month,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
     final startDate = DateTime(year, month, 1);
     final endDate = DateTime(year, month + 1, 0);
-    final monthLabel = Formatters.monthYear(year, month);
+    final monthLabel = Formatters.monthYear(year, month, isEn: isEn);
+    final accountLabel = report.localizedAccountLabel(isEn: isEn);
 
     return _buildBankStatementPdfFromReport(
       report: report,
       startDate: startDate,
       endDate: endDate,
-      docTitle: 'Rekening Koran ${report.accountLabel} - $monthLabel',
-      headerSubtitle: 'MUTASI BULANAN  |  ${monthLabel.toUpperCase()}',
-      openingTitle: 'SALDO SEBELUMNYA (AWAL BULAN)',
-      openingSubtitle: 'Saldo pembuka periode $monthLabel',
-      closingLabel: 'SISA SALDO AKHIR PERIODE ${monthLabel.toUpperCase()}',
+      docTitle: isEn
+          ? 'Bank Statement $accountLabel - $monthLabel'
+          : 'Rekening Koran $accountLabel - $monthLabel',
+      headerSubtitle: isEn
+          ? 'MONTHLY STATEMENT  |  ${monthLabel.toUpperCase()}'
+          : 'MUTASI BULANAN  |  ${monthLabel.toUpperCase()}',
+      openingTitle: isEn
+          ? 'OPENING BALANCE (START OF MONTH)'
+          : 'SALDO SEBELUMNYA (AWAL BULAN)',
+      openingSubtitle: isEn
+          ? 'Opening balance for $monthLabel'
+          : 'Saldo pembuka periode $monthLabel',
+      closingLabel: isEn
+          ? 'CLOSING BALANCE FOR ${monthLabel.toUpperCase()}'
+          : 'SISA SALDO AKHIR PERIODE ${monthLabel.toUpperCase()}',
+      isEn: isEn,
     );
   }
 
@@ -470,21 +526,26 @@ class ExportService {
     required int month,
     int? paymentMethodId,
     String? accountSlug,
+    bool isEn = false,
   }) async {
     final bytes = await buildBankStatementPdfBytes(
       year: year,
       month: month,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
-    final slug = (accountSlug ?? 'Semua_Rekening')
+    final fallbackSlug = isEn ? 'All_Wallets' : 'Semua_Dompet';
+    final slug = (accountSlug ?? fallbackSlug)
         .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final mm = month.toString().padLeft(2, '0');
-    final filename = 'Rekening_Koran_${slug}_$year-$mm.pdf';
+    final filename = isEn
+        ? 'Bank_Statement_${slug}_$year-$mm.pdf'
+        : 'Rekening_Koran_${slug}_$year-$mm.pdf';
     return saveFileToAppFolder(
       bytes: bytes,
       fileName: filename,
       mimeType: 'application/pdf',
-      subFolder: 'Rekening Koran',
+      subFolder: isEn ? 'Bank Statement' : 'Rekening Koran',
     );
   }
 
@@ -493,16 +554,21 @@ class ExportService {
     required int month,
     int? paymentMethodId,
     String? accountSlug,
+    bool isEn = false,
   }) async {
     final bytes = await buildBankStatementPdfBytes(
       year: year,
       month: month,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
-    final slug = (accountSlug ?? 'Semua_Rekening')
+    final fallbackSlug = isEn ? 'All_Wallets' : 'Semua_Dompet';
+    final slug = (accountSlug ?? fallbackSlug)
         .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final mm = month.toString().padLeft(2, '0');
-    final filename = 'Rekening_Koran_${slug}_$year-$mm.pdf';
+    final filename = isEn
+        ? 'Bank_Statement_${slug}_$year-$mm.pdf'
+        : 'Rekening_Koran_${slug}_$year-$mm.pdf';
     await Printing.sharePdf(bytes: bytes, filename: filename);
   }
 
@@ -510,18 +576,23 @@ class ExportService {
     required int year,
     required int month,
     int? paymentMethodId,
+    bool isEn = false,
   }) async {
     final report = await repository.getMonthlyBankStatement(
       year: year,
       month: month,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
-    final monthLabel = Formatters.monthYear(year, month);
+    final monthLabel = Formatters.monthYear(year, month, isEn: isEn);
     return _buildBankStatementExcelFromReport(
       report: report,
       startDate: DateTime(year, month, 1),
       periodLabel: monthLabel,
-      openingSubtitle: 'Saldo pembuka periode $monthLabel',
+      openingSubtitle: isEn
+          ? 'Opening balance for $monthLabel'
+          : 'Saldo pembuka periode $monthLabel',
+      isEn: isEn,
     );
   }
 
@@ -531,22 +602,27 @@ class ExportService {
     required int month,
     int? paymentMethodId,
     String? accountSlug,
+    bool isEn = false,
   }) async {
     final bytes = await buildBankStatementExcelBytes(
       year: year,
       month: month,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
-    final slug = (accountSlug ?? 'Semua_Rekening')
+    final fallbackSlug = isEn ? 'All_Wallets' : 'Semua_Dompet';
+    final slug = (accountSlug ?? fallbackSlug)
         .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final mm = month.toString().padLeft(2, '0');
-    final filename = 'Rekening_Koran_${slug}_$year-$mm.xlsx';
+    final filename = isEn
+        ? 'Bank_Statement_${slug}_$year-$mm.xlsx'
+        : 'Rekening_Koran_${slug}_$year-$mm.xlsx';
     return saveFileToAppFolder(
       bytes: bytes,
       fileName: filename,
       mimeType:
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      subFolder: 'Rekening Koran',
+      subFolder: isEn ? 'Bank Statement' : 'Rekening Koran',
     );
   }
 
@@ -555,21 +631,27 @@ class ExportService {
     required int month,
     int? paymentMethodId,
     String? accountSlug,
+    bool isEn = false,
   }) async {
     final bytes = await buildBankStatementExcelBytes(
       year: year,
       month: month,
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
-    final slug = (accountSlug ?? 'Semua_Rekening')
+    final fallbackSlug = isEn ? 'All_Wallets' : 'Semua_Dompet';
+    final slug = (accountSlug ?? fallbackSlug)
         .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final mm = month.toString().padLeft(2, '0');
-    final filename = 'Rekening_Koran_${slug}_$year-$mm.xlsx';
+    final filename = isEn
+        ? 'Bank_Statement_${slug}_$year-$mm.xlsx'
+        : 'Rekening_Koran_${slug}_$year-$mm.xlsx';
     await shareExcelBytes(
       bytes: bytes,
       filename: filename,
-      subject:
-          'Rekening Koran ${accountSlug ?? 'Semua Rekening'} (${Formatters.monthYear(year, month)})',
+      subject: isEn
+          ? 'Bank Statement ${accountSlug ?? 'All Wallets'} (${Formatters.monthYear(year, month, isEn: true)})'
+          : 'Rekening Koran ${accountSlug ?? 'Semua Dompet'} (${Formatters.monthYear(year, month, isEn: false)})',
     );
   }
 
@@ -586,6 +668,7 @@ class ExportService {
     required String openingTitle,
     required String openingSubtitle,
     required String closingLabel,
+    required bool isEn,
   }) async {
     final now = DateTime.now();
     final statementTheme = await _loadPdfTheme();
@@ -596,7 +679,15 @@ class ExportService {
     );
 
     final netDelta = report.totalCredit - report.totalDebit;
-    final terbilangAkhir = Formatters.terbilangRupiah(report.closingBalance);
+    final terbilangAkhir =
+        Formatters.terbilangRupiah(report.closingBalance, isEn: isEn);
+    final accountLabel = report.localizedAccountLabel(isEn: isEn);
+    final localizedType = report.paymentMethod != null
+        ? CardStyleCatalog.localizedCardType(
+            report.paymentMethod!.cardType,
+            isEn: isEn,
+          )
+        : '';
 
     final tableRows = <pw.TableRow>[
       // Header Tabel Calm Deep Emerald (berulang di setiap halaman)
@@ -604,23 +695,37 @@ class ExportService {
         repeat: true,
         decoration: const pw.BoxDecoration(color: _pdfBrandDeep),
         children: [
-          _pdfCell('TANGGAL', color: PdfColors.white, size: 7.5, bold: true),
-          _pdfCell('KETERANGAN', color: PdfColors.white, size: 7.5, bold: true),
+          _pdfCell(
+            isEn ? 'DATE' : 'TANGGAL',
+            color: PdfColors.white,
+            size: 7.5,
+            bold: true,
+          ),
+          _pdfCell(
+            isEn ? 'DESCRIPTION' : 'KETERANGAN',
+            color: PdfColors.white,
+            size: 7.5,
+            bold: true,
+          ),
           _pdfCell('DEBIT',
               align: pw.TextAlign.right,
               color: PdfColors.white,
               size: 7.5,
               bold: true),
-          _pdfCell('KREDIT',
-              align: pw.TextAlign.right,
-              color: PdfColors.white,
-              size: 7.5,
-              bold: true),
-          _pdfCell('SISA SALDO',
-              align: pw.TextAlign.right,
-              color: PdfColors.white,
-              size: 7.5,
-              bold: true),
+          _pdfCell(
+            isEn ? 'CREDIT' : 'KREDIT',
+            align: pw.TextAlign.right,
+            color: PdfColors.white,
+            size: 7.5,
+            bold: true,
+          ),
+          _pdfCell(
+            isEn ? 'BALANCE' : 'SISA SALDO',
+            align: pw.TextAlign.right,
+            color: PdfColors.white,
+            size: 7.5,
+            bold: true,
+          ),
         ],
       ),
       // Baris 1: Saldo Sebelumnya
@@ -725,13 +830,14 @@ class ExportService {
         theme: statementTheme,
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.fromLTRB(26, 26, 26, 24),
-        footer: (context) => _buildEditorialFooter(context, now),
+        footer: (context) => _buildEditorialFooter(context, now, isEn: isEn),
         build: (context) => [
-          // 1. Kop Surat Resmi Rekening Koran
+          // 1. Kop Surat Resmi Rekening Koran / Bank Statement
           _buildEditorialHeader(
-            title: 'REKENING KORAN',
+            title: isEn ? 'BANK STATEMENT' : 'REKENING KORAN',
             subtitle: headerSubtitle,
             printedAt: now,
+            isEn: isEn,
           ),
           pw.SizedBox(height: 12),
 
@@ -752,7 +858,9 @@ class ExportService {
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
-                        'DOMPET KEUANGAN / REKENING',
+                        isEn
+                            ? 'WALLET / ACCOUNT'
+                            : 'DOMPET KEUANGAN / REKENING',
                         style: pw.TextStyle(
                           fontSize: 6.7,
                           fontWeight: pw.FontWeight.bold,
@@ -762,7 +870,7 @@ class ExportService {
                       pw.SizedBox(height: 2),
                       pw.Text(
                         _pdfSafe(
-                          '${report.accountLabel}${report.paymentMethod != null ? ' (${report.paymentMethod!.cardType})' : ''}',
+                          '$accountLabel${report.paymentMethod != null ? ' ($localizedType)' : ''}',
                         ),
                         style: pw.TextStyle(
                           fontSize: 9.8,
@@ -779,7 +887,7 @@ class ExportService {
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
-                        'RENTANG PERIODE',
+                        isEn ? 'STATEMENT PERIOD' : 'RENTANG PERIODE',
                         style: pw.TextStyle(
                           fontSize: 6.7,
                           fontWeight: pw.FontWeight.bold,
@@ -788,7 +896,7 @@ class ExportService {
                       ),
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        '${Formatters.dateShort(startDate)} - ${Formatters.dateShort(endDate)}',
+                        '${Formatters.dateShort(startDate, isEn: isEn)} - ${Formatters.dateShort(endDate, isEn: isEn)}',
                         style: pw.TextStyle(
                           fontSize: 8.8,
                           fontWeight: pw.FontWeight.bold,
@@ -804,7 +912,7 @@ class ExportService {
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       pw.Text(
-                        'MUTASI / SELISIH',
+                        isEn ? 'TRANSACTIONS / NET' : 'MUTASI / SELISIH',
                         style: pw.TextStyle(
                           fontSize: 6.7,
                           fontWeight: pw.FontWeight.bold,
@@ -832,25 +940,25 @@ class ExportService {
           pw.Row(
             children: [
               _buildEditorialSummaryBox(
-                label: 'SALDO SEBELUMNYA',
+                label: isEn ? 'OPENING BALANCE' : 'SALDO SEBELUMNYA',
                 value: Formatters.rupiah(report.openingBalance),
                 valueColor: _pdfBrandDeep,
               ),
               pw.SizedBox(width: 6),
               _buildEditorialSummaryBox(
-                label: 'TOTAL KREDIT (MASUK)',
+                label: isEn ? 'TOTAL CREDIT (IN)' : 'TOTAL KREDIT (MASUK)',
                 value: Formatters.rupiah(report.totalCredit),
                 valueColor: _pdfCreditGreen,
               ),
               pw.SizedBox(width: 6),
               _buildEditorialSummaryBox(
-                label: 'TOTAL DEBIT (KELUAR)',
+                label: isEn ? 'TOTAL DEBIT (OUT)' : 'TOTAL DEBIT (KELUAR)',
                 value: Formatters.rupiah(report.totalDebit),
                 valueColor: _pdfDebitRed,
               ),
               pw.SizedBox(width: 6),
               _buildEditorialSummaryBox(
-                label: 'SISA SALDO AKHIR',
+                label: isEn ? 'CLOSING BALANCE' : 'SISA SALDO AKHIR',
                 value: Formatters.rupiah(report.closingBalance),
                 highlighted: true,
               ),
@@ -869,7 +977,9 @@ class ExportService {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'Catatan: Alokasi dana Tabungan di dalam saldo dompet saat ini',
+                    isEn
+                        ? 'Note: Savings allocation currently held inside wallet balance'
+                        : 'Catatan: Alokasi dana Tabungan di dalam saldo dompet saat ini',
                     style: const pw.TextStyle(fontSize: 8.0, color: _pdfDarkGray),
                   ),
                   pw.Text(
@@ -888,8 +998,10 @@ class ExportService {
 
           // 4. Tabel Rincian Mutasi
           _pdfSectionHeading(
-            'RINCIAN MUTASI REKENING',
-            trailing: 'Kronologis (lama -> terbaru)',
+            isEn ? 'TRANSACTION STATEMENT DETAILS' : 'RINCIAN MUTASI REKENING',
+            trailing: isEn
+                ? 'Chronological (oldest -> newest)'
+                : 'Kronologis (lama -> terbaru)',
           ),
           pw.SizedBox(height: 5),
           pw.Table(
@@ -911,7 +1023,7 @@ class ExportService {
           ),
           pw.SizedBox(height: 14),
 
-          // 5. Ringkasan Sisa Saldo Akhir + TERBILANG
+          // 5. Ringkasan Sisa Saldo Akhir + TERBILANG / IN WORDS
           pw.Container(
             padding: const pw.EdgeInsets.all(12),
             decoration: pw.BoxDecoration(
@@ -955,7 +1067,7 @@ class ExportService {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      'Terbilang : ',
+                      isEn ? 'In Words : ' : 'Terbilang : ',
                       style: pw.TextStyle(
                         fontSize: 8.3,
                         fontWeight: pw.FontWeight.bold,
@@ -975,7 +1087,9 @@ class ExportService {
                 ),
                 pw.SizedBox(height: 5),
                 pw.Text(
-                  'Dokumen ini dibuat otomatis secara luring oleh ${AppConfig.appName} - Copyright © ${now.year} daysheet.id',
+                  isEn
+                      ? 'This document was automatically generated offline by ${AppConfig.appName} - Copyright © ${now.year} daysheet.id'
+                      : 'Dokumen ini dibuat otomatis secara luring oleh ${AppConfig.appName} - Copyright © ${now.year} daysheet.id',
                   style: const pw.TextStyle(fontSize: 7.2, color: _pdfMutedGray),
                 ),
               ],
@@ -993,42 +1107,72 @@ class ExportService {
     required DateTime startDate,
     required String periodLabel,
     required String openingSubtitle,
+    required bool isEn,
   }) {
     final excel = Excel.createExcel();
     final defaultSheet = excel.getDefaultSheet() ?? 'Sheet1';
-    final sheet = excel['Rekening Koran'];
-    if (defaultSheet != 'Rekening Koran') {
+    final sheetName = isEn ? 'Bank Statement' : 'Rekening Koran';
+    final sheet = excel[sheetName];
+    if (defaultSheet != sheetName) {
       excel.delete(defaultSheet);
     }
 
-    sheet.appendRow([TextCellValue('REKENING KORAN - ${AppConfig.appName}')]);
-    sheet.appendRow([TextCellValue('Rekening'), TextCellValue(report.accountLabel)]);
-    sheet.appendRow([TextCellValue('Periode'), TextCellValue(periodLabel)]);
-    sheet.appendRow([TextCellValue('Saldo Sebelumnya'), IntCellValue(report.openingBalance)]);
-    sheet.appendRow([TextCellValue('Total Kredit (Masuk)'), IntCellValue(report.totalCredit)]);
-    sheet.appendRow([TextCellValue('Total Debit (Keluar)'), IntCellValue(report.totalDebit)]);
-    sheet.appendRow([TextCellValue('Sisa Saldo Akhir'), IntCellValue(report.closingBalance)]);
+    final accountLabel = report.localizedAccountLabel(isEn: isEn);
+
     sheet.appendRow([
-      TextCellValue('Terbilang'),
-      TextCellValue(Formatters.terbilangRupiah(report.closingBalance)),
+      TextCellValue(
+        isEn
+            ? 'BANK STATEMENT - ${AppConfig.appName}'
+            : 'REKENING KORAN - ${AppConfig.appName}',
+      ),
+    ]);
+    sheet.appendRow([
+      TextCellValue(isEn ? 'Wallet / Account' : 'Dompet / Rekening'),
+      TextCellValue(accountLabel),
+    ]);
+    sheet.appendRow([
+      TextCellValue(isEn ? 'Period' : 'Periode'),
+      TextCellValue(periodLabel),
+    ]);
+    sheet.appendRow([
+      TextCellValue(isEn ? 'Opening Balance' : 'Saldo Sebelumnya'),
+      IntCellValue(report.openingBalance),
+    ]);
+    sheet.appendRow([
+      TextCellValue(isEn ? 'Total Credit (In)' : 'Total Kredit (Masuk)'),
+      IntCellValue(report.totalCredit),
+    ]);
+    sheet.appendRow([
+      TextCellValue(isEn ? 'Total Debit (Out)' : 'Total Debit (Keluar)'),
+      IntCellValue(report.totalDebit),
+    ]);
+    sheet.appendRow([
+      TextCellValue(isEn ? 'Closing Balance' : 'Sisa Saldo Akhir'),
+      IntCellValue(report.closingBalance),
+    ]);
+    sheet.appendRow([
+      TextCellValue(isEn ? 'In Words' : 'Terbilang'),
+      TextCellValue(
+        Formatters.terbilangRupiah(report.closingBalance, isEn: isEn),
+      ),
     ]);
     sheet.appendRow([TextCellValue('')]);
 
     sheet.appendRow([
-      TextCellValue('Tanggal'),
-      TextCellValue('Keterangan'),
-      TextCellValue('Kategori / Jenis'),
-      TextCellValue('Rekening'),
+      TextCellValue(isEn ? 'Date' : 'Tanggal'),
+      TextCellValue(isEn ? 'Description' : 'Keterangan'),
+      TextCellValue(isEn ? 'Category / Type' : 'Kategori / Jenis'),
+      TextCellValue(isEn ? 'Wallet' : 'Dompet'),
       TextCellValue('Debit (Rp)'),
-      TextCellValue('Kredit (Rp)'),
-      TextCellValue('Sisa Saldo (Rp)'),
+      TextCellValue(isEn ? 'Credit (Rp)' : 'Kredit (Rp)'),
+      TextCellValue(isEn ? 'Balance (Rp)' : 'Sisa Saldo (Rp)'),
     ]);
 
     sheet.appendRow([
       TextCellValue(Formatters.isoDate(startDate)),
-      TextCellValue('SALDO SEBELUMNYA'),
+      TextCellValue(isEn ? 'OPENING BALANCE' : 'SALDO SEBELUMNYA'),
       TextCellValue(openingSubtitle),
-      TextCellValue(report.accountLabel),
+      TextCellValue(accountLabel),
       IntCellValue(0),
       IntCellValue(0),
       IntCellValue(report.openingBalance),
@@ -1055,7 +1199,11 @@ class ExportService {
 
     final encoded = excel.encode();
     if (encoded == null) {
-      throw Exception('Gagal membuat Excel Rekening Koran.');
+      throw Exception(
+        isEn
+            ? 'Failed to generate Bank Statement Excel.'
+            : 'Gagal membuat Excel Rekening Koran.',
+      );
     }
     return Uint8List.fromList(encoded);
   }

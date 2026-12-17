@@ -21,6 +21,7 @@ import '../../core/widgets/sliding_pill_control.dart';
 import '../../core/widgets/user_avatar_widget.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
+import '../../providers/ads_providers.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/custom_card_designs_provider.dart';
 import '../../services/backup_service.dart';
@@ -82,6 +83,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final performanceMode = ref.watch(performanceModeProvider);
     final effectiveLowEnd = ref.watch(effectiveLowEndModeProvider);
     final userProfile = ref.watch(userProfileProvider);
+    final adsFeed = ref.watch(promoAdsProvider).valueOrNull;
+    final hasPromoBanners =
+        adsFeed != null && adsFeed.isOnline && adsFeed.bannerItems.isNotEmpty;
+    final isDark = theme.brightness == Brightness.dark;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final splitHeight = screenW < 360 ? 222.0 : 238.0;
 
     final hPad = ResponsiveLayout.horizontalPadding(context);
     Widget sectionWrap(Widget child) => Padding(
@@ -201,75 +208,319 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ),
-          // Banner iklan horizontal (hanya muncul saat online & server WMS punya promo aktif)
-          const Padding(
-            padding: EdgeInsets.only(top: 6, bottom: 10),
-            child: PromoBannerCarousel(),
-          ),
+          // Bagian Atas: Saat online & ada promo aktif -> tata letak 2 kolom ala Shopee:
+          // KIRI = Banner Iklan Portrait (auto-slide mulus menyambung tanpa pembatas),
+          // KANAN = Kartu Data Utama (Kelola Dompet & Kelola Kategori) setinggi banner.
+          // Saat offline / tidak ada promo -> Data Utama tampil penuh seperti biasa.
           const SizedBox(height: 6),
           sectionWrap(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SectionHeader(
-                  title: s.tr('Data Utama', 'Master Data'),
-                  onDarkBackdrop: true,
-                ),
-                Card(
-                  child: Column(
+            hasPromoBanners
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ListTile(
-                        leading: _SettingsIconBadge(
-                          icon: Icons.account_balance_wallet_rounded,
-                          color: AppColors.primary,
-                        ),
-                        title: Text(
-                          s.tr('Kelola Dompet Keuangan', 'Manage Wallets'),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          s.tr(
-                            'Atur kartu atau rekening aktif serta input saldo awal',
-                            'Configure active cards or accounts and opening balances',
-                          ),
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const _PaymentMethodsManagerPage(),
-                          ),
+                      Expanded(
+                        flex: 45,
+                        child: PromoBannerCarousel(
+                          portraitMode: true,
+                          height: splitHeight,
                         ),
                       ),
-                      const Divider(),
-                      ListTile(
-                        leading: _SettingsIconBadge(
-                          icon: Icons.category_rounded,
-                          color: AppColors.saving,
-                        ),
-                        title: Text(
-                          s.tr('Kelola Kategori', 'Manage Categories'),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          s.tr(
-                            'Atur sub kategori pemasukan',
-                            'Configure income sub-categories',
-                          ),
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const _CategoriesManagerPage(),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 55,
+                        child: SizedBox(
+                          height: splitHeight,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkSurface
+                                  : Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: isDark
+                                    ? AppColors.darkBorder
+                                    : AppColors.lightBorder,
+                              ),
+                              boxShadow: AppColors.floatingCardShadow(context),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? AppColors.darkSurfaceElevated
+                                        : AppColors.skySoftCard,
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: isDark
+                                            ? AppColors.darkBorder
+                                            : AppColors.lightBorder,
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.dashboard_customize_rounded,
+                                        size: 14,
+                                        color: isDark
+                                            ? AppColors.primaryLight
+                                            : AppColors.primary,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          s.tr('Data Utama', 'Master Data'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: isDark
+                                                ? AppColors.primaryLight
+                                                : AppColors.primaryDeep,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Expanded(
+                                  child: InkWell(
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            const _PaymentMethodsManagerPage(),
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 8,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          _SettingsIconBadge(
+                                            icon: Icons
+                                                .account_balance_wallet_rounded,
+                                            color: AppColors.primary,
+                                            size: 34,
+                                            iconSize: 18,
+                                          ),
+                                          const SizedBox(width: 9),
+                                          Expanded(
+                                            child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  s.tr(
+                                                    'Kelola Dompet Keuangan',
+                                                    'Manage Wallets',
+                                                  ),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    height: 1.15,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  s.tr(
+                                                    'Atur kartu & saldo awal',
+                                                    'Cards & opening balance',
+                                                  ),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    height: 1.2,
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.chevron_right_rounded,
+                                            size: 18,
+                                            color: theme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Divider(
+                                  height: 1,
+                                  thickness: 0.8,
+                                  color: isDark
+                                      ? AppColors.darkBorder
+                                      : AppColors.lightBorder,
+                                ),
+                                Expanded(
+                                  child: InkWell(
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            const _CategoriesManagerPage(),
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 8,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          _SettingsIconBadge(
+                                            icon: Icons.category_rounded,
+                                            color: AppColors.saving,
+                                            size: 34,
+                                            iconSize: 18,
+                                          ),
+                                          const SizedBox(width: 9),
+                                          Expanded(
+                                            child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  s.tr(
+                                                    'Kelola Kategori',
+                                                    'Manage Categories',
+                                                  ),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    height: 1.15,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  s.tr(
+                                                    'Atur sub kategori pemasukan',
+                                                    'Income sub-categories',
+                                                  ),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    height: 1.2,
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.chevron_right_rounded,
+                                            size: 18,
+                                            color: theme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _SectionHeader(
+                        title: s.tr('Data Utama', 'Master Data'),
+                        onDarkBackdrop: true,
+                      ),
+                      Card(
+                        child: Column(
+                          children: [
+                            ListTile(
+                              leading: _SettingsIconBadge(
+                                icon: Icons.account_balance_wallet_rounded,
+                                color: AppColors.primary,
+                              ),
+                              title: Text(
+                                s.tr('Kelola Dompet Keuangan', 'Manage Wallets'),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
+                              ),
+                              subtitle: Text(
+                                s.tr(
+                                  'Atur kartu atau rekening aktif serta input saldo awal',
+                                  'Configure active cards or accounts and opening balances',
+                                ),
+                              ),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const _PaymentMethodsManagerPage(),
+                                ),
+                              ),
+                            ),
+                            const Divider(),
+                            ListTile(
+                              leading: _SettingsIconBadge(
+                                icon: Icons.category_rounded,
+                                color: AppColors.saving,
+                              ),
+                              title: Text(
+                                s.tr('Kelola Kategori', 'Manage Categories'),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
+                              ),
+                              subtitle: Text(
+                                s.tr(
+                                  'Atur sub kategori pemasukan',
+                                  'Configure income sub-categories',
+                                ),
+                              ),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const _CategoriesManagerPage(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: 18),
           sectionWrap(
@@ -602,9 +853,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       const Divider(),
                       ListTile(
                         leading: const Icon(Icons.shield_outlined),
-                        title: const Text(
-                          'Privasi & Penyimpanan Lokal',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                        title: Text(
+                          s.tr(
+                            'Privasi & Penyimpanan Lokal',
+                            'Privacy & Local Storage',
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         subtitle: Text(
                           '${s.tr(
@@ -628,6 +882,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _exportExcel() async {
+    final s = ref.read(appStringsProvider);
     setState(() => _busyExport = true);
     try {
       final service = ExportService(ref.read(financeRepositoryProvider));
@@ -636,11 +891,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         () => service.saveExcelToAppFolder(
           startDate: _exportStart,
           endDate: _exportEnd,
+          isEn: s.isEn,
         ),
-        message: 'Menyimpan file Excel...',
+        message: s.tr('Menyimpan file Excel...', 'Saving Excel file...'),
       );
       if (!mounted) return;
-      final s = ref.read(appStringsProvider);
       showActionFeedback(
         ref,
         s.tr(
@@ -653,14 +908,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ref,
         savedFile: saved,
         title: s.tr('Excel Rekening Koran Tersimpan', 'Statement Excel Saved'),
-        shareSubject:
-            'Rekening Koran (${Formatters.dateShort(_exportStart)} - ${Formatters.dateShort(_exportEnd)})',
+        shareSubject: s.tr(
+          'Rekening Koran (${Formatters.dateShort(_exportStart, isEn: false)} - ${Formatters.dateShort(_exportEnd, isEn: false)})',
+          'Bank Statement (${Formatters.dateShort(_exportStart, isEn: true)} - ${Formatters.dateShort(_exportEnd, isEn: true)})',
+        ),
         icon: Icons.table_view_rounded,
       );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal export Excel: $e')),
+          SnackBar(
+            content: Text(
+              s.tr('Gagal export Excel: $e', 'Failed to export Excel: $e'),
+            ),
+          ),
         );
       }
     } finally {
@@ -669,6 +930,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _exportPdf() async {
+    final s = ref.read(appStringsProvider);
     setState(() => _busyExport = true);
     try {
       final service = ExportService(ref.read(financeRepositoryProvider));
@@ -677,11 +939,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         () => service.savePdfToAppFolder(
           startDate: _exportStart,
           endDate: _exportEnd,
+          isEn: s.isEn,
         ),
-        message: 'Menyimpan PDF Rekening Koran...',
+        message: s.tr(
+          'Menyimpan PDF Rekening Koran...',
+          'Saving Bank Statement PDF...',
+        ),
       );
       if (!mounted) return;
-      final s = ref.read(appStringsProvider);
       showActionFeedback(
         ref,
         s.tr(
@@ -694,14 +959,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ref,
         savedFile: saved,
         title: s.tr('PDF Rekening Koran Tersimpan', 'Statement PDF Saved'),
-        shareSubject:
-            'Rekening Koran (${Formatters.dateShort(_exportStart)} - ${Formatters.dateShort(_exportEnd)})',
+        shareSubject: s.tr(
+          'Rekening Koran (${Formatters.dateShort(_exportStart, isEn: false)} - ${Formatters.dateShort(_exportEnd, isEn: false)})',
+          'Bank Statement (${Formatters.dateShort(_exportStart, isEn: true)} - ${Formatters.dateShort(_exportEnd, isEn: true)})',
+        ),
         icon: Icons.picture_as_pdf_rounded,
       );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal export PDF: $e')),
+          SnackBar(
+            content: Text(
+              s.tr('Gagal export PDF: $e', 'Failed to export PDF: $e'),
+            ),
+          ),
         );
       }
     } finally {
@@ -710,15 +981,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _backupDb() async {
+    final s = ref.read(appStringsProvider);
     setState(() => _busyBackup = true);
     try {
       final saved = await runWithGlobalLoading(
         ref,
         () => BackupService.backupDatabase(ref.read(databaseProvider)),
-        message: 'Menyimpan cadangan data...',
+        message: s.tr('Menyimpan cadangan data...', 'Saving data backup...'),
       );
       if (!mounted) return;
-      final s = ref.read(appStringsProvider);
       showActionFeedback(
         ref,
         s.tr(
@@ -737,7 +1008,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal backup database: $e')),
+          SnackBar(
+            content: Text(
+              s.tr('Gagal backup database: $e', 'Failed to backup database: $e'),
+            ),
+          ),
         );
       }
     } finally {
@@ -746,21 +1021,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _restoreDb() async {
+    final s = ref.read(appStringsProvider);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Restore Database?'),
-        content: const Text(
-          'Data saat ini akan diganti dengan data dari file backup .sqlite yang dipilih. Pastikan Anda sudah membuat backup data saat ini bila perlu.',
+        title: Text(s.tr('Pulihkan Data?', 'Restore Database?')),
+        content: Text(
+          s.tr(
+            'Data saat ini akan diganti dengan data dari file backup .sqlite yang dipilih. Pastikan Anda sudah membuat backup data saat ini bila perlu.',
+            'Current data will be replaced with the selected .sqlite backup file. Please back up your current data first if needed.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
+            child: Text(s.tr('Batal', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Pilih File Backup'),
+            child: Text(s.tr('Pilih File Backup', 'Select Backup File')),
           ),
         ],
       ),
@@ -772,12 +1051,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final restored = await runWithGlobalLoading(
         ref,
         () => BackupService.restoreDatabase(ref),
-        message: 'Memulihkan database...',
+        message: s.tr('Memulihkan database...', 'Restoring database...'),
       );
       if (restored && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Database berhasil di-restore! Seluruh data telah diperbarui.'),
+          SnackBar(
+            content: Text(
+              s.tr(
+                'Database berhasil dipulihkan! Seluruh data telah diperbarui.',
+                'Database restored successfully! All data has been updated.',
+              ),
+            ),
           ),
         );
       }
@@ -785,7 +1069,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal restore: $e'),
+            content: Text(
+              s.tr('Gagal memulihkan data: $e', 'Failed to restore: $e'),
+            ),
             backgroundColor: AppColors.expense,
           ),
         );
@@ -848,16 +1134,16 @@ Future<void> showUpdateDialog(BuildContext context, AppUpdateInfo info) {
   );
 }
 
-class _InAppUpdateDialog extends StatefulWidget {
+class _InAppUpdateDialog extends ConsumerStatefulWidget {
   const _InAppUpdateDialog({required this.info});
 
   final AppUpdateInfo info;
 
   @override
-  State<_InAppUpdateDialog> createState() => _InAppUpdateDialogState();
+  ConsumerState<_InAppUpdateDialog> createState() => _InAppUpdateDialogState();
 }
 
-class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
+class _InAppUpdateDialogState extends ConsumerState<_InAppUpdateDialog> {
   bool _downloading = false;
   bool _cancelled = false;
   bool _needsPermission = false;
@@ -954,6 +1240,7 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
   @override
   Widget build(BuildContext context) {
     final info = widget.info;
+    final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final canInApp = UpdateService.canDownloadAndInstallInApp;
@@ -985,7 +1272,10 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Update Tersedia (v${info.latestVersion})',
+                s.tr(
+                  'Update Tersedia (v${info.latestVersion})',
+                  'Update Available (v${info.latestVersion})',
+                ),
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -1000,7 +1290,10 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Terpasang: ${info.formattedCurrentLabel()}  →  ${info.formattedLatestSubLabel()}',
+                s.tr(
+                  'Terpasang: ${info.formattedCurrentLabel(isEn: false)}  →  ${info.formattedLatestSubLabel(isEn: false)}',
+                  'Installed: ${info.formattedCurrentLabel(isEn: true)}  →  ${info.formattedLatestSubLabel(isEn: true)}',
+                ),
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: theme.colorScheme.onSurfaceVariant,
@@ -1031,10 +1324,13 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
                           isDark ? AppColors.primaryLight : AppColors.primary,
                     ),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Data Anda tetap aman (timpa langsung tanpa uninstall).',
-                        style: TextStyle(
+                        s.tr(
+                          'Data Anda tetap aman (timpa langsung tanpa uninstall).',
+                          'Your data stays safe (direct update without uninstalling).',
+                        ),
+                        style: const TextStyle(
                           fontSize: 11.8,
                           fontWeight: FontWeight.w600,
                           height: 1.3,
@@ -1046,9 +1342,10 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
               ),
               if (info.changelog.isNotEmpty && !_downloading) ...[
                 const SizedBox(height: 12),
-                const Text(
-                  'Perubahan baru:',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                Text(
+                  s.tr('Perubahan baru:', "What's new:"),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 13),
                 ),
                 const SizedBox(height: 5),
                 ...info.changelog.map(
@@ -1066,9 +1363,9 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Mengunduh pembaruan...',
-                      style: TextStyle(
+                    Text(
+                      s.tr('Mengunduh pembaruan...', 'Downloading update...'),
+                      style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                       ),
@@ -1101,7 +1398,10 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
                   child: Text(
                     hasKnownTotal
                         ? '${_formatMb(_receivedBytes)} MB / ${_formatMb(_totalBytes)} MB'
-                        : '${_formatMb(_receivedBytes)} MB terunduh...',
+                        : s.tr(
+                            '${_formatMb(_receivedBytes)} MB terunduh...',
+                            '${_formatMb(_receivedBytes)} MB downloaded...',
+                          ),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -1120,9 +1420,12 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
                       color: AppColors.warning.withValues(alpha: 0.35),
                     ),
                   ),
-                  child: const Text(
-                    'File update sudah selesai diunduh! Aktifkan izin "Izinkan dari sumber ini" agar fimo by daysheet dapat memasang pembaruan langsung, lalu tekan "Install Sekarang".',
-                    style: TextStyle(fontSize: 12, height: 1.35),
+                  child: Text(
+                    s.tr(
+                      'File update sudah selesai diunduh! Aktifkan izin "Izinkan dari sumber ini" agar fimo by daysheet dapat memasang pembaruan langsung, lalu tekan "Install Sekarang".',
+                      'Update downloaded! Enable "Allow from this source" so fimo by daysheet can install directly, then tap "Install Now".',
+                    ),
+                    style: const TextStyle(fontSize: 12, height: 1.35),
                   ),
                 ),
               ],
@@ -1137,18 +1440,21 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
                     color: AppColors.income.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.check_circle_rounded,
                         size: 18,
                         color: AppColors.income,
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Unduhan selesai! Jika jendela instalasi belum muncul, tekan "Install Sekarang".',
-                          style: TextStyle(
+                          s.tr(
+                            'Unduhan selesai! Jika jendela instalasi belum muncul, tekan "Install Sekarang".',
+                            'Download complete! If the installer did not open, tap "Install Now".',
+                          ),
+                          style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -1185,38 +1491,40 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
               onPressed: () {
                 setState(() => _cancelled = true);
               },
-              child: const Text('Batal Unduh'),
+              child: Text(s.tr('Batal Unduh', 'Cancel')),
             )
           else ...[
             if (!info.forceUpdate)
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Nanti'),
+                child: Text(s.tr('Nanti', 'Later')),
               ),
             if (_errorMessage != null)
               TextButton(
                 onPressed: () =>
                     UpdateService.openDownloadUrl(info.downloadUrl),
-                child: const Text('Via Browser'),
+                child: Text(s.tr('Via Browser', 'Open Browser')),
               ),
             if (_needsPermission)
               OutlinedButton.icon(
                 onPressed: () => UpdateService.openInstallPermissionSettings(),
                 icon: const Icon(Icons.settings_rounded, size: 16),
-                label: const Text('Buka Izin'),
+                label: Text(s.tr('Buka Izin', 'Open Permission')),
               ),
             if (_downloadedApkPath != null)
               FilledButton.icon(
                 onPressed: () => _launchInstaller(_downloadedApkPath!),
                 icon: const Icon(Icons.install_mobile_rounded, size: 18),
-                label: const Text('Install Sekarang'),
+                label: Text(s.tr('Install Sekarang', 'Install Now')),
               )
             else
               FilledButton.icon(
                 onPressed: _startInAppUpdate,
                 icon: const Icon(Icons.download_rounded, size: 18),
                 label: Text(
-                  canInApp ? 'Perbarui Sekarang' : 'Download Update',
+                  canInApp
+                      ? s.tr('Perbarui Sekarang', 'Update Now')
+                      : s.tr('Unduh Pembaruan', 'Download Update'),
                 ),
               ),
           ],
@@ -1272,16 +1580,19 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
     final balancesAsync = ref.watch(paymentMethodBalancesProvider);
     final hideBalances = ref.watch(hideBalancesProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kelola Dompet Keuangan'),
+        title: Text(s.tr('Kelola Dompet Keuangan', 'Manage Wallets')),
         actions: [
           IconButton(
-            tooltip: hideBalances ? 'Tampilkan Saldo' : 'Sembunyikan Saldo',
+            tooltip: hideBalances
+                ? s.tr('Tampilkan Saldo', 'Show Balance')
+                : s.tr('Sembunyikan Saldo', 'Hide Balance'),
             onPressed: () =>
                 ref.read(hideBalancesProvider.notifier).state = !hideBalances,
             icon: Icon(
@@ -1295,19 +1606,22 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openPaymentMethodForm(context, ref),
         icon: const Icon(Icons.add_card_rounded),
-        label: const Text('Tambah Kartu'),
+        label: Text(s.tr('Tambah Kartu', 'Add Wallet')),
       ),
       body: balancesAsync.when(
         data: (list) {
           if (list.isEmpty) {
-            return const Center(
+            return Center(
               child: Text(
-                'Belum ada kartu/rekening. Tekan + untuk menambah.',
+                s.tr(
+                  'Belum ada kartu/rekening. Tekan + untuk menambah.',
+                  'No wallets yet. Tap + to add one.',
+                ),
               ),
             );
           }
 
-          final totalAll = list.fold<int>(0, (s, b) => s + b.realBalance);
+          final totalAll = list.fold<int>(0, (sum, b) => sum + b.realBalance);
           final isWide = ResponsiveLayout.isTabletOrLarger(context);
 
           return ListView(
@@ -1336,7 +1650,10 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Total Saldo (${list.length} Kartu)',
+                                      s.tr(
+                                        'Total Saldo (${list.length} Kartu)',
+                                        'Total Balance (${list.length} Wallets)',
+                                      ),
                                       style: theme.textTheme.bodySmall?.copyWith(
                                         color:
                                             theme.colorScheme.onSurfaceVariant,
@@ -1364,7 +1681,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                'Tap kartu untuk edit',
+                                s.tr('Tap kartu untuk edit', 'Tap card to edit'),
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
@@ -1462,12 +1779,13 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
       useSafeArea: true,
       builder: (ctx) => Consumer(
         builder: (ctx, sheetRef, _) {
+          final s = sheetRef.watch(appStringsProvider);
           final savedCustomDesigns = sheetRef.watch(customCardDesignsProvider);
           return StatefulBuilder(
             builder: (ctx, setSheetState) {
               final previewPreset = CardStyleCatalog.byId(selectedStyle);
               final previewName = nameCtrl.text.trim().isEmpty
-                  ? 'Nama Kartu / Rekening'
+                  ? s.tr('Nama Kartu / Rekening', 'Wallet / Card Name')
                   : nameCtrl.text.trim();
               final previewBal = Formatters.parseRupiah(initBalCtrl.text);
 
@@ -1646,8 +1964,8 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                           children: [
                             Text(
                               existing == null
-                                  ? 'Tambah Dompet Keuangan'
-                                  : 'Edit Dompet Keuangan',
+                                  ? s.tr('Tambah Dompet Keuangan', 'Add Wallet')
+                                  : s.tr('Edit Dompet Keuangan', 'Edit Wallet'),
                               style: Theme.of(ctx)
                                   .textTheme
                                   .titleMedium
@@ -1685,10 +2003,10 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
-                                    'Pilih Desain Kartu',
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.w700),
+                                  Text(
+                                    s.tr('Pilih Desain Kartu', 'Select Card Design'),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700),
                                   ),
                                   TextButton.icon(
                                     style: TextButton.styleFrom(
@@ -1711,8 +2029,8 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                           ),
                                     label: Text(
                                       pickingGallery
-                                          ? 'Memuat...'
-                                          : 'Gambar Galeri',
+                                          ? s.tr('Memuat...', 'Loading...')
+                                          : s.tr('Gambar Galeri', 'Gallery Image'),
                                     ),
                                   ),
                                 ],
@@ -1830,9 +2148,10 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                               const SizedBox(height: 14),
 
                               // 2. Jenis Kartu (Debit, Tabungan, E-Wallet, Tunai, Kredit, Investasi)
-                              const Text(
-                                'Jenis Kartu / Akun',
-                                style: TextStyle(fontWeight: FontWeight.w700),
+                              Text(
+                                s.tr('Jenis Kartu / Akun', 'Wallet / Card Type'),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
                               ),
                               const SizedBox(height: 6),
                               Wrap(
@@ -1840,7 +2159,12 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                 runSpacing: 6,
                                 children: CardStyleCatalog.cardTypes.map((t) {
                                   return ChoiceChip(
-                                    label: Text(t),
+                                    label: Text(
+                                      CardStyleCatalog.localizedCardType(
+                                        t,
+                                        isEn: s.isEn,
+                                      ),
+                                    ),
                                     selected: selectedType == t,
                                     onSelected: (_) =>
                                         setSheetState(() => selectedType = t),
@@ -1850,13 +2174,20 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                               const SizedBox(height: 14),
 
                               // 3. Kustomisasi Logo / Tulisan Pojok Kanan Bawah (berlaku untuk SEMUA kartu)
-                              const Text(
-                                'Logo / Tulisan Pojok Kanan Bawah (Opsional)',
-                                style: TextStyle(fontWeight: FontWeight.w700),
+                              Text(
+                                s.tr(
+                                  'Logo / Tulisan Pojok Kanan Bawah (Opsional)',
+                                  'Bottom-Right Logo / Text (Optional)',
+                                ),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Pilih VISA, Mastercard, DEBIT, nama e-wallet, atau ketik label sendiri.',
+                                s.tr(
+                                  'Pilih VISA, Mastercard, DEBIT, nama e-wallet, atau ketik label sendiri.',
+                                  'Pick VISA, Mastercard, DEBIT, e-wallet name, or type your own label.',
+                                ),
                                 style: Theme.of(ctx)
                                     .textTheme
                                     .bodySmall
@@ -1871,7 +2202,12 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                     Padding(
                                       padding: const EdgeInsets.only(right: 6),
                                       child: ChoiceChip(
-                                        label: const Text('Ikuti Template'),
+                                        label: Text(
+                                          s.tr(
+                                            'Ikuti Template',
+                                            'Follow Template',
+                                          ),
+                                        ),
                                         visualDensity: VisualDensity.compact,
                                         selected:
                                             badgeLabelCtrl.text.trim().isEmpty,
@@ -1900,7 +2236,9 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                     Padding(
                                       padding: const EdgeInsets.only(right: 6),
                                       child: ChoiceChip(
-                                        label: const Text('Tanpa Badge'),
+                                        label: Text(
+                                          s.tr('Tanpa Badge', 'No Badge'),
+                                        ),
                                         visualDensity: VisualDensity.compact,
                                         selected: badgeLabelCtrl.text
                                                 .trim()
@@ -1919,9 +2257,14 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                 textCapitalization:
                                     TextCapitalization.characters,
                                 decoration: InputDecoration(
-                                  labelText: 'Teks / Logo Kanan Bawah Custom',
-                                  hintText:
-                                      'VISA, MASTERCARD, DEBIT, OVO, DANA, atau lainnya',
+                                  labelText: s.tr(
+                                    'Teks / Logo Kanan Bawah Custom',
+                                    'Custom Bottom-Right Text / Logo',
+                                  ),
+                                  hintText: s.tr(
+                                    'VISA, MASTERCARD, DEBIT, OVO, DANA, atau lainnya',
+                                    'VISA, MASTERCARD, DEBIT, OVO, DANA, or custom',
+                                  ),
                                   suffixIcon: badgeLabelCtrl.text.isEmpty
                                       ? null
                                       : IconButton(
@@ -1938,14 +2281,19 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                               TextFormField(
                                 controller: nameCtrl,
                                 textCapitalization: TextCapitalization.words,
-                                decoration: const InputDecoration(
-                                  labelText: 'Nama Dompet Keuangan',
-                                  hintText:
-                                      'Contoh: blu by BCA, Bank BCA, GoPay',
+                                decoration: InputDecoration(
+                                  labelText: s.tr(
+                                    'Nama Dompet Keuangan',
+                                    'Wallet Name',
+                                  ),
+                                  hintText: s.tr(
+                                    'Contoh: blu by BCA, Bank BCA, GoPay',
+                                    'e.g. Bank BCA, Mandiri, GoPay',
+                                  ),
                                 ),
                                 onChanged: (_) => setSheetState(() {}),
                                 validator: (v) => v == null || v.trim().isEmpty
-                                    ? 'Wajib diisi'
+                                    ? s.tr('Wajib diisi', 'Required')
                                     : null,
                               ),
                               const SizedBox(height: 12),
@@ -1955,8 +2303,9 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                 inputFormatters: [
                                   ThousandsSeparatorInputFormatter(),
                                 ],
-                                decoration: const InputDecoration(
-                                  labelText: 'Saldo Awal',
+                                decoration: InputDecoration(
+                                  labelText:
+                                      s.tr('Saldo Awal', 'Opening Balance'),
                                   prefixText: 'Rp ',
                                 ),
                                 onChanged: (_) => setSheetState(() {}),
@@ -1970,27 +2319,37 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                     initialDate: initDate,
                                     firstDate: DateTime(2000),
                                     lastDate: DateTime(2100),
-                                    locale: const Locale('id', 'ID'),
+                                    locale: s.locale,
                                   );
                                   if (picked != null) {
                                     setSheetState(() => initDate = picked);
                                   }
                                 },
                                 child: InputDecorator(
-                                  decoration: const InputDecoration(
-                                    labelText: 'Tanggal Acuan Saldo Awal',
-                                    prefixIcon:
-                                        Icon(Icons.calendar_today_rounded),
+                                  decoration: InputDecoration(
+                                    labelText: s.tr(
+                                      'Tanggal Acuan Saldo Awal',
+                                      'Opening Balance Date',
+                                    ),
+                                    prefixIcon: const Icon(
+                                      Icons.calendar_today_rounded,
+                                    ),
                                   ),
-                                  child: Text(Formatters.dateShort(initDate)),
+                                  child: Text(
+                                    Formatters.dateShort(
+                                      initDate,
+                                      isEn: s.isEn,
+                                    ),
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 14),
 
                               // 5. Ikon Kecil di Pojok Kartu
-                              const Text(
-                                'Ikon Kartu',
-                                style: TextStyle(fontWeight: FontWeight.w700),
+                              Text(
+                                s.tr('Ikon Kartu', 'Card Icon'),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
                               ),
                               const SizedBox(height: 6),
                               Wrap(
@@ -2038,7 +2397,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                 },
                                 icon: const Icon(Icons.delete_outline_rounded,
                                     size: 18),
-                                label: const Text('Hapus'),
+                                label: Text(s.tr('Hapus', 'Delete')),
                               ),
                               const SizedBox(width: 10),
                             ],
@@ -2132,9 +2491,11 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                   if (ctx.mounted) Navigator.pop(ctx);
                                 },
                                 icon: const Icon(Icons.check_rounded),
-                                label: Text(existing == null
-                                    ? 'Simpan Kartu'
-                                    : 'Simpan Perubahan'),
+                                label: Text(
+                                  existing == null
+                                      ? s.tr('Simpan Kartu', 'Save Wallet')
+                                      : s.tr('Simpan Perubahan', 'Save Changes'),
+                                ),
                               ),
                             ),
                           ],
@@ -2160,7 +2521,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
   }
 }
 
-class _ManagedCardItem extends StatelessWidget {
+class _ManagedCardItem extends ConsumerWidget {
   const _ManagedCardItem({
     required this.summary,
     required this.hideBalances,
@@ -2172,7 +2533,8 @@ class _ManagedCardItem extends StatelessWidget {
   final VoidCallback onEdit;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
     final pm = summary.paymentMethod;
     final theme = Theme.of(context);
     return Column(
@@ -2199,7 +2561,10 @@ class _ManagedCardItem extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Saldo awal ${Formatters.rupiah(pm.initialBalance)} (${pm.initialBalanceDate})',
+                  s.tr(
+                    'Saldo awal ${Formatters.rupiah(pm.initialBalance)} (${pm.initialBalanceDate})',
+                    'Opening balance ${Formatters.rupiah(pm.initialBalance)} (${pm.initialBalanceDate})',
+                  ),
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -2211,7 +2576,7 @@ class _ManagedCardItem extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   child: Text(
-                    'Ubah Desain',
+                    s.tr('Ubah Desain', 'Edit Design'),
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: theme.colorScheme.primary,
@@ -2310,7 +2675,13 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
     return asyncCats.when(
       data: (list) {
         if (list.isEmpty) {
-          return const Center(child: Text('Belum ada kategori.'));
+          return Center(
+            child: Text(
+              ref
+                  .watch(appStringsProvider)
+                  .tr('Belum ada kategori.', 'No categories yet.'),
+            ),
+          );
         }
         return ListView.separated(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
@@ -2364,11 +2735,16 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
             ? 0xFF10B981
             : (expenseSubType == 'needs' ? 0xFF2563EB : 0xFFF59E0B));
 
+    final s = ref.read(appStringsProvider);
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(existing == null ? 'Tambah Kategori' : 'Edit Kategori'),
+          title: Text(
+            existing == null
+                ? s.tr('Tambah Kategori', 'Add Category')
+                : s.tr('Edit Kategori', 'Edit Category'),
+          ),
           content: SingleChildScrollView(
             child: Form(
               key: formKey,
@@ -2379,15 +2755,18 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
                   TextFormField(
                     controller: nameCtrl,
                     textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Nama Kategori',
+                    decoration: InputDecoration(
+                      labelText: s.tr('Nama Kategori', 'Category Name'),
                     ),
-                    validator: (v) =>
-                        v == null || v.trim().isEmpty ? 'Wajib diisi' : null,
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? s.tr('Wajib diisi', 'Required')
+                        : null,
                   ),
                   const SizedBox(height: 14),
-                  const Text('Pilih Ikon:',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  Text(
+                    s.tr('Pilih Ikon:', 'Select Icon:'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
@@ -2421,8 +2800,10 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
                     }).toList(),
                   ),
                   const SizedBox(height: 14),
-                  const Text('Pilih Warna:',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  Text(
+                    s.tr('Pilih Warna:', 'Select Color:'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
@@ -2474,11 +2855,11 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
                   );
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
-                child: const Text('Hapus'),
+                child: Text(s.tr('Hapus', 'Delete')),
               ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(s.tr('Batal', 'Cancel')),
             ),
             FilledButton(
               onPressed: () async {
@@ -2514,7 +2895,7 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('Simpan'),
+              child: Text(s.tr('Simpan', 'Save')),
             ),
           ],
         ),
@@ -2527,21 +2908,25 @@ class _SettingsIconBadge extends StatelessWidget {
   const _SettingsIconBadge({
     required this.icon,
     required this.color,
+    this.size = 40,
+    this.iconSize = 21,
   });
 
   final IconData icon;
   final Color color;
+  final double size;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 40,
-      height: 40,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(size * 0.32),
       ),
-      child: Icon(icon, color: color, size: 21),
+      child: Icon(icon, color: color, size: iconSize),
     );
   }
 }

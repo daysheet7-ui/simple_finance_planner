@@ -116,16 +116,19 @@ class _HomeAccountsConfigScreenState
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Tampilkan Saldo',
-                                  style: TextStyle(
+                                Text(
+                                  s.tr('Tampilkan Saldo', 'Show Balance'),
+                                  style: const TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 15,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Berlaku untuk semua dompet & kartu Anda',
+                                  s.tr(
+                                    'Berlaku untuk semua dompet & kartu Anda',
+                                    'Applies to all your wallets & cards',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: Theme.of(context)
@@ -210,7 +213,10 @@ class _HomeAccountsConfigScreenState
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
-                                      tab.$1,
+                                      CardStyleCatalog.localizedCardType(
+                                        tab.$1,
+                                        isEn: s.isEn,
+                                      ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -242,7 +248,10 @@ class _HomeAccountsConfigScreenState
                       children: [
                         Expanded(
                           child: Text(
-                            '${selected.length} dompet yang Anda pilih akan ditampilkan di Beranda.',
+                            s.tr(
+                              '${selected.length} dompet yang Anda pilih akan ditampilkan di Beranda.',
+                              '${selected.length} selected wallets will appear on Home.',
+                            ),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: Theme.of(context)
@@ -267,8 +276,8 @@ class _HomeAccountsConfigScreenState
                           },
                           child: Text(
                             selected.length == balances.length
-                                ? 'Sisakan 1'
-                                : 'Pilih Semua',
+                                ? s.tr('Sisakan 1', 'Keep 1')
+                                : s.tr('Pilih Semua', 'Select All'),
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -277,8 +286,11 @@ class _HomeAccountsConfigScreenState
                     const SizedBox(height: 6),
                     Text(
                       _selectedTab == 'Semua'
-                          ? 'Semua Dompet Keuangan'
-                          : 'Kategori $_selectedTab',
+                          ? s.tr('Semua Dompet Keuangan', 'All Wallets')
+                          : s.tr(
+                              'Kategori $_selectedTab',
+                              '${CardStyleCatalog.localizedCardType(_selectedTab, isEn: true)} Category',
+                            ),
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
@@ -300,7 +312,10 @@ class _HomeAccountsConfigScreenState
                         ),
                         child: Center(
                           child: Text(
-                            'Belum ada dompet bertipe $_selectedTab.',
+                            s.tr(
+                              'Belum ada dompet bertipe $_selectedTab.',
+                              'No ${CardStyleCatalog.localizedCardType(_selectedTab, isEn: true)} wallets yet.',
+                            ),
                             style: TextStyle(
                               color: Theme.of(context)
                                   .colorScheme
@@ -383,7 +398,10 @@ class _HomeAccountsConfigScreenState
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            '${pm.cardType} • Sejak ${pm.initialBalanceDate}',
+                                            s.tr(
+                                              '${pm.cardType} • Sejak ${pm.initialBalanceDate}',
+                                              '${CardStyleCatalog.localizedCardType(pm.cardType, isEn: true)} • Since ${pm.initialBalanceDate}',
+                                            ),
                                             style: TextStyle(
                                               fontSize: 11.5,
                                               color: Theme.of(context)
@@ -466,26 +484,32 @@ class _HomeAccountsConfigScreenState
                               await ref
                                   .read(pinnedHomeAccountIdsProvider.notifier)
                                   .setPinnedIds(saveSet);
-                              if (context.mounted) {
-                                Navigator.of(context).pop();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                        'Tampilan dompet di Beranda disimpan'),
-                                  ),
-                                );
-                              }
-                            },
-                      child: const Text('Simpan'),
+                                if (context.mounted) {
+                                  Navigator.of(context).pop();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        s.tr(
+                                          'Tampilan dompet di Beranda disimpan',
+                                          'Home wallet display saved',
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        child: Text(s.tr('Simpan', 'Save')),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          );
-        },
-        loading: () => const Center(child: FimoLogoLoader(width: 88)),
-        error: (e, _) => Center(child: Text('Gagal memuat: $e')),
+              ],
+            );
+          },
+          loading: () => const Center(child: FimoLogoLoader(width: 88)),
+          error: (e, _) => Center(
+            child: Text(s.tr('Gagal memuat: $e', 'Failed to load: $e')),
+          ),
       ),
     );
   }

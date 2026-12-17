@@ -227,13 +227,37 @@ class CardStyleCatalog {
     return presets.first;
   }
 
+  static String localizedCardType(String cardType, {required bool isEn}) {
+    if (!isEn) return cardType;
+    switch (cardType.trim().toLowerCase()) {
+      case 'semua':
+        return 'All';
+      case 'debit':
+        return 'Debit';
+      case 'tabungan':
+        return 'Savings';
+      case 'e-wallet':
+      case 'dompet digital':
+        return 'E-Wallet';
+      case 'tunai':
+        return 'Cash';
+      case 'kredit':
+        return 'Credit';
+      case 'investasi':
+        return 'Investment';
+      default:
+        return cardType;
+    }
+  }
+
   static String resolveTopLabel({
     required String cardType,
     String? customTopLabel,
+    bool isEn = false,
   }) {
     final custom = customTopLabel?.trim() ?? '';
     if (custom.isNotEmpty) return custom;
-    return cardType;
+    return localizedCardType(cardType, isEn: isEn);
   }
 
   static String resolveBadgeLabel({
@@ -241,17 +265,23 @@ class CardStyleCatalog {
     required String cardType,
     String? customBadgeLabel,
     bool hasCustomImage = false,
+    bool isEn = false,
   }) {
     final custom = customBadgeLabel?.trim() ?? '';
     if (custom.isNotEmpty) return custom.toUpperCase();
     if (hasCustomImage) {
-      return cardType.trim().isEmpty ? 'CUSTOM' : cardType.trim().toUpperCase();
+      return cardType.trim().isEmpty
+          ? 'CUSTOM'
+          : localizedCardType(cardType, isEn: isEn).toUpperCase();
     }
     final showNetworkCircles = preset.showMasterCircles &&
         preset.showChip &&
         cardType.toLowerCase() != 'tunai' &&
         cardType.toLowerCase() != 'e-wallet';
     if (showNetworkCircles) return 'MASTERCARD';
+    if (isEn && preset.badgeLabel.toUpperCase() == 'TUNAI') {
+      return 'CASH';
+    }
     return preset.badgeLabel;
   }
 
@@ -303,6 +333,8 @@ class PaymentBankCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isEn = Localizations.maybeLocaleOf(context)?.languageCode == 'en' ||
+        Formatters.isEnglish;
     final preset = CardStyleCatalog.byId(cardStyleId);
     final customImageWidget = card_img.buildCustomCardImageWidget(
       customImagePath,
@@ -315,12 +347,14 @@ class PaymentBankCard extends StatelessWidget {
     final effectiveTopLabel = CardStyleCatalog.resolveTopLabel(
       cardType: cardType,
       customTopLabel: topLabel,
+      isEn: isEn,
     );
     final effectiveBadge = CardStyleCatalog.resolveBadgeLabel(
       preset: preset,
       cardType: cardType,
       customBadgeLabel: badgeLabel,
       hasCustomImage: customImageWidget != null,
+      isEn: isEn,
     );
 
     final balanceText =
@@ -521,10 +555,16 @@ class PaymentBankCard extends StatelessWidget {
                               const SizedBox(height: 2),
                               Text(
                                 savingAllocated > 0
-                                    ? (hideBalance
-                                        ? 'Termasuk Saving •••••'
-                                        : 'Termasuk Saving ${Formatters.rupiah(savingAllocated)}')
-                                    : 'Saldo bebas penuh',
+                                    ? (isEn
+                                        ? (hideBalance
+                                            ? 'Includes Savings •••••'
+                                            : 'Includes Savings ${Formatters.rupiah(savingAllocated)}')
+                                        : (hideBalance
+                                            ? 'Termasuk Tabungan •••••'
+                                            : 'Termasuk Tabungan ${Formatters.rupiah(savingAllocated)}'))
+                                    : (isEn
+                                        ? 'Full free balance'
+                                        : 'Saldo bebas penuh'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

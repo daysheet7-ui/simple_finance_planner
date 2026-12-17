@@ -329,7 +329,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Halo,',
+                          ref.watch(appStringsProvider).tr('Halo,', 'Hello,'),
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: Colors.white.withValues(alpha: 0.86),
                             fontWeight: FontWeight.w600,
@@ -413,7 +413,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           },
         ),
         IconButton(
-          tooltip: 'Pengaturan',
+          tooltip: ref.watch(appStringsProvider).tr('Pengaturan', 'Settings'),
           onPressed: () => ref.read(selectedNavIndexProvider.notifier).state = 3,
           icon: const Icon(
             Icons.settings_outlined,
@@ -762,8 +762,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     child: Center(
                       child: Text(
                         _selectedAccountTab == 'Semua'
-                            ? 'Belum ada dompet keuangan aktif. Tambahkan di Pengaturan.'
-                            : 'Tidak ada dompet bertipe $_selectedAccountTab.',
+                            ? s.tr(
+                                'Belum ada dompet keuangan aktif. Tambahkan di Pengaturan.',
+                                'No active wallets yet. Add one in Settings.',
+                              )
+                            : s.tr(
+                                'Tidak ada dompet bertipe $_selectedAccountTab.',
+                                'No ${CardStyleCatalog.localizedCardType(_selectedAccountTab, isEn: true)} wallets found.',
+                              ),
                         style: TextStyle(
                           fontSize: 12.5,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -773,7 +779,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   )
                 else ...[
                   StackedBankCardDeck(
-                    key: ValueKey(_selectedAccountTab),
+                    key: ValueKey('${_selectedAccountTab}_${s.isEn}'),
                     balances: visibleList,
                     hideBalances: hideBalances,
                     onCardTap: (b) => _showPaymentBalanceDetail(context, b),
@@ -789,13 +795,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          'Geser kartu ke atas / bawah untuk ganti kartu',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant,
+                        Flexible(
+                          child: Text(
+                            s.tr(
+                              'Geser kartu ke atas / bawah untuk ganti kartu',
+                              'Swipe card up / down to switch wallet',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color:
+                                  Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ],
@@ -872,7 +885,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     bool hideBalances,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final totalReal = balances.fold<int>(0, (s, b) => s + b.realBalance);
+    final s = ref.read(appStringsProvider);
+    final totalReal = balances.fold<int>(0, (sum, b) => sum + b.realBalance);
 
     showModalBottomSheet<void>(
       context: context,
@@ -902,9 +916,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Semua Dompet Keuangan',
-                          style: TextStyle(
+                        Text(
+                          s.tr('Semua Dompet Keuangan', 'All Wallets'),
+                          style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w800,
                             fontSize: 17,
@@ -913,8 +927,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         const SizedBox(height: 2),
                         Text(
                           hideBalances
-                              ? 'Total Saldo: Rp ••••••• (${balances.length} dompet)'
-                              : 'Total Saldo: ${Formatters.rupiah(totalReal)} (${balances.length} dompet)',
+                              ? s.tr(
+                                  'Total Saldo: Rp ••••••• (${balances.length} dompet)',
+                                  'Total Balance: Rp ••••••• (${balances.length} wallets)',
+                                )
+                              : s.tr(
+                                  'Total Saldo: ${Formatters.rupiah(totalReal)} (${balances.length} dompet)',
+                                  'Total Balance: ${Formatters.rupiah(totalReal)} (${balances.length} wallets)',
+                                ),
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 12.5,
@@ -1018,7 +1038,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 label: Text('$activeCatFilterCount'),
                 child: IconButton(
                   visualDensity: VisualDensity.compact,
-                  tooltip: 'Filter Kategori',
+                  tooltip: ref
+                      .watch(appStringsProvider)
+                      .tr('Filter Kategori', 'Category Filter'),
                   icon: Icon(
                     Icons.tune_rounded,
                     size: 19,
@@ -1064,7 +1086,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     start: filter.startDate,
                     end: filter.endDate,
                   ),
-                  locale: const Locale('id', 'ID'),
+                  locale: ref.read(appStringsProvider).locale,
                 );
                 if (picked != null) {
                   ref.read(dashboardFilterProvider.notifier).state =
@@ -1076,7 +1098,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               },
               icon: const Icon(Icons.date_range_rounded, size: 17),
               label: Text(
-                '${Formatters.dateShort(filter.startDate)} - ${Formatters.dateShort(filter.endDate)}',
+                '${Formatters.dateShort(filter.startDate, isEn: ref.watch(appStringsProvider).isEn)} - ${Formatters.dateShort(filter.endDate, isEn: ref.watch(appStringsProvider).isEn)}',
               ),
             )
           else if (filter.timeMode == DashboardTimeFilterMode.monthYear)
@@ -1114,6 +1136,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         Formatters.monthYear(
                           filter.selectedYear,
                           filter.selectedMonth,
+                          isEn: ref.watch(appStringsProvider).isEn,
                         ),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w800,
@@ -1493,9 +1516,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ),
           if (rows.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Belum ada dompet keuangan.'),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                s.tr('Belum ada dompet keuangan.', 'No wallets yet.'),
+              ),
             )
           else ...[
             ...rows.asMap().entries.map((entry) {
@@ -1942,13 +1967,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     BuildContext context,
     DashboardFilter filter,
   ) async {
+    final s = ref.read(appStringsProvider);
     var tempYear = filter.selectedYear;
     var tempMonth = filter.selectedMonth;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
-          title: const Text('Pilih Bulan & Tahun'),
+          title: Text(s.tr('Pilih Bulan & Tahun', 'Select Month & Year')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1980,7 +2006,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   final m = idx + 1;
                   final selected = m == tempMonth;
                   return ChoiceChip(
-                    label: Text(Formatters.monthName(m).substring(0, 3)),
+                    label: Text(
+                      Formatters.monthName(m, isEn: s.isEn).substring(0, 3),
+                    ),
                     selected: selected,
                     onSelected: (_) => setModalState(() => tempMonth = m),
                   );
@@ -1991,7 +2019,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(s.tr('Batal', 'Cancel')),
             ),
             FilledButton(
               onPressed: () {
@@ -2002,7 +2030,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 );
                 Navigator.pop(ctx);
               },
-              child: const Text('Terapkan'),
+              child: Text(s.tr('Terapkan', 'Apply')),
             ),
           ],
         ),
@@ -2192,7 +2220,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       );
                       Navigator.pop(ctx);
                     },
-                    child: const Text('Terapkan Filter'),
+                    child: Text(
+                      ref
+                          .read(appStringsProvider)
+                          .tr('Terapkan Filter', 'Apply Filter'),
+                    ),
                   ),
                 ],
               ),
@@ -2208,6 +2240,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     PaymentMethodBalanceSummary b,
   ) {
     final theme = Theme.of(context);
+    final s = ref.read(appStringsProvider);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -2232,24 +2265,33 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             const SizedBox(height: 16),
             _DetailMoneyRow(
-              label: 'Saldo Awal (${b.paymentMethod.initialBalanceDate})',
+              label: s.tr(
+                'Saldo Awal (${b.paymentMethod.initialBalanceDate})',
+                'Opening Balance (${b.paymentMethod.initialBalanceDate})',
+              ),
               value: Formatters.rupiah(b.paymentMethod.initialBalance),
             ),
             const SizedBox(height: 8),
             _DetailMoneyRow(
-              label: 'Saldo Berjalan (Real)',
+              label: s.tr('Saldo Berjalan (Real)', 'Current Balance (Actual)'),
               value: Formatters.rupiah(b.realBalance),
               isBold: true,
             ),
             const SizedBox(height: 6),
             _DetailMoneyRow(
-              label: 'Di Dalamnya Ada Uang Saving',
+              label: s.tr(
+                'Di Dalamnya Ada Uang Tabungan',
+                'Includes Savings Balance',
+              ),
               value: Formatters.rupiah(b.totalSavingAllocated),
               valueColor: AppColors.saving,
             ),
             const SizedBox(height: 6),
             _DetailMoneyRow(
-              label: 'Saldo Bebas (Di Luar Saving)',
+              label: s.tr(
+                'Saldo Bebas (Di Luar Tabungan)',
+                'Free Balance (Excl. Savings)',
+              ),
               value: Formatters.rupiah(b.freeBalance),
               valueColor:
                   b.freeBalance >= 0 ? AppColors.income : AppColors.expense,
@@ -2259,13 +2301,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               const Divider(),
               const SizedBox(height: 10),
               Text(
-                'Rincian Uang Saving di ${b.paymentMethod.name}:',
+                s.tr(
+                  'Rincian Uang Tabungan di ${b.paymentMethod.name}:',
+                  'Savings Breakdown in ${b.paymentMethod.name}:',
+                ),
                 style: theme.textTheme.labelLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               ...b.savingBreakdowns.map(
-                (s) => Padding(
+                (sb) => Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2274,14 +2319,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         children: [
                           RoosterBankIcon(
                             size: 16,
-                            color: Color(s.goal.colorHex),
+                            color: Color(sb.goal.colorHex),
                           ),
                           const SizedBox(width: 8),
-                          Text(s.goal.name),
+                          Text(sb.goal.name),
                         ],
                       ),
                       Text(
-                        Formatters.rupiah(s.amount),
+                        Formatters.rupiah(sb.amount),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ],
@@ -2303,7 +2348,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 );
               },
               icon: const Icon(Icons.receipt_long_rounded, size: 18),
-              label: Text('Lihat / Unduh Rekening Koran ${b.paymentMethod.name}'),
+              label: Text(
+                s.tr(
+                  'Lihat / Unduh Rekening Koran ${b.paymentMethod.name}',
+                  'View / Download ${b.paymentMethod.name} Bank Statement',
+                ),
+              ),
             ),
             const SizedBox(height: 10),
           ],

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../core/performance/device_performance.dart';
+import '../core/utils/formatters.dart';
 import '../data/database/app_database.dart';
 import '../data/models/finance_models.dart';
 import '../data/repositories/finance_repository.dart';
@@ -178,13 +179,16 @@ class AppLanguageNotifier extends StateNotifier<AppLanguage> {
     final prefs = await SharedPreferences.getInstance();
     final value = prefs.getString(_prefKey);
     if (value == AppLanguage.en.name) {
+      Formatters.setEnglish(true);
       state = AppLanguage.en;
     } else {
+      Formatters.setEnglish(false);
       state = AppLanguage.id;
     }
   }
 
   Future<void> setLanguage(AppLanguage lang) async {
+    Formatters.setEnglish(lang == AppLanguage.en);
     state = lang;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefKey, lang.name);
@@ -197,7 +201,9 @@ final appLanguageProvider =
 });
 
 final appStringsProvider = Provider<AppStrings>((ref) {
-  return AppStrings(ref.watch(appLanguageProvider));
+  final lang = ref.watch(appLanguageProvider);
+  Formatters.setEnglish(lang == AppLanguage.en);
+  return AppStrings(lang);
 });
 
 /// Mode performa & render adaptif (Auto / Hemat / Tinggi) tersimpan di SharedPreferences

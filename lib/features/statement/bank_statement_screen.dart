@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/l10n/app_strings.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
+import '../../core/widgets/payment_bank_card.dart';
 import '../../core/widgets/saved_file_sheet.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
@@ -55,6 +57,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
     final methodsAsync = ref.watch(paymentMethodsProvider);
     final repo = ref.watch(financeRepositoryProvider);
     ref.watch(dataRevisionProvider);
@@ -85,17 +88,14 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
               color: Colors.white,
               letterSpacing: -0.5,
             ),
-            title: Text(
-              ref
-                  .watch(appStringsProvider)
-                  .tr('Rekening Koran', 'Bank Statement'),
-            ),
+            title: Text(s.tr('Rekening Koran', 'Bank Statement')),
           ),
           body: FutureBuilder<BankStatementReport>(
         future: repo.getMonthlyBankStatement(
           year: _year,
           month: _month,
           paymentMethodId: _selectedPaymentMethodId,
+          isEn: s.isEn,
         ),
         builder: (context, snapshot) {
           final report = snapshot.data;
@@ -153,7 +153,10 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                                             const SizedBox(width: 8),
                                             Text(
                                               Formatters.monthYear(
-                                                  _year, _month),
+                                                _year,
+                                                _month,
+                                                isEn: s.isEn,
+                                              ),
                                               style: theme.textTheme.titleSmall
                                                   ?.copyWith(
                                                 fontWeight: FontWeight.w800,
@@ -174,22 +177,40 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                               ),
                               const SizedBox(height: 12),
                               DropdownButtonFormField<int?>(
-                                initialValue: _selectedPaymentMethodId,
+                                key: ValueKey<String>(
+                                  'stmt_pm_${methods.length}_${_selectedPaymentMethodId ?? "all"}',
+                                ),
+                                initialValue: methods.any(
+                                  (m) => m.id == _selectedPaymentMethodId,
+                                )
+                                    ? _selectedPaymentMethodId
+                                    : null,
                                 isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'Pilih Dompet Keuangan / Rekening',
-                                  prefixIcon: Icon(
-                                      Icons.account_balance_rounded),
+                                decoration: InputDecoration(
+                                  labelText: s.tr(
+                                    'Pilih Dompet Keuangan / Rekening',
+                                    'Select Wallet / Account',
+                                  ),
+                                  prefixIcon: const Icon(
+                                    Icons.account_balance_rounded,
+                                  ),
                                 ),
                                 items: [
-                                  const DropdownMenuItem<int?>(
+                                  DropdownMenuItem<int?>(
                                     value: null,
-                                    child: Text('Semua Dompet (Gabungan)'),
+                                    child: Text(
+                                      s.tr(
+                                        'Semua Dompet (Gabungan)',
+                                        'All Wallets (Combined)',
+                                      ),
+                                    ),
                                   ),
                                   ...methods.map(
                                     (m) => DropdownMenuItem<int?>(
                                       value: m.id,
-                                      child: Text('${m.name} (${m.cardType})'),
+                                      child: Text(
+                                        '${m.name} (${CardStyleCatalog.localizedCardType(m.cardType, isEn: s.isEn)})',
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -207,7 +228,9 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                                       icon: const Icon(
                                           Icons.picture_as_pdf_rounded,
                                           size: 18),
-                                      label: const Text('Unduh PDF'),
+                                      label: Text(
+                                        s.tr('Unduh PDF', 'Download PDF'),
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 10),
@@ -218,7 +241,9 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                                           : () => _downloadExcel(report),
                                       icon: const Icon(Icons.table_view_rounded,
                                           size: 18),
-                                      label: const Text('Unduh Excel'),
+                                      label: Text(
+                                        s.tr('Unduh Excel', 'Download Excel'),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -235,12 +260,15 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
 
                       if (snapshot.connectionState == ConnectionState.waiting &&
                           report == null)
-                        const Center(
+                        Center(
                           child: Padding(
-                            padding: EdgeInsets.all(28),
+                            padding: const EdgeInsets.all(28),
                             child: FimoLogoLoader(
                               width: 88,
-                              message: 'Menyiapkan mutasi rekening...',
+                              message: s.tr(
+                                'Menyiapkan mutasi rekening...',
+                                'Preparing bank statement...',
+                              ),
                             ),
                           ),
                         )
@@ -248,16 +276,21 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                         Card(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
-                            child: Text('Gagal memuat mutasi: ${snapshot.error}'),
+                            child: Text(
+                              s.tr(
+                                'Gagal memuat mutasi: ${snapshot.error}',
+                                'Failed to load statement: ${snapshot.error}',
+                              ),
+                            ),
                           ),
                         )
                       else if (report != null) ...[
                         // Kartu Ringkasan Saldo Sebelumnya -> Debit/Kredit -> Sisa Saldo
-                        _buildSummaryCard(context, report),
+                        _buildSummaryCard(context, report, s),
                         const SizedBox(height: 14),
 
                         // Tabel Mutasi Rekening Koran (Tanggal | Keterangan | Debit | Kredit | Sisa Saldo)
-                        _buildMutasiTableCard(context, report),
+                        _buildMutasiTableCard(context, report, s),
                         const SizedBox(height: 18),
                         const DaysheetCopyrightFooter(),
                       ],
@@ -274,10 +307,15 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
     );
   }
 
-  Widget _buildSummaryCard(BuildContext context, BankStatementReport report) {
+  Widget _buildSummaryCard(
+    BuildContext context,
+    BankStatementReport report,
+    AppStrings s,
+  ) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final primaryText = isDark ? AppColors.primaryLight : AppColors.primary;
+    final accountLabel = report.localizedAccountLabel(isEn: s.isEn);
 
     return Container(
       decoration: BoxDecoration(
@@ -309,9 +347,9 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                     color: Colors.white.withValues(alpha: 0.24),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text(
-                    'MUTASI',
-                    style: TextStyle(
+                  child: Text(
+                    s.tr('MUTASI', 'STATEMENT'),
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 9.5,
                       fontWeight: FontWeight.w800,
@@ -322,7 +360,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${report.accountLabel} • ${Formatters.monthYear(report.year, report.month)}',
+                    '$accountLabel • ${Formatters.monthYear(report.year, report.month, isEn: s.isEn)}',
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
@@ -344,7 +382,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                   children: [
                     Expanded(
                       child: _StatementStatTile(
-                        label: 'Saldo Sebelumnya',
+                        label: s.tr('Saldo Sebelumnya', 'Opening Balance'),
                         value: Formatters.rupiah(report.openingBalance),
                         valueColor: theme.colorScheme.onSurface,
                         bgColor: isDark
@@ -358,7 +396,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _StatementStatTile(
-                        label: 'Sisa Saldo Akhir',
+                        label: s.tr('Sisa Saldo Akhir', 'Closing Balance'),
                         value: Formatters.rupiah(report.closingBalance),
                         valueColor: primaryText,
                         bgColor: isDark
@@ -374,7 +412,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                   children: [
                     Expanded(
                       child: _StatementStatTile(
-                        label: 'Total Kredit (Masuk)',
+                        label: s.tr('Total Kredit (Masuk)', 'Total Credit (In)'),
                         value: '+${Formatters.rupiah(report.totalCredit)}',
                         valueColor: AppColors.income,
                         bgColor: AppColors.bentoBg(context, AppColors.bentoSage),
@@ -384,7 +422,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _StatementStatTile(
-                        label: 'Total Debit (Keluar)',
+                        label: s.tr('Total Debit (Keluar)', 'Total Debit (Out)'),
                         value: '-${Formatters.rupiah(report.totalDebit)}',
                         valueColor: AppColors.expense,
                         bgColor:
@@ -420,7 +458,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                       ),
                       children: [
                         TextSpan(
-                          text: 'Terbilang: ',
+                          text: s.tr('Terbilang: ', 'In Words: '),
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
                             color: primaryText,
@@ -429,6 +467,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                         TextSpan(
                           text: Formatters.terbilangRupiah(
                             report.closingBalance,
+                            isEn: s.isEn,
                           ),
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
@@ -447,6 +486,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
   Widget _buildMutasiTableCard(
     BuildContext context,
     BankStatementReport report,
+    AppStrings s,
   ) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -473,24 +513,31 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.receipt_long_rounded,
-                      color: Colors.white,
-                      size: 17,
-                    ),
-                    SizedBox(width: 8),
-                    Text(
-                      'Daftar Mutasi Rekening',
-                      style: TextStyle(
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.receipt_long_rounded,
                         color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
+                        size: 17,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          s.tr('Daftar Mutasi Rekening', 'Statement Transactions'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 9,
@@ -501,7 +548,10 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    '${report.lines.length} baris',
+                    s.tr(
+                      '${report.lines.length} baris',
+                      '${report.lines.length} rows',
+                    ),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11,
@@ -522,34 +572,43 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
               headingRowColor: WidgetStatePropertyAll(
                 isDark ? AppColors.darkSurfaceElevated : AppColors.skyTint,
               ),
-              columns: const [
+              columns: [
                 DataColumn(
-                  label: Text('Tanggal',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                  label: Text(
+                    s.tr('Tanggal', 'Date'),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 12),
+                  ),
                 ),
                 DataColumn(
-                  label: Text('Keterangan',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                  label: Text(
+                    s.tr('Keterangan', 'Description'),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 12),
+                  ),
+                ),
+                const DataColumn(
+                  numeric: true,
+                  label: Text(
+                    'Debit',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                  ),
                 ),
                 DataColumn(
                   numeric: true,
-                  label: Text('Debit',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                  label: Text(
+                    s.tr('Kredit', 'Credit'),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 12),
+                  ),
                 ),
                 DataColumn(
                   numeric: true,
-                  label: Text('Kredit',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                ),
-                DataColumn(
-                  numeric: true,
-                  label: Text('Sisa Saldo',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                  label: Text(
+                    s.tr('Sisa Saldo', 'Balance'),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 12),
+                  ),
                 ),
               ],
               rows: [
@@ -564,10 +623,10 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                     DataCell(Text(startIso,
                         style: const TextStyle(
                             fontSize: 12, fontWeight: FontWeight.w600))),
-                    const DataCell(
+                    DataCell(
                       Text(
-                        'SALDO SEBELUMNYA',
-                        style: TextStyle(
+                        s.tr('SALDO SEBELUMNYA', 'OPENING BALANCE'),
+                        style: const TextStyle(
                             fontSize: 12, fontWeight: FontWeight.w800),
                       ),
                     ),
@@ -682,7 +741,10 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
               padding: const EdgeInsets.all(20),
               child: Center(
                 child: Text(
-                  'Tidak ada mutasi pada bulan ini. Saldo tetap ${Formatters.rupiah(report.closingBalance)}.',
+                  s.tr(
+                    'Tidak ada mutasi pada bulan ini. Saldo tetap ${Formatters.rupiah(report.closingBalance)}.',
+                    'No transactions this month. Balance remains ${Formatters.rupiah(report.closingBalance)}.',
+                  ),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -696,13 +758,16 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
   }
 
   Future<void> _pickMonthYear(BuildContext context) async {
+    final s = ref.read(appStringsProvider);
     var tempYear = _year;
     var tempMonth = _month;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Pilih Bulan Rekening Koran'),
+          title: Text(
+            s.tr('Pilih Bulan Rekening Koran', 'Select Statement Month'),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -733,7 +798,9 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                 children: List.generate(12, (idx) {
                   final m = idx + 1;
                   return ChoiceChip(
-                    label: Text(Formatters.monthName(m).substring(0, 3)),
+                    label: Text(
+                      Formatters.monthName(m, isEn: s.isEn).substring(0, 3),
+                    ),
                     selected: m == tempMonth,
                     onSelected: (_) => setDialogState(() => tempMonth = m),
                   );
@@ -744,7 +811,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(s.tr('Batal', 'Cancel')),
             ),
             FilledButton(
               onPressed: () {
@@ -754,7 +821,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                 });
                 Navigator.pop(ctx);
               },
-              child: const Text('Terapkan'),
+              child: Text(s.tr('Terapkan', 'Apply')),
             ),
           ],
         ),
@@ -763,6 +830,8 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
   }
 
   Future<void> _downloadPdf(BankStatementReport report) async {
+    final s = ref.read(appStringsProvider);
+    final accountLabel = report.localizedAccountLabel(isEn: s.isEn);
     setState(() => _busy = true);
     try {
       final export = ExportService(ref.read(financeRepositoryProvider));
@@ -772,12 +841,15 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
           year: _year,
           month: _month,
           paymentMethodId: _selectedPaymentMethodId,
-          accountSlug: report.accountLabel,
+          accountSlug: accountLabel,
+          isEn: s.isEn,
         ),
-        message: 'Menyimpan PDF Rekening Koran...',
+        message: s.tr(
+          'Menyimpan PDF Rekening Koran...',
+          'Saving Bank Statement PDF...',
+        ),
       );
       if (!mounted) return;
-      final s = ref.read(appStringsProvider);
       showActionFeedback(
         ref,
         s.tr(
@@ -790,14 +862,23 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
         ref,
         savedFile: saved,
         title: s.tr('PDF Rekening Koran Tersimpan', 'Statement PDF Saved'),
-        shareSubject:
-            'Rekening Koran ${report.accountLabel} (${Formatters.monthYear(_year, _month)})',
+        shareSubject: s.tr(
+          'Rekening Koran $accountLabel (${Formatters.monthYear(_year, _month, isEn: false)})',
+          'Bank Statement $accountLabel (${Formatters.monthYear(_year, _month, isEn: true)})',
+        ),
         icon: Icons.picture_as_pdf_rounded,
       );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal unduh PDF Rekening Koran: $e')),
+          SnackBar(
+            content: Text(
+              s.tr(
+                'Gagal unduh PDF Rekening Koran: $e',
+                'Failed to download Bank Statement PDF: $e',
+              ),
+            ),
+          ),
         );
       }
     } finally {
@@ -806,6 +887,8 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
   }
 
   Future<void> _downloadExcel(BankStatementReport report) async {
+    final s = ref.read(appStringsProvider);
+    final accountLabel = report.localizedAccountLabel(isEn: s.isEn);
     setState(() => _busy = true);
     try {
       final export = ExportService(ref.read(financeRepositoryProvider));
@@ -815,12 +898,15 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
           year: _year,
           month: _month,
           paymentMethodId: _selectedPaymentMethodId,
-          accountSlug: report.accountLabel,
+          accountSlug: accountLabel,
+          isEn: s.isEn,
         ),
-        message: 'Menyimpan Excel Rekening Koran...',
+        message: s.tr(
+          'Menyimpan Excel Rekening Koran...',
+          'Saving Bank Statement Excel...',
+        ),
       );
       if (!mounted) return;
-      final s = ref.read(appStringsProvider);
       showActionFeedback(
         ref,
         s.tr(
@@ -833,14 +919,23 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
         ref,
         savedFile: saved,
         title: s.tr('Excel Rekening Koran Tersimpan', 'Statement Excel Saved'),
-        shareSubject:
-            'Rekening Koran ${report.accountLabel} (${Formatters.monthYear(_year, _month)})',
+        shareSubject: s.tr(
+          'Rekening Koran $accountLabel (${Formatters.monthYear(_year, _month, isEn: false)})',
+          'Bank Statement $accountLabel (${Formatters.monthYear(_year, _month, isEn: true)})',
+        ),
         icon: Icons.table_view_rounded,
       );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal unduh Excel Rekening Koran: $e')),
+          SnackBar(
+            content: Text(
+              s.tr(
+                'Gagal unduh Excel Rekening Koran: $e',
+                'Failed to download Bank Statement Excel: $e',
+              ),
+            ),
+          ),
         );
       }
     } finally {

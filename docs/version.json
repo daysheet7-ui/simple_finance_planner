@@ -1,12 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5031,
-  "latest_sub_version": "0002",
+  "latest_build_number": 5032,
+  "latest_sub_version": "0003",
   "release_date": "2026-12-18",
   "force_update": false,
   "changelog": [
-    "Pembaruan dalam aplikasi kini terhubung langsung 100% ke Cloudflare R2 melalui wms.daysheet.id (lebih cepat & mandiri tanpa GitHub)",
-    "Notifikasi promo, banner online, penyimpanan langsung ke Download/fimo by daysheet, dan tampilan Sub Versi 0002"
+    "Dukungan penuh bahasa Indonesia & English di Rekening Koran (termasuk hasil unduhan PDF & Excel), kartu Dompet, serta detail saldo",
+    "Tampilan banner promo portrait otomatis bergeser mulus di halaman Profil berdampingan dengan Data Utama",
+    "Penyempurnaan tampilan & teks halaman Onboarding terbaru"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

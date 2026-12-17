@@ -1434,11 +1434,13 @@ class FinanceRepository {
     required int year,
     required int month,
     int? paymentMethodId,
+    bool isEn = false,
   }) {
     return getBankStatementForRange(
       startDate: DateTime(year, month, 1),
       endDate: DateTime(year, month + 1, 0),
       paymentMethodId: paymentMethodId,
+      isEn: isEn,
     );
   }
 
@@ -1447,6 +1449,7 @@ class FinanceRepository {
     required DateTime startDate,
     required DateTime endDate,
     int? paymentMethodId,
+    bool isEn = false,
   }) async {
     final normalizedStart =
         startDate.isAfter(endDate) ? endDate : startDate;
@@ -1501,16 +1504,21 @@ class FinanceRepository {
         }
       } else if (tx.date.compareTo(monthEnd) <= 0) {
         final catName = catMap[tx.categoryId]?.name ?? tx.type.toUpperCase();
-        final savingTag = tx.savingGoalId != null && goalMap[tx.savingGoalId!] != null
-            ? ' [Saving: ${goalMap[tx.savingGoalId!]!.name}]'
-            : '';
+        final savingTag =
+            tx.savingGoalId != null && goalMap[tx.savingGoalId!] != null
+                ? (isEn
+                    ? ' [Savings: ${goalMap[tx.savingGoalId!]!.name}]'
+                    : ' [Tabungan: ${goalMap[tx.savingGoalId!]!.name}]')
+                : '';
         rawMovements.add(
           _RawStatementEvent(
             date: tx.date,
             createdAt: tx.createdAt,
             sortId: tx.id,
             description: '${tx.description}$savingTag',
-            categoryOrType: tx.type == 'income' ? 'Income • $catName' : 'Expense • $catName',
+            categoryOrType: tx.type == 'income'
+                ? (isEn ? 'Income • $catName' : 'Pemasukan • $catName')
+                : (isEn ? 'Expense • $catName' : 'Pengeluaran • $catName'),
             paymentMethodName: pm.name,
             debit: tx.type == 'expense' ? tx.amount : 0,
             credit: tx.type == 'income' ? tx.amount : 0,
@@ -1520,7 +1528,8 @@ class FinanceRepository {
     }
 
     for (final entry in allSavingEntries) {
-      final goalName = goalMap[entry.savingGoalId]?.name ?? 'Saving';
+      final goalName =
+          goalMap[entry.savingGoalId]?.name ?? (isEn ? 'Savings' : 'Tabungan');
       final srcPm = methodMap[entry.paymentMethodId];
       final dstPm = entry.destinationPaymentMethodId != null
           ? methodMap[entry.destinationPaymentMethodId!]
@@ -1545,11 +1554,17 @@ class FinanceRepository {
                 createdAt: entry.createdAt,
                 sortId: entry.id,
                 description: isTransferToOther && dstPm != null
-                    ? '${entry.description} (ke ${dstPm.name})'
+                    ? (isEn
+                        ? '${entry.description} (to ${dstPm.name})'
+                        : '${entry.description} (ke ${dstPm.name})')
                     : entry.description,
                 categoryOrType: isTransferToOther
-                    ? 'Transfer Saving Keluar • $goalName'
-                    : 'Withdraw Saving • $goalName',
+                    ? (isEn
+                        ? 'Savings Transfer Out • $goalName'
+                        : 'Transfer Tabungan Keluar • $goalName')
+                    : (isEn
+                        ? 'Savings Withdrawal • $goalName'
+                        : 'Tarik Tabungan • $goalName'),
                 paymentMethodName: srcPm.name,
                 debit: entry.amount,
                 credit: 0,
@@ -1572,9 +1587,13 @@ class FinanceRepository {
                 createdAt: entry.createdAt,
                 sortId: entry.id,
                 description: srcPm != null
-                    ? '${entry.description} (dari ${srcPm.name})'
+                    ? (isEn
+                        ? '${entry.description} (from ${srcPm.name})'
+                        : '${entry.description} (dari ${srcPm.name})')
                     : entry.description,
-                categoryOrType: 'Transfer Saving Masuk • $goalName',
+                categoryOrType: isEn
+                    ? 'Savings Transfer In • $goalName'
+                    : 'Transfer Tabungan Masuk • $goalName',
                 paymentMethodName: dstPm.name,
                 debit: 0,
                 credit: entry.amount,
@@ -1596,9 +1615,13 @@ class FinanceRepository {
                 createdAt: entry.createdAt,
                 sortId: entry.id,
                 description: dstPm != null
-                    ? '${entry.description} (ke ${dstPm.name})'
+                    ? (isEn
+                        ? '${entry.description} (to ${dstPm.name})'
+                        : '${entry.description} (ke ${dstPm.name})')
                     : entry.description,
-                categoryOrType: 'Pindah Saving Keluar • $goalName',
+                categoryOrType: isEn
+                    ? 'Move Savings Out • $goalName'
+                    : 'Pindah Tabungan Keluar • $goalName',
                 paymentMethodName: srcPm.name,
                 debit: entry.amount,
                 credit: 0,
@@ -1619,9 +1642,13 @@ class FinanceRepository {
                 createdAt: entry.createdAt,
                 sortId: entry.id,
                 description: srcPm != null
-                    ? '${entry.description} (dari ${srcPm.name})'
+                    ? (isEn
+                        ? '${entry.description} (from ${srcPm.name})'
+                        : '${entry.description} (dari ${srcPm.name})')
                     : entry.description,
-                categoryOrType: 'Pindah Saving Masuk • $goalName',
+                categoryOrType: isEn
+                    ? 'Move Savings In • $goalName'
+                    : 'Pindah Tabungan Masuk • $goalName',
                 paymentMethodName: dstPm.name,
                 debit: 0,
                 credit: entry.amount,

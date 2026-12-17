@@ -357,7 +357,11 @@ class BankStatementReport {
   final List<BankStatementLine> lines;
 
   String get accountLabel =>
-      paymentMethod != null ? paymentMethod!.name : 'Semua Rekening (Gabungan)';
+      paymentMethod != null ? paymentMethod!.name : 'Semua Dompet (Gabungan)';
+
+  String localizedAccountLabel({required bool isEn}) => paymentMethod != null
+      ? paymentMethod!.name
+      : (isEn ? 'All Wallets (Combined)' : 'Semua Dompet (Gabungan)');
 }
 
 class BudgetCategoryProgress {
