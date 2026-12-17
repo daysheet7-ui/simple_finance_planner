@@ -13,6 +13,7 @@ import 'package:simple_financial_planner/core/widgets/stacked_bank_card_deck.dar
 import 'package:simple_financial_planner/data/database/app_database.dart';
 import 'package:simple_financial_planner/data/repositories/finance_repository.dart';
 import 'package:simple_financial_planner/features/dashboard/widgets/planned_actual_bar_chart.dart';
+import 'package:simple_financial_planner/features/onboarding/onboarding_screen.dart';
 import 'package:simple_financial_planner/providers/app_providers.dart';
 
 void main() {
@@ -37,6 +38,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
         ],
         child: const SimpleFinancialPlannerApp(),
       ),
@@ -230,6 +234,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
         ],
         child: const SimpleFinancialPlannerApp(),
       ),
@@ -258,6 +265,9 @@ void main() {
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
           effectiveLowEndModeProvider.overrideWithValue(true),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
         ],
         child: const SimpleFinancialPlannerApp(),
       ),
@@ -315,6 +325,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
         ],
         child: const SimpleFinancialPlannerApp(),
       ),
@@ -373,6 +386,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
         ],
         child: const SimpleFinancialPlannerApp(),
       ),
@@ -424,6 +440,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
         ],
         child: const SimpleFinancialPlannerApp(),
       ),
@@ -556,6 +575,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(testDb),
           updateCheckProvider.overrideWith((ref) async => null),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
         ],
         child: const SimpleFinancialPlannerApp(showSplash: true),
       ),
@@ -565,6 +587,11 @@ void main() {
     expect(find.byType(FimoSplashOverlay), findsOneWidget);
     expect(find.bySemanticsLabel('Splash fimo by daysheet'), findsOneWidget);
 
+    // Pastikan opening screen bertahan minimal > 1.5 detik (target 3.5 detik, tidak hilang < 1 detik)
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(find.byType(FimoSplashOverlay), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 2000));
     await tester.pumpAndSettle();
     expect(find.byType(FimoSplashOverlay), findsNothing);
     expect(find.text('Dompet'), findsOneWidget);
@@ -596,5 +623,118 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     expect(find.bySemanticsLabel('fimo privacy shield'), findsNothing);
+  });
+
+  testWidgets(
+      'Fresh install shows 3.5s splash then 2-stage Onboarding with ID/EN switch & Name input saving profile',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: false),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: true),
+      ),
+    );
+
+    // 1. Opening screen tampil tajam selama ~3.5 detik
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(FimoSplashOverlay), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2000));
+    expect(find.byType(FimoSplashOverlay), findsOneWidget);
+
+    // 2. Setelah 3.5 detik selesai -> tampil Onboarding Tahap 1
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(FimoSplashOverlay), findsNothing);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(find.text('Atur keuangan makin rapi bareng fimo!'), findsOneWidget);
+    expect(find.text('Mulai Sekarang'), findsOneWidget);
+
+    // 3. Uji toggle bahasa ID -> EN -> ID secara instan
+    await tester.tap(find.byKey(const Key('onboarding_lang_toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Stay on top of your money with fimo!'), findsOneWidget);
+    expect(find.text('Get Started'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('onboarding_lang_toggle')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Mulai Sekarang'), findsOneWidget);
+
+    // 4. Klik Mulai Sekarang -> masuk Tahap 2 (Input Nama)
+    await tester.tap(find.byKey(const Key('onboarding_start_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Siapa nama panggilan kamu?'), findsOneWidget);
+    expect(find.text('Lewati dulu'), findsOneWidget);
+
+    // 5. Ketik nama panggilan -> tombol berubah menjadi Lanjut -> simpan ke profil & masuk Beranda
+    await tester.enterText(
+      find.byKey(const Key('onboarding_name_input')),
+      'Fathan',
+    );
+    await tester.pump();
+    expect(find.text('Lanjut'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('onboarding_continue_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(find.text('Dompet'), findsOneWidget);
+    expect(find.text('Fathan'), findsOneWidget);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(OnboardingCompletedNotifier.prefKey), isTrue);
+  });
+
+  testWidgets(
+      'Onboarding allows skipping name on compact 320x568 phone without overflow',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: false),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    await tester.tap(find.byKey(const Key('onboarding_start_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Siapa nama panggilan kamu?'), findsOneWidget);
+
+    // Langsung klik Lewati di pojok kanan atas tanpa mengisi nama
+    await tester.tap(find.byKey(const Key('onboarding_name_skip_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(find.text('Dompet'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(OnboardingCompletedNotifier.prefKey), isTrue);
   });
 }

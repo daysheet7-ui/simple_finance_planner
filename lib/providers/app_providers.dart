@@ -326,6 +326,26 @@ final userProfileProvider =
   return UserProfileNotifier();
 });
 
+/// Status apakah user sudah menyelesaikan onboarding awal pasca-install pertama kali.
+/// Tersimpan permanen di SharedPreferences agar hanya tampil 1x saat baru install.
+class OnboardingCompletedNotifier extends StateNotifier<bool> {
+  OnboardingCompletedNotifier({bool initialCompleted = false})
+      : super(initialCompleted);
+
+  static const prefKey = 'fimo_onboarding_completed_v1';
+
+  Future<void> markCompleted() async {
+    state = true;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(prefKey, true);
+  }
+}
+
+final onboardingCompletedProvider =
+    StateNotifierProvider<OnboardingCompletedNotifier, bool>((ref) {
+  return OnboardingCompletedNotifier();
+});
+
 // =============================================================================
 // DASHBOARD & BUDGET FILTER STATE
 // =============================================================================

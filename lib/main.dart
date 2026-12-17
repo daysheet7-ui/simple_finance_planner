@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'providers/app_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,12 +26,28 @@ Future<void> main() async {
   await initializeDateFormatting('id_ID', null);
   await initializeDateFormatting('en_US', null);
 
+  bool onboardingCompleted = false;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    onboardingCompleted =
+        prefs.getBool(OnboardingCompletedNotifier.prefKey) ?? false;
+  } catch (_) {
+    onboardingCompleted = false;
+  }
+
   runApp(
     DevicePreview(
       enabled: kIsWeb,
       defaultDevice: Devices.android.samsungGalaxyS20,
-      builder: (_) => const ProviderScope(
-        child: SimpleFinancialPlannerApp(),
+      builder: (_) => ProviderScope(
+        overrides: [
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(
+              initialCompleted: onboardingCompleted,
+            ),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(),
       ),
     ),
   );

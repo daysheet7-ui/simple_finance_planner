@@ -16,6 +16,7 @@ import 'core/widgets/rooster_bank_icon.dart';
 import 'core/widgets/user_avatar_widget.dart';
 import 'features/budget/budget_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
+import 'features/onboarding/onboarding_screen.dart';
 import 'features/saving/saving_screen.dart';
 import 'features/scanner/scan_receipt_screen.dart';
 import 'features/settings/settings_screen.dart';
@@ -148,6 +149,20 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
           const AssetImage('assets/images/fimo_privacy_shield.png'),
           context,
         );
+        if (!ref.read(onboardingCompletedProvider)) {
+          precacheImage(
+            const AssetImage('assets/images/onboard_wallet.jpg'),
+            context,
+          );
+          precacheImage(
+            const AssetImage('assets/images/onboard_scan_budget.jpg'),
+            context,
+          );
+          precacheImage(
+            const AssetImage('assets/images/onboard_offline_report.jpg'),
+            context,
+          );
+        }
       });
     }
   }
@@ -327,6 +342,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
 
   @override
   Widget build(BuildContext context) {
+    final onboardingDone = ref.watch(onboardingCompletedProvider);
     final selectedIndex = ref.watch(selectedNavIndexProvider);
     _activatedTabs.add(selectedIndex);
     final isWide = ResponsiveLayout.isTabletOrLarger(context);
@@ -537,12 +553,27 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
 
     return Stack(
       children: [
-        shell,
-        Positioned.fill(
-          child: FimoActionPulseToast(
-            controller: _syncPulseCtrl,
-          ),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 340),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: onboardingDone
+              ? KeyedSubtree(
+                  key: const ValueKey<String>('main_navigation_shell_body'),
+                  child: shell,
+                )
+              : OnboardingScreen(
+                  key: const ValueKey<String>('first_launch_onboarding'),
+                  isActive: !_showSplash,
+                  onCompleted: () {},
+                ),
         ),
+        if (onboardingDone)
+          Positioned.fill(
+            child: FimoActionPulseToast(
+              controller: _syncPulseCtrl,
+            ),
+          ),
         if (globalLoadingMsg != null)
           Positioned.fill(
             child: FimoLoadingOverlay(message: globalLoadingMsg),
@@ -565,7 +596,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
                   fit: BoxFit.cover,
                   width: double.infinity,
                   height: double.infinity,
-                  cacheWidth: 720,
+                  filterQuality: FilterQuality.high,
                   gaplessPlayback: true,
                 ),
               ),
