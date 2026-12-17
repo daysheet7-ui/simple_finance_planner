@@ -1,19 +1,17 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5030,
-  "latest_sub_version": "0001",
+  "latest_build_number": 5031,
+  "latest_sub_version": "0002",
   "release_date": "2026-12-18",
   "force_update": false,
   "changelog": [
-    "Notifikasi informasi yang jelas setiap kali simpan, ubah, atau hapus data (bukan sekadar loading screen)",
-    "Ikon notifikasi promo di Beranda (urut terbaru ke terlama + tanggal publish) dan banner promo di Profil saat online",
-    "Cadangkan data & Ekspor Rekening Koran PDF/Excel langsung tersimpan di folder Download/fimo by daysheet + opsi Bagikan",
-    "Tampilan versi baru Sub Versi 0001, pembaruan mandiri via Cloudflare R2/WMS, dan judul Rekening Koran lebih bersih"
+    "Pembaruan dalam aplikasi kini terhubung langsung 100% ke Cloudflare R2 melalui wms.daysheet.id (lebih cepat & mandiri tanpa GitHub)",
+    "Notifikasi promo, banner online, penyimpanan langsung ke Download/fimo by daysheet, dan tampilan Sub Versi 0002"
   ],
-  "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
+  "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {
-    "arm64-v8a": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner-v1.1.0-arm64-v8a.apk",
-    "armeabi-v7a": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner-v1.1.0-armeabi-v7a.apk"
+    "arm64-v8a": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner-v1.1.0-arm64-v8a.apk",
+    "armeabi-v7a": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner-v1.1.0-armeabi-v7a.apk"
   },
-  "ios_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest"
+  "ios_download_url": "https://daysheet.id"
 }

@@ -84,16 +84,16 @@ class AppConfig {
     defaultValue: '',
   );
 
-  /// URL manifest update utama di Cloudflare R2 Custom Domain (bebas GitHub private!)
+  /// URL manifest update utama via Cloudflare Worker + R2 (`wms.daysheet.id`, bebas GitHub private!)
   static const String updateManifestUrl = String.fromEnvironment(
     'UPDATE_MANIFEST_URL',
-    defaultValue: 'https://dl.daysheet.id/fimo/version.json',
+    defaultValue: 'https://wms.daysheet.id/api/public/fimo/version.json',
   );
 
-  /// URL manifest update cadangan melalui panel WMS (`wms.daysheet.id`)
+  /// URL manifest update cadangan opsional (dapat diisi lewat env.local.json bila dibutuhkan)
   static const String updateManifestFallbackUrl = String.fromEnvironment(
     'UPDATE_MANIFEST_FALLBACK_URL',
-    defaultValue: 'https://wms.daysheet.id/api/public/fimo/version.json',
+    defaultValue: '',
   );
 
   /// URL feed iklan & promo publik dari panel admin `wms.daysheet.id` (hanya diakses saat online)
