@@ -18,6 +18,7 @@ Widget? buildCustomCardImageWidget(
     final bytes = base64Decode(customImagePath.substring(comma + 1));
     return Image.memory(
       bytes,
+      key: ValueKey<String>(customImagePath),
       fit: BoxFit.cover,
       cacheWidth: cacheWidth,
       filterQuality: FilterQuality.low,

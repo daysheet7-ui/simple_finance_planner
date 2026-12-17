@@ -117,6 +117,39 @@ class $PaymentMethodsTable extends PaymentMethods
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _cardTopLabelMeta = const VerificationMeta(
+    'cardTopLabel',
+  );
+  @override
+  late final GeneratedColumn<String> cardTopLabel = GeneratedColumn<String>(
+    'card_top_label',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cardBadgeLabelMeta = const VerificationMeta(
+    'cardBadgeLabel',
+  );
+  @override
+  late final GeneratedColumn<String> cardBadgeLabel = GeneratedColumn<String>(
+    'card_badge_label',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _customDesignNameMeta = const VerificationMeta(
+    'customDesignName',
+  );
+  @override
+  late final GeneratedColumn<String> customDesignName = GeneratedColumn<String>(
+    'custom_design_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _isActiveMeta = const VerificationMeta(
     'isActive',
   );
@@ -155,6 +188,9 @@ class $PaymentMethodsTable extends PaymentMethods
     cardStyle,
     cardType,
     customImagePath,
+    cardTopLabel,
+    cardBadgeLabel,
+    customDesignName,
     isActive,
     createdAt,
   ];
@@ -234,6 +270,33 @@ class $PaymentMethodsTable extends PaymentMethods
         ),
       );
     }
+    if (data.containsKey('card_top_label')) {
+      context.handle(
+        _cardTopLabelMeta,
+        cardTopLabel.isAcceptableOrUnknown(
+          data['card_top_label']!,
+          _cardTopLabelMeta,
+        ),
+      );
+    }
+    if (data.containsKey('card_badge_label')) {
+      context.handle(
+        _cardBadgeLabelMeta,
+        cardBadgeLabel.isAcceptableOrUnknown(
+          data['card_badge_label']!,
+          _cardBadgeLabelMeta,
+        ),
+      );
+    }
+    if (data.containsKey('custom_design_name')) {
+      context.handle(
+        _customDesignNameMeta,
+        customDesignName.isAcceptableOrUnknown(
+          data['custom_design_name']!,
+          _customDesignNameMeta,
+        ),
+      );
+    }
     if (data.containsKey('is_active')) {
       context.handle(
         _isActiveMeta,
@@ -291,6 +354,18 @@ class $PaymentMethodsTable extends PaymentMethods
         DriftSqlType.string,
         data['${effectivePrefix}custom_image_path'],
       ),
+      cardTopLabel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}card_top_label'],
+      ),
+      cardBadgeLabel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}card_badge_label'],
+      ),
+      customDesignName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}custom_design_name'],
+      ),
       isActive: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
@@ -326,6 +401,15 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
 
   /// Path lokal gambar custom kartu (opsional, dipilih dari galeri HP)
   final String? customImagePath;
+
+  /// Label teks kustom di pojok kiri atas kartu (misal: MANDIRI, BCA, OVO)
+  final String? cardTopLabel;
+
+  /// Label/logo kustom di pojok kanan bawah kartu (misal: VISA, MASTERCARD, DEBIT, OVO, DANA)
+  final String? cardBadgeLabel;
+
+  /// Nama desain kartu kustom pilihan user saat memakai gambar galeri
+  final String? customDesignName;
   final bool isActive;
   final DateTime createdAt;
   const PaymentMethod({
@@ -338,6 +422,9 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
     required this.cardStyle,
     required this.cardType,
     this.customImagePath,
+    this.cardTopLabel,
+    this.cardBadgeLabel,
+    this.customDesignName,
     required this.isActive,
     required this.createdAt,
   });
@@ -354,6 +441,15 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
     map['card_type'] = Variable<String>(cardType);
     if (!nullToAbsent || customImagePath != null) {
       map['custom_image_path'] = Variable<String>(customImagePath);
+    }
+    if (!nullToAbsent || cardTopLabel != null) {
+      map['card_top_label'] = Variable<String>(cardTopLabel);
+    }
+    if (!nullToAbsent || cardBadgeLabel != null) {
+      map['card_badge_label'] = Variable<String>(cardBadgeLabel);
+    }
+    if (!nullToAbsent || customDesignName != null) {
+      map['custom_design_name'] = Variable<String>(customDesignName);
     }
     map['is_active'] = Variable<bool>(isActive);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -373,6 +469,15 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
       customImagePath: customImagePath == null && nullToAbsent
           ? const Value.absent()
           : Value(customImagePath),
+      cardTopLabel: cardTopLabel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cardTopLabel),
+      cardBadgeLabel: cardBadgeLabel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cardBadgeLabel),
+      customDesignName: customDesignName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customDesignName),
       isActive: Value(isActive),
       createdAt: Value(createdAt),
     );
@@ -395,6 +500,9 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
       cardStyle: serializer.fromJson<String>(json['cardStyle']),
       cardType: serializer.fromJson<String>(json['cardType']),
       customImagePath: serializer.fromJson<String?>(json['customImagePath']),
+      cardTopLabel: serializer.fromJson<String?>(json['cardTopLabel']),
+      cardBadgeLabel: serializer.fromJson<String?>(json['cardBadgeLabel']),
+      customDesignName: serializer.fromJson<String?>(json['customDesignName']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -412,6 +520,9 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
       'cardStyle': serializer.toJson<String>(cardStyle),
       'cardType': serializer.toJson<String>(cardType),
       'customImagePath': serializer.toJson<String?>(customImagePath),
+      'cardTopLabel': serializer.toJson<String?>(cardTopLabel),
+      'cardBadgeLabel': serializer.toJson<String?>(cardBadgeLabel),
+      'customDesignName': serializer.toJson<String?>(customDesignName),
       'isActive': serializer.toJson<bool>(isActive),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -427,6 +538,9 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
     String? cardStyle,
     String? cardType,
     Value<String?> customImagePath = const Value.absent(),
+    Value<String?> cardTopLabel = const Value.absent(),
+    Value<String?> cardBadgeLabel = const Value.absent(),
+    Value<String?> customDesignName = const Value.absent(),
     bool? isActive,
     DateTime? createdAt,
   }) => PaymentMethod(
@@ -441,6 +555,13 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
     customImagePath: customImagePath.present
         ? customImagePath.value
         : this.customImagePath,
+    cardTopLabel: cardTopLabel.present ? cardTopLabel.value : this.cardTopLabel,
+    cardBadgeLabel: cardBadgeLabel.present
+        ? cardBadgeLabel.value
+        : this.cardBadgeLabel,
+    customDesignName: customDesignName.present
+        ? customDesignName.value
+        : this.customDesignName,
     isActive: isActive ?? this.isActive,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -461,6 +582,15 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
       customImagePath: data.customImagePath.present
           ? data.customImagePath.value
           : this.customImagePath,
+      cardTopLabel: data.cardTopLabel.present
+          ? data.cardTopLabel.value
+          : this.cardTopLabel,
+      cardBadgeLabel: data.cardBadgeLabel.present
+          ? data.cardBadgeLabel.value
+          : this.cardBadgeLabel,
+      customDesignName: data.customDesignName.present
+          ? data.customDesignName.value
+          : this.customDesignName,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -478,6 +608,9 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
           ..write('cardStyle: $cardStyle, ')
           ..write('cardType: $cardType, ')
           ..write('customImagePath: $customImagePath, ')
+          ..write('cardTopLabel: $cardTopLabel, ')
+          ..write('cardBadgeLabel: $cardBadgeLabel, ')
+          ..write('customDesignName: $customDesignName, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -495,6 +628,9 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
     cardStyle,
     cardType,
     customImagePath,
+    cardTopLabel,
+    cardBadgeLabel,
+    customDesignName,
     isActive,
     createdAt,
   );
@@ -511,6 +647,9 @@ class PaymentMethod extends DataClass implements Insertable<PaymentMethod> {
           other.cardStyle == this.cardStyle &&
           other.cardType == this.cardType &&
           other.customImagePath == this.customImagePath &&
+          other.cardTopLabel == this.cardTopLabel &&
+          other.cardBadgeLabel == this.cardBadgeLabel &&
+          other.customDesignName == this.customDesignName &&
           other.isActive == this.isActive &&
           other.createdAt == this.createdAt);
 }
@@ -525,6 +664,9 @@ class PaymentMethodsCompanion extends UpdateCompanion<PaymentMethod> {
   final Value<String> cardStyle;
   final Value<String> cardType;
   final Value<String?> customImagePath;
+  final Value<String?> cardTopLabel;
+  final Value<String?> cardBadgeLabel;
+  final Value<String?> customDesignName;
   final Value<bool> isActive;
   final Value<DateTime> createdAt;
   const PaymentMethodsCompanion({
@@ -537,6 +679,9 @@ class PaymentMethodsCompanion extends UpdateCompanion<PaymentMethod> {
     this.cardStyle = const Value.absent(),
     this.cardType = const Value.absent(),
     this.customImagePath = const Value.absent(),
+    this.cardTopLabel = const Value.absent(),
+    this.cardBadgeLabel = const Value.absent(),
+    this.customDesignName = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
@@ -550,6 +695,9 @@ class PaymentMethodsCompanion extends UpdateCompanion<PaymentMethod> {
     this.cardStyle = const Value.absent(),
     this.cardType = const Value.absent(),
     this.customImagePath = const Value.absent(),
+    this.cardTopLabel = const Value.absent(),
+    this.cardBadgeLabel = const Value.absent(),
+    this.customDesignName = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : name = Value(name),
@@ -564,6 +712,9 @@ class PaymentMethodsCompanion extends UpdateCompanion<PaymentMethod> {
     Expression<String>? cardStyle,
     Expression<String>? cardType,
     Expression<String>? customImagePath,
+    Expression<String>? cardTopLabel,
+    Expression<String>? cardBadgeLabel,
+    Expression<String>? customDesignName,
     Expression<bool>? isActive,
     Expression<DateTime>? createdAt,
   }) {
@@ -578,6 +729,9 @@ class PaymentMethodsCompanion extends UpdateCompanion<PaymentMethod> {
       if (cardStyle != null) 'card_style': cardStyle,
       if (cardType != null) 'card_type': cardType,
       if (customImagePath != null) 'custom_image_path': customImagePath,
+      if (cardTopLabel != null) 'card_top_label': cardTopLabel,
+      if (cardBadgeLabel != null) 'card_badge_label': cardBadgeLabel,
+      if (customDesignName != null) 'custom_design_name': customDesignName,
       if (isActive != null) 'is_active': isActive,
       if (createdAt != null) 'created_at': createdAt,
     });
@@ -593,6 +747,9 @@ class PaymentMethodsCompanion extends UpdateCompanion<PaymentMethod> {
     Value<String>? cardStyle,
     Value<String>? cardType,
     Value<String?>? customImagePath,
+    Value<String?>? cardTopLabel,
+    Value<String?>? cardBadgeLabel,
+    Value<String?>? customDesignName,
     Value<bool>? isActive,
     Value<DateTime>? createdAt,
   }) {
@@ -606,6 +763,9 @@ class PaymentMethodsCompanion extends UpdateCompanion<PaymentMethod> {
       cardStyle: cardStyle ?? this.cardStyle,
       cardType: cardType ?? this.cardType,
       customImagePath: customImagePath ?? this.customImagePath,
+      cardTopLabel: cardTopLabel ?? this.cardTopLabel,
+      cardBadgeLabel: cardBadgeLabel ?? this.cardBadgeLabel,
+      customDesignName: customDesignName ?? this.customDesignName,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -641,6 +801,15 @@ class PaymentMethodsCompanion extends UpdateCompanion<PaymentMethod> {
     if (customImagePath.present) {
       map['custom_image_path'] = Variable<String>(customImagePath.value);
     }
+    if (cardTopLabel.present) {
+      map['card_top_label'] = Variable<String>(cardTopLabel.value);
+    }
+    if (cardBadgeLabel.present) {
+      map['card_badge_label'] = Variable<String>(cardBadgeLabel.value);
+    }
+    if (customDesignName.present) {
+      map['custom_design_name'] = Variable<String>(customDesignName.value);
+    }
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
@@ -662,6 +831,9 @@ class PaymentMethodsCompanion extends UpdateCompanion<PaymentMethod> {
           ..write('cardStyle: $cardStyle, ')
           ..write('cardType: $cardType, ')
           ..write('customImagePath: $customImagePath, ')
+          ..write('cardTopLabel: $cardTopLabel, ')
+          ..write('cardBadgeLabel: $cardBadgeLabel, ')
+          ..write('customDesignName: $customDesignName, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -3868,6 +4040,9 @@ typedef $$PaymentMethodsTableCreateCompanionBuilder =
       Value<String> cardStyle,
       Value<String> cardType,
       Value<String?> customImagePath,
+      Value<String?> cardTopLabel,
+      Value<String?> cardBadgeLabel,
+      Value<String?> customDesignName,
       Value<bool> isActive,
       Value<DateTime> createdAt,
     });
@@ -3882,6 +4057,9 @@ typedef $$PaymentMethodsTableUpdateCompanionBuilder =
       Value<String> cardStyle,
       Value<String> cardType,
       Value<String?> customImagePath,
+      Value<String?> cardTopLabel,
+      Value<String?> cardBadgeLabel,
+      Value<String?> customDesignName,
       Value<bool> isActive,
       Value<DateTime> createdAt,
     });
@@ -3964,6 +4142,21 @@ class $$PaymentMethodsTableFilterComposer
 
   ColumnFilters<String> get customImagePath => $composableBuilder(
     column: $table.customImagePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cardTopLabel => $composableBuilder(
+    column: $table.cardTopLabel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cardBadgeLabel => $composableBuilder(
+    column: $table.cardBadgeLabel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customDesignName => $composableBuilder(
+    column: $table.customDesignName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4057,6 +4250,21 @@ class $$PaymentMethodsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get cardTopLabel => $composableBuilder(
+    column: $table.cardTopLabel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cardBadgeLabel => $composableBuilder(
+    column: $table.cardBadgeLabel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get customDesignName => $composableBuilder(
+    column: $table.customDesignName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isActive => $composableBuilder(
     column: $table.isActive,
     builder: (column) => ColumnOrderings(column),
@@ -4107,6 +4315,21 @@ class $$PaymentMethodsTableAnnotationComposer
 
   GeneratedColumn<String> get customImagePath => $composableBuilder(
     column: $table.customImagePath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cardTopLabel => $composableBuilder(
+    column: $table.cardTopLabel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cardBadgeLabel => $composableBuilder(
+    column: $table.cardBadgeLabel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get customDesignName => $composableBuilder(
+    column: $table.customDesignName,
     builder: (column) => column,
   );
 
@@ -4181,6 +4404,9 @@ class $$PaymentMethodsTableTableManager
                 Value<String> cardStyle = const Value.absent(),
                 Value<String> cardType = const Value.absent(),
                 Value<String?> customImagePath = const Value.absent(),
+                Value<String?> cardTopLabel = const Value.absent(),
+                Value<String?> cardBadgeLabel = const Value.absent(),
+                Value<String?> customDesignName = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => PaymentMethodsCompanion(
@@ -4193,6 +4419,9 @@ class $$PaymentMethodsTableTableManager
                 cardStyle: cardStyle,
                 cardType: cardType,
                 customImagePath: customImagePath,
+                cardTopLabel: cardTopLabel,
+                cardBadgeLabel: cardBadgeLabel,
+                customDesignName: customDesignName,
                 isActive: isActive,
                 createdAt: createdAt,
               ),
@@ -4207,6 +4436,9 @@ class $$PaymentMethodsTableTableManager
                 Value<String> cardStyle = const Value.absent(),
                 Value<String> cardType = const Value.absent(),
                 Value<String?> customImagePath = const Value.absent(),
+                Value<String?> cardTopLabel = const Value.absent(),
+                Value<String?> cardBadgeLabel = const Value.absent(),
+                Value<String?> customDesignName = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => PaymentMethodsCompanion.insert(
@@ -4219,6 +4451,9 @@ class $$PaymentMethodsTableTableManager
                 cardStyle: cardStyle,
                 cardType: cardType,
                 customImagePath: customImagePath,
+                cardTopLabel: cardTopLabel,
+                cardBadgeLabel: cardBadgeLabel,
+                customDesignName: customDesignName,
                 isActive: isActive,
                 createdAt: createdAt,
               ),

@@ -19,6 +19,12 @@ class PaymentMethods extends Table {
   TextColumn get cardType => text().withDefault(const Constant('Debit'))();
   /// Path lokal gambar custom kartu (opsional, dipilih dari galeri HP)
   TextColumn get customImagePath => text().nullable()();
+  /// Label teks kustom di pojok kiri atas kartu (misal: MANDIRI, BCA, OVO)
+  TextColumn get cardTopLabel => text().nullable()();
+  /// Label/logo kustom di pojok kanan bawah kartu (misal: VISA, MASTERCARD, DEBIT, OVO, DANA)
+  TextColumn get cardBadgeLabel => text().nullable()();
+  /// Nama desain kartu kustom pilihan user saat memakai gambar galeri
+  TextColumn get customDesignName => text().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
@@ -139,7 +145,7 @@ class AppDatabase extends _$AppDatabase {
   /// Tingkatkan angka ini setiap ada perubahan skema, dan tambahkan migrasi
   /// NON-DESTRUKTIF di onUpgrade agar data lama user tidak pernah hilang saat update APK.
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -164,6 +170,11 @@ class AppDatabase extends _$AppDatabase {
               savingEntries,
               savingEntries.destinationPaymentMethodId,
             );
+          }
+          if (from < 6) {
+            await m.addColumn(paymentMethods, paymentMethods.cardTopLabel);
+            await m.addColumn(paymentMethods, paymentMethods.cardBadgeLabel);
+            await m.addColumn(paymentMethods, paymentMethods.customDesignName);
           }
           // DILARANG keras melakukan drop/delete tabel saat upgrade!
         },

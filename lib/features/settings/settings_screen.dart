@@ -1,7 +1,9 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/config/app_config.dart';
@@ -18,6 +20,7 @@ import '../../core/widgets/user_avatar_widget.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/custom_card_designs_provider.dart';
 import '../../services/backup_service.dart';
 import '../../services/device_tracker_service.dart';
 import '../../services/export_service.dart';
@@ -1380,6 +1383,13 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
           ? Formatters.plainNumber(existing.initialBalance)
           : '0',
     );
+    final topLabelCtrl =
+        TextEditingController(text: existing?.cardTopLabel ?? '');
+    final badgeLabelCtrl =
+        TextEditingController(text: existing?.cardBadgeLabel ?? '');
+    final customDesignNameCtrl =
+        TextEditingController(text: existing?.customDesignName ?? '');
+
     var initDate = existing != null
         ? DateTime.parse(existing.initialBalanceDate)
         : DateTime.now();
@@ -1388,6 +1398,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
     var selectedType = existing?.cardType ?? 'Debit';
     String? customImagePath = existing?.customImagePath;
     var clearedCustomImage = false;
+    var pickingGallery = false;
 
     const methodIcons = ['card', 'bank', 'ewallet', 'cash', 'wallet', 'savings'];
 
@@ -1395,330 +1406,745 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final previewPreset = CardStyleCatalog.byId(selectedStyle);
-          final previewName = nameCtrl.text.trim().isEmpty
-              ? 'Nama Kartu / Rekening'
-              : nameCtrl.text.trim();
-          final previewBal = Formatters.parseRupiah(initBalCtrl.text);
+      builder: (ctx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final savedCustomDesigns = sheetRef.watch(customCardDesignsProvider);
+          return StatefulBuilder(
+            builder: (ctx, setSheetState) {
+              final previewPreset = CardStyleCatalog.byId(selectedStyle);
+              final previewName = nameCtrl.text.trim().isEmpty
+                  ? 'Nama Kartu / Rekening'
+                  : nameCtrl.text.trim();
+              final previewBal = Formatters.parseRupiah(initBalCtrl.text);
 
-          return DraggableScrollableSheet(
-            expand: false,
-            initialChildSize: 0.9,
-            maxChildSize: 0.96,
-            builder: (ctx, scrollCtrl) => Padding(
-              padding: EdgeInsets.fromLTRB(
-                18,
-                12,
-                18,
-                MediaQuery.viewInsetsOf(ctx).bottom + 18,
-              ),
-              child: Form(
-                key: formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          existing == null
-                              ? 'Tambah Dompet Keuangan'
-                              : 'Edit Dompet Keuangan',
-                          style: Theme.of(ctx)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ],
+              Future<String?> askCustomDesignName(String initialName) async {
+                final ctrl = TextEditingController(text: initialName);
+                final res = await showDialog<String>(
+                  context: ctx,
+                  builder: (dCtx) => AlertDialog(
+                    title: const Text('Nama Desain Custom'),
+                    content: TextField(
+                      controller: ctrl,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Nama Desain Kartu',
+                        hintText: 'Contoh: BCA Aesthetic, Desain Pribadi',
+                      ),
                     ),
-                    const SizedBox(height: 8),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dCtx, initialName),
+                        child: const Text('Pakai Default'),
+                      ),
+                      FilledButton(
+                        onPressed: () {
+                          final v = ctrl.text.trim();
+                          Navigator.pop(
+                            dCtx,
+                            v.isEmpty ? initialName : v,
+                          );
+                        },
+                        child: const Text('Simpan Desain'),
+                      ),
+                    ],
+                  ),
+                );
+                Future.delayed(
+                  const Duration(milliseconds: 350),
+                  ctrl.dispose,
+                );
+                return res;
+              }
 
-                    // LIVE PREVIEW KARTU REKENING
-                    PaymentBankCard(
-                      name: previewName,
-                      cardStyleId: selectedStyle,
-                      cardType: selectedType,
-                      customImagePath: customImagePath,
-                      iconName: selectedIcon,
-                      realBalance: previewBal,
-                      savingAllocated: 0,
-                      compact: true,
-                    ),
-                    const SizedBox(height: 14),
+              Future<void> pickCustomGalleryImage() async {
+                if (pickingGallery) return;
+                setSheetState(() => pickingGallery = true);
+                try {
+                  String? sourcePath;
+                  var bytes = await (() async {
+                    if (!kIsWeb &&
+                        (defaultTargetPlatform == TargetPlatform.android ||
+                            defaultTargetPlatform == TargetPlatform.iOS)) {
+                      final xFile = await ImagePicker().pickImage(
+                        source: ImageSource.gallery,
+                        maxWidth: 1600,
+                        imageQuality: 90,
+                      );
+                      if (xFile == null) return null;
+                      sourcePath = xFile.path;
+                      return xFile.readAsBytes();
+                    } else {
+                      final picked = await FilePicker.platform.pickFiles(
+                        type: FileType.image,
+                        withData: true,
+                      );
+                      if (picked == null || picked.files.isEmpty) return null;
+                      final f = picked.files.single;
+                      sourcePath = kIsWeb ? null : f.path;
+                      return f.bytes;
+                    }
+                  })();
 
-                    Expanded(
-                      child: ListView(
-                        controller: scrollCtrl,
-                        children: [
-                          // 1. Pilih Desain Template Kartu
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Pilih Desain Kartu',
-                                style: TextStyle(fontWeight: FontWeight.w700),
-                              ),
-                              TextButton.icon(
-                                style: TextButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                onPressed: () async {
-                                  final picked =
-                                      await FilePicker.platform.pickFiles(
-                                    type: FileType.image,
-                                    withData: kIsWeb,
-                                  );
-                                  if (picked == null || picked.files.isEmpty) {
-                                    return;
-                                  }
-                                  final f = picked.files.single;
-                                  final saved = await CardStyleCatalog
-                                      .persistCustomCardImage(
-                                    sourcePath: kIsWeb ? null : f.path,
-                                    bytes: f.bytes,
-                                  );
-                                  if (saved != null) {
-                                    setSheetState(() {
-                                      customImagePath = saved;
-                                      clearedCustomImage = false;
-                                    });
-                                  }
-                                },
-                                icon: const Icon(Icons.image_outlined, size: 17),
-                                label: const Text('Gambar Galeri'),
-                              ),
-                            ],
+                  if (sourcePath == null && (bytes == null || bytes.isEmpty)) {
+                    return;
+                  }
+
+                  final saved = await CardStyleCatalog.persistCustomCardImage(
+                    sourcePath: sourcePath,
+                    bytes: bytes,
+                  );
+                  if (saved == null) {
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Gagal membaca file gambar dari galeri. Coba pilih gambar lain.',
                           ),
-                          if (customImagePath != null) ...[
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Row(
+                        ),
+                      );
+                    }
+                    return;
+                  }
+
+                  final defaultDesignName =
+                      customDesignNameCtrl.text.trim().isNotEmpty
+                          ? customDesignNameCtrl.text.trim()
+                          : 'Desain Custom ${savedCustomDesigns.length + 1}';
+                  final chosenName = ctx.mounted
+                      ? (await askCustomDesignName(defaultDesignName) ??
+                          defaultDesignName)
+                      : defaultDesignName;
+
+                  await sheetRef
+                      .read(customCardDesignsProvider.notifier)
+                      .addOrUpdateDesign(
+                        name: chosenName,
+                        imagePath: saved,
+                        defaultTopLabel: topLabelCtrl.text.trim().isEmpty
+                            ? null
+                            : topLabelCtrl.text.trim(),
+                        defaultBadgeLabel: badgeLabelCtrl.text.trim().isEmpty
+                            ? null
+                            : badgeLabelCtrl.text.trim(),
+                      );
+
+                  if (!ctx.mounted) return;
+                  setSheetState(() {
+                    customImagePath = saved;
+                    selectedStyle = 'custom';
+                    customDesignNameCtrl.text = chosenName;
+                    clearedCustomImage = false;
+                  });
+                } catch (e) {
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(content: Text('Gagal memuat gambar: $e')),
+                    );
+                  }
+                } finally {
+                  if (ctx.mounted) {
+                    setSheetState(() => pickingGallery = false);
+                  }
+                }
+              }
+
+              // Daftar custom design yang tampil di carousel (gabungkan prefs + gambar aktif jika belum tersimpan)
+              final hasCurrentInSaved = customImagePath != null &&
+                  savedCustomDesigns
+                      .any((d) => d.imagePath == customImagePath);
+              final carouselCustomDesigns = <CustomCardDesign>[
+                if (customImagePath != null && !hasCurrentInSaved)
+                  CustomCardDesign(
+                    id: 'active_unsaved',
+                    name: customDesignNameCtrl.text.trim().isEmpty
+                        ? 'Kartu Custom'
+                        : customDesignNameCtrl.text.trim(),
+                    imagePath: customImagePath!,
+                    defaultTopLabel: topLabelCtrl.text.trim().isEmpty
+                        ? null
+                        : topLabelCtrl.text.trim(),
+                    defaultBadgeLabel: badgeLabelCtrl.text.trim().isEmpty
+                        ? null
+                        : badgeLabelCtrl.text.trim(),
+                  ),
+                ...savedCustomDesigns,
+              ];
+
+              return DraggableScrollableSheet(
+                expand: false,
+                initialChildSize: 0.9,
+                maxChildSize: 0.96,
+                builder: (ctx, scrollCtrl) => Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    18,
+                    12,
+                    18,
+                    MediaQuery.viewInsetsOf(ctx).bottom + 18,
+                  ),
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              existing == null
+                                  ? 'Tambah Dompet Keuangan'
+                                  : 'Edit Dompet Keuangan',
+                              style: Theme.of(ctx)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () => Navigator.pop(ctx),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+
+                        // LIVE PREVIEW KARTU REKENING
+                        PaymentBankCard(
+                          name: previewName,
+                          cardStyleId: selectedStyle,
+                          cardType: selectedType,
+                          customImagePath: customImagePath,
+                          topLabel: topLabelCtrl.text,
+                          badgeLabel: badgeLabelCtrl.text,
+                          iconName: selectedIcon,
+                          realBalance: previewBal,
+                          savingAllocated: 0,
+                          compact: true,
+                        ),
+                        const SizedBox(height: 14),
+
+                        Expanded(
+                          child: ListView(
+                            controller: scrollCtrl,
+                            children: [
+                              // 1. Pilih Desain Template Kartu + Desain Custom Galeri
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Icon(Icons.check_circle_rounded,
-                                      size: 16, color: AppColors.income),
-                                  const SizedBox(width: 6),
-                                  const Expanded(
-                                    child: Text(
-                                      'Menggunakan gambar kartu custom dari galeri',
-                                      style: TextStyle(fontSize: 12),
-                                    ),
+                                  const Text(
+                                    'Pilih Desain Kartu',
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.w700),
                                   ),
-                                  TextButton(
-                                    onPressed: () {
-                                      setSheetState(() {
-                                        customImagePath = null;
-                                        clearedCustomImage = true;
-                                      });
-                                    },
-                                    child: const Text('Pakai Template'),
+                                  TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    onPressed: pickingGallery
+                                        ? null
+                                        : pickCustomGalleryImage,
+                                    icon: pickingGallery
+                                        ? const SizedBox(
+                                            width: 15,
+                                            height: 15,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.add_photo_alternate_outlined,
+                                            size: 17,
+                                          ),
+                                    label: Text(
+                                      pickingGallery
+                                          ? 'Memuat...'
+                                          : 'Gambar Galeri',
+                                    ),
                                   ),
                                 ],
                               ),
+                              const SizedBox(height: 4),
+                              SizedBox(
+                                height: 92,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: carouselCustomDesigns.length +
+                                      CardStyleCatalog.presets.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(width: 8),
+                                  itemBuilder: (_, i) {
+                                    if (i < carouselCustomDesigns.length) {
+                                      final cd = carouselCustomDesigns[i];
+                                      final isSel =
+                                          customImagePath == cd.imagePath;
+                                      return CustomCardStyleThumbnail(
+                                        name: cd.name,
+                                        imagePath: cd.imagePath,
+                                        selected: isSel,
+                                        onTap: () {
+                                          setSheetState(() {
+                                            customImagePath = cd.imagePath;
+                                            selectedStyle = 'custom';
+                                            customDesignNameCtrl.text = cd.name;
+                                            clearedCustomImage = false;
+                                            if (cd.defaultTopLabel != null &&
+                                                cd.defaultTopLabel!.isNotEmpty) {
+                                              topLabelCtrl.text =
+                                                  cd.defaultTopLabel!;
+                                            }
+                                            if (cd.defaultBadgeLabel != null &&
+                                                cd.defaultBadgeLabel!
+                                                    .isNotEmpty) {
+                                              badgeLabelCtrl.text =
+                                                  cd.defaultBadgeLabel!;
+                                            }
+                                          });
+                                        },
+                                        onDelete: cd.id == 'active_unsaved'
+                                            ? null
+                                            : () async {
+                                                await sheetRef
+                                                    .read(
+                                                      customCardDesignsProvider
+                                                          .notifier,
+                                                    )
+                                                    .removeDesign(cd.id);
+                                                if (customImagePath ==
+                                                    cd.imagePath) {
+                                                  setSheetState(() {
+                                                    customImagePath = null;
+                                                    clearedCustomImage = true;
+                                                    selectedStyle =
+                                                        CardStyleCatalog
+                                                            .presets.first.id;
+                                                  });
+                                                }
+                                              },
+                                      );
+                                    }
+                                    final p = CardStyleCatalog.presets[
+                                        i - carouselCustomDesigns.length];
+                                    return CardStyleThumbnail(
+                                      preset: p,
+                                      selected: customImagePath == null &&
+                                          selectedStyle == p.id,
+                                      onTap: () {
+                                        setSheetState(() {
+                                          selectedStyle = p.id;
+                                          customImagePath = null;
+                                          customDesignNameCtrl.clear();
+                                          clearedCustomImage = true;
+                                          if (existing == null) {
+                                            selectedType = p.defaultType;
+                                          }
+                                        });
+                                      },
+                                    );
+                                  },
+                                ),
+                              ),
+                              if (customImagePath != null) ...[
+                                const SizedBox(height: 10),
+                                TextFormField(
+                                  controller: customDesignNameCtrl,
+                                  textCapitalization: TextCapitalization.words,
+                                  decoration: InputDecoration(
+                                    labelText: 'Nama Desain Custom',
+                                    hintText:
+                                        'Contoh: Kartu Custom, BCA Gold Edition',
+                                    prefixIcon:
+                                        const Icon(Icons.palette_outlined),
+                                    suffixIcon: IconButton(
+                                      tooltip: 'Kembali ke Template Bawaan',
+                                      icon: const Icon(Icons.close_rounded),
+                                      onPressed: () {
+                                        setSheetState(() {
+                                          customImagePath = null;
+                                          customDesignNameCtrl.clear();
+                                          clearedCustomImage = true;
+                                          if (selectedStyle == 'custom') {
+                                            selectedStyle = CardStyleCatalog
+                                                .presets.first.id;
+                                          }
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                  onChanged: (_) => setSheetState(() {}),
+                                ),
+                              ],
+                              const SizedBox(height: 14),
+
+                              // 2. Jenis Kartu (Debit, Tabungan, E-Wallet, Tunai, Kredit, Investasi)
+                              const Text(
+                                'Jenis Kartu / Akun',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: CardStyleCatalog.cardTypes.map((t) {
+                                  return ChoiceChip(
+                                    label: Text(t),
+                                    selected: selectedType == t,
+                                    onSelected: (_) =>
+                                        setSheetState(() => selectedType = t),
+                                  );
+                                }).toList(),
+                              ),
+                              const SizedBox(height: 14),
+
+                              // 3. Kustomisasi Teks Pojok Kiri Atas & Logo/Teks Kanan Bawah (berlaku untuk SEMUA kartu)
+                              const Text(
+                                'Label Pojok Kiri Atas (Opsional)',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Ubah teks di pojok kiri kartu (misal: MANDIRI, BCA, OVO, atau kosongkan untuk ikut jenis kartu).',
+                                style: Theme.of(ctx)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(fontSize: 11.5),
+                              ),
+                              const SizedBox(height: 6),
+                              SizedBox(
+                                height: 34,
+                                child: ListView(
+                                  scrollDirection: Axis.horizontal,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: ChoiceChip(
+                                        label: const Text('Ikuti Jenis'),
+                                        visualDensity: VisualDensity.compact,
+                                        selected:
+                                            topLabelCtrl.text.trim().isEmpty,
+                                        onSelected: (_) => setSheetState(
+                                            () => topLabelCtrl.clear()),
+                                      ),
+                                    ),
+                                    ...CardStyleCatalog.topLabelSuggestions
+                                        .map((lbl) {
+                                      final sel = topLabelCtrl.text
+                                              .trim()
+                                              .toUpperCase() ==
+                                          lbl;
+                                      return Padding(
+                                        padding:
+                                            const EdgeInsets.only(right: 6),
+                                        child: ChoiceChip(
+                                          label: Text(lbl),
+                                          visualDensity: VisualDensity.compact,
+                                          selected: sel,
+                                          onSelected: (_) => setSheetState(
+                                              () => topLabelCtrl.text = lbl),
+                                        ),
+                                      );
+                                    }),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                controller: topLabelCtrl,
+                                textCapitalization:
+                                    TextCapitalization.characters,
+                                decoration: InputDecoration(
+                                  labelText: 'Teks Kiri Atas Custom',
+                                  hintText:
+                                      'Contoh: MANDIRI, BCA, OVO (kosong = $selectedType)',
+                                  suffixIcon: topLabelCtrl.text.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          icon: const Icon(Icons.clear_rounded),
+                                          onPressed: () => setSheetState(
+                                              () => topLabelCtrl.clear()),
+                                        ),
+                                ),
+                                onChanged: (_) => setSheetState(() {}),
+                              ),
+                              const SizedBox(height: 14),
+
+                              const Text(
+                                'Logo / Tulisan Pojok Kanan Bawah (Opsional)',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Pilih VISA, Mastercard, DEBIT, nama e-wallet, atau ketik label sendiri.',
+                                style: Theme.of(ctx)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(fontSize: 11.5),
+                              ),
+                              const SizedBox(height: 6),
+                              SizedBox(
+                                height: 34,
+                                child: ListView(
+                                  scrollDirection: Axis.horizontal,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: ChoiceChip(
+                                        label: const Text('Ikuti Template'),
+                                        visualDensity: VisualDensity.compact,
+                                        selected:
+                                            badgeLabelCtrl.text.trim().isEmpty,
+                                        onSelected: (_) => setSheetState(
+                                            () => badgeLabelCtrl.clear()),
+                                      ),
+                                    ),
+                                    ...CardStyleCatalog.badgeLabelSuggestions
+                                        .map((badge) {
+                                      final sel = badgeLabelCtrl.text
+                                              .trim()
+                                              .toUpperCase() ==
+                                          badge;
+                                      return Padding(
+                                        padding:
+                                            const EdgeInsets.only(right: 6),
+                                        child: ChoiceChip(
+                                          label: Text(badge),
+                                          visualDensity: VisualDensity.compact,
+                                          selected: sel,
+                                          onSelected: (_) => setSheetState(
+                                              () => badgeLabelCtrl.text = badge),
+                                        ),
+                                      );
+                                    }),
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: ChoiceChip(
+                                        label: const Text('Tanpa Badge'),
+                                        visualDensity: VisualDensity.compact,
+                                        selected: badgeLabelCtrl.text
+                                                .trim()
+                                                .toUpperCase() ==
+                                            'NONE',
+                                        onSelected: (_) => setSheetState(
+                                            () => badgeLabelCtrl.text = 'NONE'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                controller: badgeLabelCtrl,
+                                textCapitalization:
+                                    TextCapitalization.characters,
+                                decoration: InputDecoration(
+                                  labelText: 'Teks / Logo Kanan Bawah Custom',
+                                  hintText:
+                                      'VISA, MASTERCARD, DEBIT, OVO, DANA, atau lainnya',
+                                  suffixIcon: badgeLabelCtrl.text.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          icon: const Icon(Icons.clear_rounded),
+                                          onPressed: () => setSheetState(
+                                              () => badgeLabelCtrl.clear()),
+                                        ),
+                                ),
+                                onChanged: (_) => setSheetState(() {}),
+                              ),
+                              const SizedBox(height: 14),
+
+                              // 4. Nama, Saldo Awal, Tanggal Saldo Awal
+                              TextFormField(
+                                controller: nameCtrl,
+                                textCapitalization: TextCapitalization.words,
+                                decoration: const InputDecoration(
+                                  labelText: 'Nama Dompet Keuangan',
+                                  hintText:
+                                      'Contoh: blu by BCA, Bank BCA, GoPay',
+                                ),
+                                onChanged: (_) => setSheetState(() {}),
+                                validator: (v) => v == null || v.trim().isEmpty
+                                    ? 'Wajib diisi'
+                                    : null,
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: initBalCtrl,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  ThousandsSeparatorInputFormatter(),
+                                ],
+                                decoration: const InputDecoration(
+                                  labelText: 'Saldo Awal',
+                                  prefixText: 'Rp ',
+                                ),
+                                onChanged: (_) => setSheetState(() {}),
+                              ),
+                              const SizedBox(height: 12),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () async {
+                                  final picked = await showDatePicker(
+                                    context: ctx,
+                                    initialDate: initDate,
+                                    firstDate: DateTime(2000),
+                                    lastDate: DateTime(2100),
+                                    locale: const Locale('id', 'ID'),
+                                  );
+                                  if (picked != null) {
+                                    setSheetState(() => initDate = picked);
+                                  }
+                                },
+                                child: InputDecorator(
+                                  decoration: const InputDecoration(
+                                    labelText: 'Tanggal Acuan Saldo Awal',
+                                    prefixIcon:
+                                        Icon(Icons.calendar_today_rounded),
+                                  ),
+                                  child: Text(Formatters.dateShort(initDate)),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+
+                              // 5. Ikon Kecil di Pojok Kartu
+                              const Text(
+                                'Ikon Kartu',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                children: methodIcons.map((key) {
+                                  final sel = key == selectedIcon;
+                                  return ChoiceChip(
+                                    label: IconCatalog.buildIcon(
+                                      key,
+                                      size: 18,
+                                      color: sel ? Colors.white : null,
+                                    ),
+                                    selected: sel,
+                                    onSelected: (_) =>
+                                        setSheetState(() => selectedIcon = key),
+                                  );
+                                }).toList(),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                          ),
+                        ),
+
+                        Row(
+                          children: [
+                            if (existing != null) ...[
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.expense,
+                                ),
+                                onPressed: () async {
+                                  await ref
+                                      .read(financeRepositoryProvider)
+                                      .deleteOrArchivePaymentMethod(
+                                          existing.id);
+                                  notifyDataChanged(ref);
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                },
+                                icon: const Icon(Icons.delete_outline_rounded,
+                                    size: 18),
+                                label: const Text('Hapus'),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: () async {
+                                  if (!formKey.currentState!.validate()) return;
+                                  final repo =
+                                      ref.read(financeRepositoryProvider);
+                                  final initBal = Formatters.parseRupiah(
+                                      initBalCtrl.text);
+                                  final colorHex =
+                                      previewPreset.secondaryColor.toARGB32();
+                                  final cleanTop = topLabelCtrl.text.trim();
+                                  final cleanBadge = badgeLabelCtrl.text.trim();
+                                  final cleanDesignName =
+                                      customDesignNameCtrl.text.trim();
+
+                                  if (customImagePath != null) {
+                                    await sheetRef
+                                        .read(
+                                            customCardDesignsProvider.notifier)
+                                        .addOrUpdateDesign(
+                                          name: cleanDesignName.isEmpty
+                                              ? 'Kartu Custom'
+                                              : cleanDesignName,
+                                          imagePath: customImagePath!,
+                                          defaultTopLabel: cleanTop.isEmpty
+                                              ? null
+                                              : cleanTop,
+                                          defaultBadgeLabel: cleanBadge.isEmpty
+                                              ? null
+                                              : cleanBadge,
+                                        );
+                                  }
+
+                                  if (existing == null) {
+                                    await repo.createPaymentMethod(
+                                      name: nameCtrl.text,
+                                      initialBalance: initBal,
+                                      initialBalanceDate: initDate,
+                                      iconName: selectedIcon,
+                                      colorHex: colorHex,
+                                      cardStyle: selectedStyle,
+                                      cardType: selectedType,
+                                      customImagePath: customImagePath,
+                                      cardTopLabel:
+                                          cleanTop.isEmpty ? null : cleanTop,
+                                      cardBadgeLabel: cleanBadge.isEmpty
+                                          ? null
+                                          : cleanBadge,
+                                      customDesignName: customImagePath == null
+                                          ? null
+                                          : (cleanDesignName.isEmpty
+                                              ? 'Kartu Custom'
+                                              : cleanDesignName),
+                                    );
+                                  } else {
+                                    await repo.updatePaymentMethod(
+                                      id: existing.id,
+                                      name: nameCtrl.text,
+                                      initialBalance: initBal,
+                                      initialBalanceDate: initDate,
+                                      iconName: selectedIcon,
+                                      colorHex: colorHex,
+                                      cardStyle: selectedStyle,
+                                      cardType: selectedType,
+                                      customImagePath: customImagePath,
+                                      clearCustomImage: clearedCustomImage &&
+                                          customImagePath == null,
+                                      cardTopLabel: cleanTop,
+                                      clearCardTopLabel: cleanTop.isEmpty,
+                                      cardBadgeLabel: cleanBadge,
+                                      clearCardBadgeLabel: cleanBadge.isEmpty,
+                                      customDesignName: cleanDesignName,
+                                      clearCustomDesignName:
+                                          customImagePath == null,
+                                    );
+                                  }
+                                  notifyDataChanged(ref);
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                },
+                                icon: const Icon(Icons.check_rounded),
+                                label: Text(existing == null
+                                    ? 'Simpan Kartu'
+                                    : 'Simpan Perubahan'),
+                              ),
                             ),
                           ],
-                          SizedBox(
-                            height: 92,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: CardStyleCatalog.presets.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 8),
-                              itemBuilder: (_, i) {
-                                final p = CardStyleCatalog.presets[i];
-                                return CardStyleThumbnail(
-                                  preset: p,
-                                  selected: customImagePath == null &&
-                                      selectedStyle == p.id,
-                                  onTap: () {
-                                    setSheetState(() {
-                                      selectedStyle = p.id;
-                                      customImagePath = null;
-                                      clearedCustomImage = true;
-                                      if (existing == null) {
-                                        selectedType = p.defaultType;
-                                      }
-                                    });
-                                  },
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-
-                          // 2. Jenis Kartu (Debit, Tabungan, E-Wallet, Tunai, Kredit, Investasi)
-                          const Text(
-                            'Jenis Kartu / Akun',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: CardStyleCatalog.cardTypes.map((t) {
-                              return ChoiceChip(
-                                label: Text(t),
-                                selected: selectedType == t,
-                                onSelected: (_) =>
-                                    setSheetState(() => selectedType = t),
-                              );
-                            }).toList(),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 3. Nama, Saldo Awal, Tanggal Saldo Awal
-                          TextFormField(
-                            controller: nameCtrl,
-                            textCapitalization: TextCapitalization.words,
-                            decoration: const InputDecoration(
-                              labelText: 'Nama Dompet Keuangan',
-                              hintText: 'Contoh: blu by BCA, Bank BCA, GoPay',
-                            ),
-                            onChanged: (_) => setSheetState(() {}),
-                            validator: (v) => v == null || v.trim().isEmpty
-                                ? 'Wajib diisi'
-                                : null,
-                          ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: initBalCtrl,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              ThousandsSeparatorInputFormatter(),
-                            ],
-                            decoration: const InputDecoration(
-                              labelText: 'Saldo Awal',
-                              prefixText: 'Rp ',
-                            ),
-                            onChanged: (_) => setSheetState(() {}),
-                          ),
-                          const SizedBox(height: 12),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () async {
-                              final picked = await showDatePicker(
-                                context: ctx,
-                                initialDate: initDate,
-                                firstDate: DateTime(2000),
-                                lastDate: DateTime(2100),
-                                locale: const Locale('id', 'ID'),
-                              );
-                              if (picked != null) {
-                                setSheetState(() => initDate = picked);
-                              }
-                            },
-                            child: InputDecorator(
-                              decoration: const InputDecoration(
-                                labelText: 'Tanggal Acuan Saldo Awal',
-                                prefixIcon: Icon(Icons.calendar_today_rounded),
-                              ),
-                              child: Text(Formatters.dateShort(initDate)),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 4. Ikon Kecil di Pojok Kartu
-                          const Text(
-                            'Ikon Kartu',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            children: methodIcons.map((key) {
-                              final sel = key == selectedIcon;
-                              return ChoiceChip(
-                                label: IconCatalog.buildIcon(
-                                  key,
-                                  size: 18,
-                                  color: sel ? Colors.white : null,
-                                ),
-                                selected: sel,
-                                onSelected: (_) =>
-                                    setSheetState(() => selectedIcon = key),
-                              );
-                            }).toList(),
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                      ),
-                    ),
-
-                    Row(
-                      children: [
-                        if (existing != null) ...[
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.expense,
-                            ),
-                            onPressed: () async {
-                              await ref
-                                  .read(financeRepositoryProvider)
-                                  .deleteOrArchivePaymentMethod(existing.id);
-                              notifyDataChanged(ref);
-                              if (ctx.mounted) Navigator.pop(ctx);
-                            },
-                            icon: const Icon(Icons.delete_outline_rounded,
-                                size: 18),
-                            label: const Text('Hapus'),
-                          ),
-                          const SizedBox(width: 10),
-                        ],
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: () async {
-                              if (!formKey.currentState!.validate()) return;
-                              final repo = ref.read(financeRepositoryProvider);
-                              final initBal =
-                                  Formatters.parseRupiah(initBalCtrl.text);
-                              final colorHex =
-                                  previewPreset.secondaryColor.toARGB32();
-                              if (existing == null) {
-                                await repo.createPaymentMethod(
-                                  name: nameCtrl.text,
-                                  initialBalance: initBal,
-                                  initialBalanceDate: initDate,
-                                  iconName: selectedIcon,
-                                  colorHex: colorHex,
-                                  cardStyle: selectedStyle,
-                                  cardType: selectedType,
-                                  customImagePath: customImagePath,
-                                );
-                              } else {
-                                await repo.updatePaymentMethod(
-                                  id: existing.id,
-                                  name: nameCtrl.text,
-                                  initialBalance: initBal,
-                                  initialBalanceDate: initDate,
-                                  iconName: selectedIcon,
-                                  colorHex: colorHex,
-                                  cardStyle: selectedStyle,
-                                  cardType: selectedType,
-                                  customImagePath: customImagePath,
-                                  clearCustomImage: clearedCustomImage &&
-                                      customImagePath == null,
-                                );
-                              }
-                              notifyDataChanged(ref);
-                              if (ctx.mounted) Navigator.pop(ctx);
-                            },
-                            icon: const Icon(Icons.check_rounded),
-                            label: Text(existing == null
-                                ? 'Simpan Kartu'
-                                : 'Simpan Perubahan'),
-                          ),
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           );
         },
       ),
@@ -1726,6 +2152,9 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
 
     nameCtrl.dispose();
     initBalCtrl.dispose();
+    topLabelCtrl.dispose();
+    badgeLabelCtrl.dispose();
+    customDesignNameCtrl.dispose();
   }
 }
 
@@ -1752,6 +2181,8 @@ class _ManagedCardItem extends StatelessWidget {
           cardStyleId: pm.cardStyle,
           cardType: pm.cardType,
           customImagePath: pm.customImagePath,
+          topLabel: pm.cardTopLabel,
+          badgeLabel: pm.cardBadgeLabel,
           iconName: pm.iconName,
           realBalance: summary.realBalance,
           savingAllocated: summary.totalSavingAllocated,

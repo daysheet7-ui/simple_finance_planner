@@ -6,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simple_financial_planner/app.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
+import 'package:simple_financial_planner/core/widgets/payment_bank_card.dart';
 import 'package:simple_financial_planner/core/widgets/stacked_bank_card_deck.dart';
 import 'package:simple_financial_planner/data/database/app_database.dart';
 import 'package:simple_financial_planner/data/repositories/finance_repository.dart';
@@ -473,5 +474,67 @@ void main() {
       Theme.of(tester.element(find.text('Menu Cepat'))).brightness,
       Brightness.dark,
     );
+  });
+
+  testWidgets(
+      'E-Wallet templates follow wallet name & PaymentBankCard supports custom topLabel and badgeLabel for all cards',
+      (WidgetTester tester) async {
+    expect(CardStyleCatalog.byId('ovo_plum').badgeLabel, 'OVO');
+    expect(CardStyleCatalog.byId('dana_azure').badgeLabel, 'DANA');
+    expect(CardStyleCatalog.byId('gopay_sky').badgeLabel, 'GOPAY');
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              PaymentBankCard(
+                name: 'OVO Utama',
+                cardStyleId: 'ovo_plum',
+                cardType: 'E-Wallet',
+                realBalance: 250000,
+                savingAllocated: 0,
+              ),
+              SizedBox(height: 12),
+              PaymentBankCard(
+                name: 'Mandiri Custom',
+                cardStyleId: 'mandiri_navy',
+                cardType: 'Debit',
+                topLabel: 'MANDIRI',
+                badgeLabel: 'VISA',
+                realBalance: 1500000,
+                savingAllocated: 0,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('OVO'), findsOneWidget);
+    expect(find.text('E-WALLET'), findsNothing);
+    expect(find.text('MANDIRI'), findsOneWidget);
+    expect(find.text('VISA'), findsOneWidget);
+
+    // Uji persistensi kolom custom label & customDesignName pada SQLite
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final repo = FinanceRepository(testDb);
+    final newId = await repo.createPaymentMethod(
+      name: 'DANA Harian',
+      initialBalance: 100000,
+      initialBalanceDate: DateTime(2026, 12, 17),
+      cardStyle: 'custom',
+      cardType: 'E-Wallet',
+      cardTopLabel: 'DANA PRIBADI',
+      cardBadgeLabel: 'QRIS',
+      customDesignName: 'Desain Anime',
+    );
+    final saved = (await repo.getPaymentMethods())
+        .firstWhere((pm) => pm.id == newId);
+    expect(saved.cardTopLabel, 'DANA PRIBADI');
+    expect(saved.cardBadgeLabel, 'QRIS');
+    expect(saved.customDesignName, 'Desain Anime');
   });
 }

@@ -340,7 +340,7 @@ void main() {
       final qc = checkDb.select('PRAGMA quick_check(1)');
       expect(qc.first.values.first.toString().toLowerCase(), 'ok');
       final uv = checkDb.select('PRAGMA user_version');
-      expect(uv.first.values.first, 5);
+      expect(uv.first.values.first, 6);
       final tables = checkDb
           .select("SELECT name FROM sqlite_master WHERE type='table'")
           .map((r) => r['name'] as String)

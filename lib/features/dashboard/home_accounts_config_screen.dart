@@ -415,6 +415,8 @@ class _HomeAccountsConfigScreenState
                                       cardStyleId: pm.cardStyle,
                                       cardType: pm.cardType,
                                       customImagePath: pm.customImagePath,
+                                      topLabel: pm.cardTopLabel,
+                                      badgeLabel: pm.cardBadgeLabel,
                                       width: 74,
                                       height: 46,
                                     ),

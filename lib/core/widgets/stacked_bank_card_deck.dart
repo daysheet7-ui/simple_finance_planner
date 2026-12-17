@@ -106,6 +106,8 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
           cardStyleId: pm.cardStyle,
           cardType: pm.cardType,
           customImagePath: pm.customImagePath,
+          topLabel: pm.cardTopLabel,
+          badgeLabel: pm.cardBadgeLabel,
           iconName: pm.iconName,
           realBalance: b.realBalance,
           savingAllocated: b.totalSavingAllocated,

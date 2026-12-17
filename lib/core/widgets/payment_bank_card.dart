@@ -136,7 +136,7 @@ class CardStyleCatalog {
       secondaryColor: Color(0xFF00AED6),
       accentColor: Color(0xFF67E8F9),
       pattern: CardArtworkPattern.minimalGlow,
-      badgeLabel: 'E-WALLET',
+      badgeLabel: 'GOPAY',
       showChip: false,
       showMasterCircles: false,
     ),
@@ -148,7 +148,7 @@ class CardStyleCatalog {
       secondaryColor: Color(0xFF552D9C),
       accentColor: Color(0xFFA78BFA),
       pattern: CardArtworkPattern.minimalGlow,
-      badgeLabel: 'E-WALLET',
+      badgeLabel: 'OVO',
       showChip: false,
       showMasterCircles: false,
     ),
@@ -160,7 +160,7 @@ class CardStyleCatalog {
       secondaryColor: Color(0xFF2693F5),
       accentColor: Color(0xFF93C5FD),
       pattern: CardArtworkPattern.sunsetArc,
-      badgeLabel: 'E-WALLET',
+      badgeLabel: 'DANA',
       showChip: false,
       showMasterCircles: false,
     ),
@@ -188,12 +188,71 @@ class CardStyleCatalog {
     ),
   ];
 
+  static const List<String> topLabelSuggestions = [
+    'MANDIRI',
+    'BCA',
+    'BRI',
+    'BNI',
+    'SEABANK',
+    'JAGO',
+    'OVO',
+    'DANA',
+    'GOPAY',
+    'TUNAI',
+    'PRIORITAS',
+    'SYARIAH',
+  ];
+
+  static const List<String> badgeLabelSuggestions = [
+    'VISA',
+    'MASTERCARD',
+    'DEBIT',
+    'GPN',
+    'QRIS',
+    'JCB',
+    'OVO',
+    'DANA',
+    'GOPAY',
+    'MANDIRI',
+    'BCA',
+    'TUNAI',
+    'PLATINUM',
+  ];
+
   static CardStylePreset byId(String? id) {
     if (id == null) return presets.first;
     for (final p in presets) {
       if (p.id == id) return p;
     }
     return presets.first;
+  }
+
+  static String resolveTopLabel({
+    required String cardType,
+    String? customTopLabel,
+  }) {
+    final custom = customTopLabel?.trim() ?? '';
+    if (custom.isNotEmpty) return custom;
+    return cardType;
+  }
+
+  static String resolveBadgeLabel({
+    required CardStylePreset preset,
+    required String cardType,
+    String? customBadgeLabel,
+    bool hasCustomImage = false,
+  }) {
+    final custom = customBadgeLabel?.trim() ?? '';
+    if (custom.isNotEmpty) return custom.toUpperCase();
+    if (hasCustomImage) {
+      return cardType.trim().isEmpty ? 'CUSTOM' : cardType.trim().toUpperCase();
+    }
+    final showNetworkCircles = preset.showMasterCircles &&
+        preset.showChip &&
+        cardType.toLowerCase() != 'tunai' &&
+        cardType.toLowerCase() != 'e-wallet';
+    if (showNetworkCircles) return 'MASTERCARD';
+    return preset.badgeLabel;
   }
 
   /// Menyalin gambar kartu pilihan user ke storage lokal (atau base64 saat Web Preview)
@@ -219,6 +278,8 @@ class PaymentBankCard extends StatelessWidget {
     required this.realBalance,
     required this.savingAllocated,
     this.customImagePath,
+    this.topLabel,
+    this.badgeLabel,
     this.iconName = 'wallet',
     this.hideBalance = false,
     this.compact = false,
@@ -232,6 +293,8 @@ class PaymentBankCard extends StatelessWidget {
   final int realBalance;
   final int savingAllocated;
   final String? customImagePath;
+  final String? topLabel;
+  final String? badgeLabel;
   final String iconName;
   final bool hideBalance;
   final bool compact;
@@ -249,7 +312,16 @@ class PaymentBankCard extends StatelessWidget {
     final showChip = preset.showChip &&
         cardType.toLowerCase() != 'tunai' &&
         cardType.toLowerCase() != 'e-wallet';
-    final showNetworkCircles = preset.showMasterCircles && showChip;
+    final effectiveTopLabel = CardStyleCatalog.resolveTopLabel(
+      cardType: cardType,
+      customTopLabel: topLabel,
+    );
+    final effectiveBadge = CardStyleCatalog.resolveBadgeLabel(
+      preset: preset,
+      cardType: cardType,
+      customBadgeLabel: badgeLabel,
+      hasCustomImage: customImageWidget != null,
+    );
 
     final balanceText =
         hideBalance ? 'Rp •••••••' : Formatters.rupiah(realBalance);
@@ -329,34 +401,40 @@ class PaymentBankCard extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconCatalog.buildIcon(
-                                iconName,
-                                size: 13,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                cardType,
-                                style: const TextStyle(
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconCatalog.buildIcon(
+                                  iconName,
+                                  size: 13,
                                   color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.2,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    effectiveTopLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.2,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -459,28 +537,7 @@ class PaymentBankCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        if (showNetworkCircles)
-                          const _DualCardMark()
-                        else
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              preset.badgeLabel,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                          ),
+                        _CardBadgeMark(resolvedBadge: effectiveBadge),
                       ],
                     ),
                   ],
@@ -564,6 +621,214 @@ class CardStyleThumbnail extends StatelessWidget {
             width: 104,
             child: Text(
               preset.label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CardBadgeMark extends StatelessWidget {
+  const _CardBadgeMark({required this.resolvedBadge});
+
+  final String resolvedBadge;
+
+  @override
+  Widget build(BuildContext context) {
+    final norm = resolvedBadge.trim().toUpperCase();
+    if (norm.isEmpty || norm == 'NONE' || norm == 'TANPA') {
+      return const SizedBox.shrink();
+    }
+    if (norm == 'MASTERCARD' || norm == 'MASTER') {
+      return const _DualCardMark();
+    }
+    if (norm == 'VISA') {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: const Text(
+          'VISA',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w900,
+            fontStyle: FontStyle.italic,
+            letterSpacing: 1.2,
+          ),
+        ),
+      );
+    }
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 112),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        norm,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
+}
+
+/// Thumbnail kartu desain custom milik user dari galeri HP.
+class CustomCardStyleThumbnail extends StatelessWidget {
+  const CustomCardStyleThumbnail({
+    super.key,
+    required this.name,
+    required this.imagePath,
+    required this.selected,
+    required this.onTap,
+    this.onDelete,
+  });
+
+  final String name;
+  final String imagePath;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final imgWidget = card_img.buildCustomCardImageWidget(
+      imagePath,
+      cacheWidth: 260,
+    );
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 104,
+            height: 66,
+            padding: const EdgeInsets.all(2.5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected
+                    ? theme.colorScheme.primary
+                    : Colors.transparent,
+                width: 2.2,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  imgWidget ??
+                      Container(
+                        color: const Color(0xFF1E293B),
+                        child: const Icon(
+                          Icons.image_outlined,
+                          color: Colors.white54,
+                        ),
+                      ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.12),
+                          Colors.black.withValues(alpha: 0.45),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Container(
+                      margin: const EdgeInsets.all(5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.52),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Text(
+                        'CUSTOM',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 7.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (selected)
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: Container(
+                        margin: const EdgeInsets.all(5),
+                        width: 18,
+                        height: 18,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.check_rounded,
+                          size: 13,
+                          color: Color(0xFF111318),
+                        ),
+                      ),
+                    )
+                  else if (onDelete != null)
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: InkWell(
+                        onTap: onDelete,
+                        child: Container(
+                          margin: const EdgeInsets.all(4),
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close_rounded,
+                            size: 12,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 5),
+          SizedBox(
+            width: 104,
+            child: Text(
+              name,
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -972,6 +1237,8 @@ class PaymentBankCardMini extends StatelessWidget {
     required this.cardStyleId,
     required this.cardType,
     this.customImagePath,
+    this.topLabel,
+    this.badgeLabel,
     this.width = 76,
     this.height = 48,
   });
@@ -979,6 +1246,8 @@ class PaymentBankCardMini extends StatelessWidget {
   final String cardStyleId;
   final String cardType;
   final String? customImagePath;
+  final String? topLabel;
+  final String? badgeLabel;
   final double width;
   final double height;
 
@@ -992,6 +1261,16 @@ class PaymentBankCardMini extends StatelessWidget {
     final showChip = preset.showChip &&
         cardType.toLowerCase() != 'tunai' &&
         cardType.toLowerCase() != 'e-wallet';
+    final effectiveTop = CardStyleCatalog.resolveTopLabel(
+      cardType: cardType,
+      customTopLabel: topLabel,
+    ).toUpperCase();
+    final effectiveBadge = CardStyleCatalog.resolveBadgeLabel(
+      preset: preset,
+      cardType: cardType,
+      customBadgeLabel: badgeLabel,
+      hasCustomImage: customImageWidget != null,
+    );
 
     return RepaintBoundary(
       child: Container(
@@ -1050,7 +1329,7 @@ class PaymentBankCardMini extends StatelessWidget {
                       const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        preset.badgeLabel,
+                        effectiveTop,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1069,18 +1348,31 @@ class PaymentBankCardMini extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      cardType.toUpperCase(),
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        fontSize: 5.5,
-                        fontWeight: FontWeight.w700,
-                        shadows: const [
-                          Shadow(color: Colors.black54, blurRadius: 3),
-                        ],
+                    Flexible(
+                      child: Text(
+                        effectiveBadge == 'NONE' ||
+                                effectiveBadge == 'TANPA' ||
+                                effectiveBadge == 'MASTERCARD' ||
+                                effectiveBadge == 'MASTER'
+                            ? cardType.toUpperCase()
+                            : effectiveBadge,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 5.5,
+                          fontWeight: FontWeight.w700,
+                          fontStyle: effectiveBadge == 'VISA'
+                              ? FontStyle.italic
+                              : FontStyle.normal,
+                          shadows: const [
+                            Shadow(color: Colors.black54, blurRadius: 3),
+                          ],
+                        ),
                       ),
                     ),
-                    if (preset.showMasterCircles && showChip)
+                    if (effectiveBadge == 'MASTERCARD' ||
+                        effectiveBadge == 'MASTER')
                       SizedBox(
                         width: 14,
                         height: 9,

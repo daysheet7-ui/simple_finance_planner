@@ -39,12 +39,21 @@ class FinanceRepository {
     String cardStyle = 'blu_wave',
     String cardType = 'Debit',
     String? customImagePath,
+    String? cardTopLabel,
+    String? cardBadgeLabel,
+    String? customDesignName,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       throw const FinanceValidationException(
           'Nama dompet keuangan wajib diisi.');
     }
+    String? cleanOptional(String? v) {
+      if (v == null) return null;
+      final t = v.trim();
+      return t.isEmpty ? null : t;
+    }
+
     return db.into(db.paymentMethods).insert(
           PaymentMethodsCompanion.insert(
             name: trimmed,
@@ -55,6 +64,9 @@ class FinanceRepository {
             cardStyle: Value(cardStyle),
             cardType: Value(cardType.trim().isEmpty ? 'Debit' : cardType.trim()),
             customImagePath: Value(customImagePath),
+            cardTopLabel: Value(cleanOptional(cardTopLabel)),
+            cardBadgeLabel: Value(cleanOptional(cardBadgeLabel)),
+            customDesignName: Value(cleanOptional(customDesignName)),
           ),
         );
   }
@@ -70,12 +82,28 @@ class FinanceRepository {
     String? cardType,
     String? customImagePath,
     bool clearCustomImage = false,
+    String? cardTopLabel,
+    bool clearCardTopLabel = false,
+    String? cardBadgeLabel,
+    bool clearCardBadgeLabel = false,
+    String? customDesignName,
+    bool clearCustomDesignName = false,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       throw const FinanceValidationException(
           'Nama dompet keuangan wajib diisi.');
     }
+    String? cleanOptional(String? v) {
+      if (v == null) return null;
+      final t = v.trim();
+      return t.isEmpty ? null : t;
+    }
+
+    final cleanTop = cleanOptional(cardTopLabel);
+    final cleanBadge = cleanOptional(cardBadgeLabel);
+    final cleanDesignName = cleanOptional(customDesignName);
+
     await (db.update(db.paymentMethods)..where((t) => t.id.equals(id))).write(
       PaymentMethodsCompanion(
         name: Value(trimmed),
@@ -91,6 +119,19 @@ class FinanceRepository {
             ? const Value(null)
             : (customImagePath != null
                 ? Value(customImagePath)
+                : const Value.absent()),
+        cardTopLabel: clearCardTopLabel
+            ? const Value(null)
+            : (cardTopLabel != null ? Value(cleanTop) : const Value.absent()),
+        cardBadgeLabel: clearCardBadgeLabel
+            ? const Value(null)
+            : (cardBadgeLabel != null
+                ? Value(cleanBadge)
+                : const Value.absent()),
+        customDesignName: clearCustomDesignName
+            ? const Value(null)
+            : (customDesignName != null
+                ? Value(cleanDesignName)
                 : const Value.absent()),
       ),
     );
