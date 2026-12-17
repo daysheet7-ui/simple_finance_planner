@@ -4,7 +4,9 @@
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Perbaikan kartu Recent Apps hitam: menghapus setRecentsScreenshotEnabled(false) dan memakai overlay hijau fimo by daysheet langsung di dalam window + hook onUserLeaveHint agar tetap hijau (tidak hitam) baik saat langsung tekan garis tiga maupun tekan Home dulu"
+    "Layar privasi Recent Apps fimo by daysheet tampil bersih berwarna hijau tanpa berubah hitam",
+    "Ikon aplikasi HD 1024x1024 yang tajam & proporsional di semua layar Android",
+    "Kustomisasi kartu dompet, dialog unduh pembaruan lebih ringkas, dan tampilan info penyimpanan lebih bersih"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {
