@@ -1,10 +1,10 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5022,
+  "latest_build_number": 5023,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Perbaikan layar privasi Recent Apps agar tetap menampilkan layar hijau fimo by daysheet baik saat langsung tekan garis tiga maupun setelah tekan tombol Home dulu (Android 13+ setRecentsScreenshotEnabled + NormalTheme + onUserLeaveHint)"
+    "Perbaikan kartu Recent Apps hitam: menghapus setRecentsScreenshotEnabled(false) dan memakai overlay hijau fimo by daysheet langsung di dalam window + hook onUserLeaveHint agar tetap hijau (tidak hitam) baik saat langsung tekan garis tiga maupun tekan Home dulu"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {
