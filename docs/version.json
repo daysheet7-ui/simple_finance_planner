@@ -1,13 +1,10 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5018,
+  "latest_build_number": 5019,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Hilangkan layar pembuka biru polos pada Android 12+ sehingga langsung tampil splash screen ombak portrait fimo by daysheet",
-    "Animasi loading input data dibuat super bersih: hanya logo fimo by daysheet membesar-mengecil halus tanpa kotak atau teks mengganggu",
-    "Dialog unduh pembaruan dalam aplikasi kini menampilkan logo fimo membesar-mengecil di atas progres bar unduhan",
-    "Tambahan pelindung stabilitas global (FlutterError & PlatformDispatcher guard) + peredaan dispose controller sheet agar APK tidak keluar sendiri"
+    "Proporsi ikon aplikasi fimo by daysheet diperbaiki agar tidak mepet/terpotong pada launcher ikon bulat maupun kotak Android (zona aman 46% di kanvas 432x432 px)"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {
