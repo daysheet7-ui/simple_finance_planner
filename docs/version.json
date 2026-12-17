@@ -1,15 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5013,
+  "latest_build_number": 5014,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Toolbar kapsul bawah dinaikkan rapi di atas garis gesture bar agar tidak kepencet saat swipe-up ke Recent Apps",
-    "Toolbar slider kini hanya berpindah halaman setelah jari diangkat (saat digeser hanya pil sorotan yang meluncur) & otomatis batal jika ditarik ke atas",
-    "Warna diagram batang Rencana vs Realisasi diselaraskan dengan biru-hijau brand Semua Dompet Keuangan (#0EA5E9 & #10B981)",
-    "Bahasa Indonesia diseragamkan 100% di seluruh menu, grafik, filter, formulir, dan pengaturan (tetap mendukung ganti instan ke English)",
-    "Seluruh ekspor PDF & Excel diseragamkan menjadi Rekening Koran resmi (tanpa Laporan Keuangan) & strip rentang tanggal dirapikan memakai tanda -",
-    "Hapus angka jumlah dompet pada tombol Lihat semua dompet agar tampilan lebih bersih"
+    "Tema Aplikasi diringkas menjadi 2 mode (Terang & Gelap) dan langsung menyegarkan seluruh tab (Beranda, Aktivitas, Pindai Struk, Anggaran, Profil) seketika tanpa perlu muat ulang",
+    "Footer Copyright © 2026 daysheet.id dibuat transparan dengan teks putih bersih tanpa latar kotak agar menyatu selaras",
+    "Mode Coba Contoh Struk kini murni pratinjau tanpa tombol Simpan Pengeluaran, Batal, atau Tambah Item Lain",
+    "Disertakan file database contoh fimo_contoh_data_lengkap.sqlite di Release v1.1.0 untuk langsung diimpor via Menu Profil -> Restore Database"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {

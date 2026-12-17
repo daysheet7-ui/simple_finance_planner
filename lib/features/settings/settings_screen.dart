@@ -83,6 +83,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: ListView(
+        key: const PageStorageKey<String>('settings_list_scroll'),
         physics: const ClampingScrollPhysics(),
         cacheExtent: 650,
         padding: EdgeInsets.only(
@@ -484,19 +485,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                             const SizedBox(height: 8),
                             SlidingPillControl<ThemeMode>(
-                              selectedValue: themeMode,
+                              selectedValue: themeMode == ThemeMode.dark
+                                  ? ThemeMode.dark
+                                  : ThemeMode.light,
                               options: [
-                                SlidingPillOption(
-                                  value: ThemeMode.system,
-                                  label: s.tr('Sistem', 'System'),
-                                ),
                                 SlidingPillOption(
                                   value: ThemeMode.light,
                                   label: s.tr('Terang', 'Light'),
+                                  icon: Icons.light_mode_rounded,
                                 ),
                                 SlidingPillOption(
                                   value: ThemeMode.dark,
                                   label: s.tr('Gelap', 'Dark'),
+                                  icon: Icons.dark_mode_rounded,
                                 ),
                               ],
                               onChanged: (mode) {

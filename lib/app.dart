@@ -36,6 +36,7 @@ class SimpleFinancialPlannerApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
+      themeAnimationDuration: Duration.zero,
       locale: appStrings.locale,
       scrollBehavior: const _SolidEdgeScrollBehavior(),
       builder: (context, child) {
@@ -273,6 +274,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
     final isWide = ResponsiveLayout.isTabletOrLarger(context);
     final userProfile = ref.watch(userProfileProvider);
     final s = ref.watch(appStringsProvider);
+    final brightness = Theme.of(context).brightness;
     final updateAsync = ref.watch(updateCheckProvider);
     final updateInfo = updateAsync.valueOrNull;
     final showBanner = updateInfo != null &&
@@ -363,6 +365,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
             ),
           Expanded(
             child: IndexedStack(
+              key: ValueKey<Brightness>(brightness),
               index: selectedIndex,
               children: List<Widget>.generate(
                 _screens.length,

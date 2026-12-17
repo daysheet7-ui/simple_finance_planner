@@ -482,96 +482,99 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         MediaQuery.paddingOf(context).bottom + 76,
       ),
       itemCount: totalCount,
-      itemBuilder: (ctx, index) {
-        var i = index;
-        if (hasSearch) {
+      itemBuilder: (ctx, index) => Builder(
+        key: ValueKey('tx_row_${Theme.of(context).brightness.name}_$index'),
+        builder: (itemCtx) {
+          var i = index;
+          if (hasSearch) {
+            if (i == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _buildSearchField(),
+              );
+            }
+            i--;
+          }
           if (i == 0) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _buildSearchField(),
+            return RepaintBoundary(
+              child: _buildCalendarCard(
+                itemCtx,
+                dayHasIncome: dayHasIncome,
+                dayHasExpense: dayHasExpense,
+                dayHasSaving: dayHasSaving,
+                selectedDayCount: selectedDayCount,
+              ),
             );
           }
-          i--;
-        }
-        if (i == 0) {
-          return RepaintBoundary(
-            child: _buildCalendarCard(
-              ctx,
-              dayHasIncome: dayHasIncome,
-              dayHasExpense: dayHasExpense,
-              dayHasSaving: dayHasSaving,
-              selectedDayCount: selectedDayCount,
-            ),
-          );
-        }
-        if (i == 1) {
-          return Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: _buildPeriodTotalsRow(
-              ctx,
-              expense: periodExpense,
-              income: periodIncome,
-            ),
-          );
-        }
-        if (i == 2) {
-          return Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 8),
-            child: _buildDayActivityHeader(
-              ctx,
-              activeDateForAdd,
-              visibleTx: visibleTx,
-              visibleSavings: visibleSavings,
-            ),
-          );
-        }
-        final rowIdx = i - 3;
-        if (isEmpty) {
-          return _buildEmptyDayCard(ctx, activeDateForAdd);
-        }
-        if (rowIdx < visibleTx.length) {
-          final item = visibleTx[rowIdx];
-          final isSelected = _selectedTxIds.contains(item.transaction.id);
+          if (i == 1) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: _buildPeriodTotalsRow(
+                itemCtx,
+                expense: periodExpense,
+                income: periodIncome,
+              ),
+            );
+          }
+          if (i == 2) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 16, bottom: 8),
+              child: _buildDayActivityHeader(
+                itemCtx,
+                activeDateForAdd,
+                visibleTx: visibleTx,
+                visibleSavings: visibleSavings,
+              ),
+            );
+          }
+          final rowIdx = i - 3;
+          if (isEmpty) {
+            return _buildEmptyDayCard(itemCtx, activeDateForAdd);
+          }
+          if (rowIdx < visibleTx.length) {
+            final item = visibleTx[rowIdx];
+            final isSelected = _selectedTxIds.contains(item.transaction.id);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _ActivityTxTile(
+                item: item,
+                selectionMode: _selectionMode,
+                isSelected: isSelected,
+                onToggleSelect: () => _toggleTxSelection(item.transaction.id),
+                onLongPress: () => _toggleTxSelection(item.transaction.id),
+                onTap: () => showTransactionDetailSheet(itemCtx, ref, item),
+                onEdit: () => _openForm(
+                  itemCtx,
+                  initialType: item.transaction.type,
+                  existing: item,
+                ),
+                onDelete: () => _confirmDelete(itemCtx, item),
+              ),
+            );
+          }
+          final savItem = visibleSavings[rowIdx - visibleTx.length];
+          final isSavSelected = _selectedSavingIds.contains(savItem.entry.id);
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: _ActivityTxTile(
-              item: item,
+            child: _ActivitySavingTile(
+              item: savItem,
               selectionMode: _selectionMode,
-              isSelected: isSelected,
-              onToggleSelect: () => _toggleTxSelection(item.transaction.id),
-              onLongPress: () => _toggleTxSelection(item.transaction.id),
-              onTap: () => showTransactionDetailSheet(ctx, ref, item),
-              onEdit: () => _openForm(
-                ctx,
-                initialType: item.transaction.type,
-                existing: item,
-              ),
-              onDelete: () => _confirmDelete(ctx, item),
+              isSelected: isSavSelected,
+              onToggleSelect: () => _toggleSavingSelection(savItem.entry.id),
+              onLongPress: () => _toggleSavingSelection(savItem.entry.id),
+              onTap: () => showSavingDetailSheet(itemCtx, ref, savItem),
+              onEdit: savItem.entry.entryType == 'transfer'
+                  ? null
+                  : () => SavingScreen.openEditSavingEntrySheet(
+                        itemCtx,
+                        ref,
+                        existing: savItem,
+                      ),
+              onDelete: () => _confirmDeleteSaving(itemCtx, savItem),
             ),
           );
-        }
-        final savItem = visibleSavings[rowIdx - visibleTx.length];
-        final isSavSelected = _selectedSavingIds.contains(savItem.entry.id);
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: _ActivitySavingTile(
-            item: savItem,
-            selectionMode: _selectionMode,
-            isSelected: isSavSelected,
-            onToggleSelect: () => _toggleSavingSelection(savItem.entry.id),
-            onLongPress: () => _toggleSavingSelection(savItem.entry.id),
-            onTap: () => showSavingDetailSheet(ctx, ref, savItem),
-            onEdit: savItem.entry.entryType == 'transfer'
-                ? null
-                : () => SavingScreen.openEditSavingEntrySheet(
-                      ctx,
-                      ref,
-                      existing: savItem,
-                    ),
-            onDelete: () => _confirmDeleteSaving(ctx, savItem),
-          ),
-        );
-      },
+        },
+      ),
     );
   }
 

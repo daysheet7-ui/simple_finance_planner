@@ -64,6 +64,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final activeBrightness = Theme.of(context).brightness;
     final filter = ref.watch(dashboardFilterProvider);
     final summaryAsync = ref.watch(dashboardSummaryProvider);
     final balancesAsync = ref.watch(paymentMethodBalancesProvider);
@@ -285,8 +286,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               isWide ? 24 : MediaQuery.paddingOf(context).bottom + 12,
             ),
             itemCount: dashboardItems.length,
-            itemBuilder: (ctx, idx) => ResponsiveSliverItem(
-              child: dashboardItems[idx](ctx),
+            itemBuilder: (ctx, idx) => Builder(
+              key: ValueKey('dash_${activeBrightness.name}_$idx'),
+              builder: (itemCtx) => ResponsiveSliverItem(
+                child: dashboardItems[idx](itemCtx),
+              ),
             ),
           ),
         ),

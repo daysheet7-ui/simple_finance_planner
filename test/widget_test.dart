@@ -97,7 +97,7 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
-    // Tab Pindai Struk di kapsul bawah + uji contoh struk, pecah item & tombol Batal
+    // Tab Pindai Struk di kapsul bawah + uji Contoh Struk (hanya preview: TANPA Simpan Pengeluaran, Batal, & Tambah Item Lain)
     await tester.tap(find.descendant(
       of: find.byType(ModernBottomNavBar),
       matching: find.text('Pindai Struk'),
@@ -110,17 +110,18 @@ void main() {
     await tester.tap(find.text('Coba Contoh Struk'));
     await tester.pumpAndSettle();
     expect(find.text('INDOMARET SUDIRMAN 2'), findsOneWidget);
-    expect(find.text('Batal'), findsOneWidget);
+    expect(find.text('Simpan Pengeluaran'), findsNothing);
+    expect(find.text('Batal'), findsNothing);
     await tester.dragFrom(const Offset(180, 500), const Offset(0, -320));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pecah Item (5)'));
     await tester.pumpAndSettle();
-    expect(find.text('Tambah Item Lain'), findsOneWidget);
-    // Uji tombol Batal tidak ketutupan navbar & membersihkan hasil scan
-    final scanNavRect = tester.getRect(find.byType(ModernBottomNavBar));
-    final batalRect = tester.getRect(find.text('Batal'));
-    expect(batalRect.bottom, lessThanOrEqualTo(scanNavRect.top - 4.0));
-    await tester.tap(find.text('Batal'));
+    expect(find.text('Tambah Item Lain'), findsNothing);
+    expect(find.text('Batal'), findsNothing);
+    // Scroll naik & tutup pratinjau contoh struk via ikon X kecil
+    await tester.dragFrom(const Offset(180, 220), const Offset(0, 380));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tutup contoh'));
     await tester.pumpAndSettle();
     expect(find.text('INDOMARET SUDIRMAN 2'), findsNothing);
 
@@ -402,5 +403,75 @@ void main() {
     await abortGesture.up();
     await tester.pumpAndSettle();
     expect(find.text('Total Nilai Penghasilan'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Theme switcher shows only Terang & Gelap and refreshes all tabs immediately on switch',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+        ],
+        child: const SimpleFinancialPlannerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Awal Terang (Light)
+    expect(
+      Theme.of(tester.element(find.text('Dompet'))).brightness,
+      Brightness.light,
+    );
+
+    // Buka tab Profil & gulir ke bagian Tema Aplikasi
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Gelap'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+
+    // Pastikan hanya ada 2 pilihan: Terang & Gelap (tanpa Sistem)
+    expect(find.text('Sistem'), findsNothing);
+    expect(find.text('Terang'), findsOneWidget);
+    expect(find.text('Gelap'), findsOneWidget);
+
+    // Pindah ke mode Gelap -> harus langsung berubah di Profil DAN di Beranda tanpa refresh
+    await tester.tap(find.text('Gelap'));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.text('Tema Aplikasi'))).brightness,
+      Brightness.dark,
+    );
+
+    // Kembali ke Beranda -> harus langsung mode Gelap tanpa ada widget nyangkut
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Beranda'),
+    ));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.text('Dompet'))).brightness,
+      Brightness.dark,
+    );
+    expect(
+      Theme.of(tester.element(find.text('Menu Cepat'))).brightness,
+      Brightness.dark,
+    );
   });
 }

@@ -161,8 +161,11 @@ class BudgetScreen extends ConsumerWidget {
             : MediaQuery.paddingOf(context).bottom + 14,
       ),
       itemCount: items.length,
-      itemBuilder: (ctx, idx) => ResponsiveSliverItem(
-        child: items[idx](ctx),
+      itemBuilder: (ctx, idx) => Builder(
+        key: ValueKey('budget_${theme.brightness.name}_$idx'),
+        builder: (itemCtx) => ResponsiveSliverItem(
+          child: items[idx](itemCtx),
+        ),
       ),
     );
   }

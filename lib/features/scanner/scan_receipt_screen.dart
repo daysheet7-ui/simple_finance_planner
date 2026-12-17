@@ -87,6 +87,7 @@ TERIMA KASIH
 
   bool _scanning = false;
   bool _saving = false;
+  bool _isSamplePreview = false;
   ParsedReceipt? _parsed;
   String? _fallbackNotice;
   _ReceiptSaveMode _saveMode = _ReceiptSaveMode.combined;
@@ -125,6 +126,7 @@ TERIMA KASIH
   void _cancelParsedReceipt() {
     setState(() {
       _parsed = null;
+      _isSamplePreview = false;
       _fallbackNotice = null;
       _saveMode = _ReceiptSaveMode.combined;
       _combinedDescCtrl.clear();
@@ -150,10 +152,12 @@ TERIMA KASIH
     List<Category> wantsCats,
     List<PaymentMethodBalanceSummary> balances, {
     String? fallbackNotice,
+    bool isSample = false,
   }) {
     _clearEditableItems();
 
     _parsed = result;
+    _isSamplePreview = isSample;
     _fallbackNotice = fallbackNotice;
     _selectedDate = result.date;
     _selectedPaymentMethodId ??=
@@ -790,10 +794,12 @@ TERIMA KASIH
                                     _applyParsedReceipt(
                                       ReceiptParser.parseFromRawText(
                                         _sampleReceiptIndomaret,
+                                        engineLabel: 'Contoh Struk',
                                       ),
                                       needsCats,
                                       wantsCats,
                                       balances,
+                                      isSample: true,
                                     );
                                   }
                                 },
@@ -929,9 +935,25 @@ TERIMA KASIH
                                           ],
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                  if (_fallbackNotice != null) ...[
+                                              if (_isSamplePreview)
+                                                IconButton(
+                                                  tooltip: s.tr('Tutup contoh', 'Close sample'),
+                                                  visualDensity: VisualDensity.compact,
+                                                  padding: EdgeInsets.zero,
+                                                  constraints: const BoxConstraints.tightFor(
+                                                    width: 32,
+                                                    height: 32,
+                                                  ),
+                                                  icon: Icon(
+                                                    Icons.close_rounded,
+                                                    size: 19,
+                                                    color: theme.colorScheme.onSurfaceVariant,
+                                                  ),
+                                                  onPressed: _cancelParsedReceipt,
+                                                ),
+                                            ],
+                                          ),
+                                          if (_fallbackNotice != null) ...[
                                     const SizedBox(height: 10),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
@@ -1326,12 +1348,15 @@ TERIMA KASIH
                                   ),
                                 );
                               }),
-                              OutlinedButton.icon(
-                                onPressed: () =>
-                                    _addManualItem(needsCats, wantsCats),
-                                icon: const Icon(Icons.add_rounded, size: 18),
-                                label: const Text('Tambah Item Lain'),
-                              ),
+                              if (!_isSamplePreview)
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _addManualItem(needsCats, wantsCats),
+                                  icon: const Icon(Icons.add_rounded, size: 18),
+                                  label: Text(
+                                    s.tr('Tambah Item Lain', 'Add Another Item'),
+                                  ),
+                                ),
                               const SizedBox(height: 8),
                               Container(
                                 padding: const EdgeInsets.all(12),
@@ -1416,8 +1441,8 @@ TERIMA KASIH
             ),
           ),
 
-          // Sticky Bottom Save Bar + Tombol Batal
-          if (_parsed != null && !_scanning)
+          // Sticky Bottom Save Bar + Tombol Batal (disembunyikan pada pratinjau Contoh Struk)
+          if (_parsed != null && !_scanning && !_isSamplePreview)
             Container(
               padding: EdgeInsets.fromLTRB(
                 16,

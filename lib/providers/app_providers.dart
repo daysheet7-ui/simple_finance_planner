@@ -70,9 +70,9 @@ void notifyDataChanged(WidgetRef ref) {
   ref.read(dataRevisionProvider.notifier).state++;
 }
 
-/// Theme Mode (System / Light / Dark) tersimpan di SharedPreferences
+/// Theme Mode (Terang / Gelap) tersimpan di SharedPreferences
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
-  ThemeModeNotifier() : super(ThemeMode.system) {
+  ThemeModeNotifier() : super(ThemeMode.light) {
     _load();
   }
 
@@ -81,19 +81,19 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final value = prefs.getString(_prefKey);
-    if (value == 'light') {
-      state = ThemeMode.light;
-    } else if (value == 'dark') {
+    if (value == 'dark') {
       state = ThemeMode.dark;
     } else {
-      state = ThemeMode.system;
+      state = ThemeMode.light;
     }
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
-    state = mode;
+    final normalized =
+        mode == ThemeMode.dark ? ThemeMode.dark : ThemeMode.light;
+    state = normalized;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefKey, mode.name);
+    await prefs.setString(_prefKey, normalized.name);
   }
 }
 
