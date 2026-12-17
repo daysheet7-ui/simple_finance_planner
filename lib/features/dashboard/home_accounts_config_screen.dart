@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/payment_bank_card.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
@@ -483,7 +484,7 @@ class _HomeAccountsConfigScreenState
             ],
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: FimoLogoLoader(width: 88)),
         error: (e, _) => Center(child: Text('Gagal memuat: $e')),
       ),
     );

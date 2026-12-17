@@ -14,6 +14,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
+import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/payment_bank_card.dart';
 import '../../core/widgets/sliding_pill_control.dart';
 import '../../core/widgets/user_avatar_widget.dart';
@@ -651,9 +652,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _busyExport = true);
     try {
       final service = ExportService(ref.read(financeRepositoryProvider));
-      await service.exportAndShareExcel(
-        startDate: _exportStart,
-        endDate: _exportEnd,
+      await runWithGlobalLoading(
+        ref,
+        () => service.exportAndShareExcel(
+          startDate: _exportStart,
+          endDate: _exportEnd,
+        ),
+        message: 'Membuat file Excel...',
       );
     } catch (e) {
       if (mounted) {
@@ -670,9 +675,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _busyExport = true);
     try {
       final service = ExportService(ref.read(financeRepositoryProvider));
-      await service.exportAndSharePdf(
-        startDate: _exportStart,
-        endDate: _exportEnd,
+      await runWithGlobalLoading(
+        ref,
+        () => service.exportAndSharePdf(
+          startDate: _exportStart,
+          endDate: _exportEnd,
+        ),
+        message: 'Membuat PDF Rekening Koran...',
       );
     } catch (e) {
       if (mounted) {
@@ -688,7 +697,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _backupDb() async {
     setState(() => _busyBackup = true);
     try {
-      await BackupService.backupDatabase(ref.read(databaseProvider));
+      await runWithGlobalLoading(
+        ref,
+        () => BackupService.backupDatabase(ref.read(databaseProvider)),
+        message: 'Membuat backup SQLite...',
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('File backup database siap disimpan/dibagikan.')),
@@ -729,7 +742,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     setState(() => _busyBackup = true);
     try {
-      final restored = await BackupService.restoreDatabase(ref);
+      final restored = await runWithGlobalLoading(
+        ref,
+        () => BackupService.restoreDatabase(ref),
+        message: 'Memulihkan database...',
+      );
       if (restored && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -765,7 +782,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     setState(() => _checkingUpdate = true);
     try {
-      final info = await UpdateService.checkForUpdate(throwOnError: true);
+      final info = await runWithGlobalLoading(
+        ref,
+        () => UpdateService.checkForUpdate(throwOnError: true),
+        message: 'Memeriksa pembaruan...',
+      );
       if (!mounted) return;
       if (info == null || !info.isUpdateAvailable) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1365,7 +1386,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
             ],
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: FimoLogoLoader(width: 88)),
         error: (e, _) => Center(child: Text('Error: $e')),
       ),
     );

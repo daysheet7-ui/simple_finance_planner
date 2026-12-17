@@ -1,11 +1,11 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5016,
+  "latest_build_number": 5017,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Ikon aplikasi dan splash screen (Android native & animasi pembuka) kini memakai logo resmi fimo by daysheet",
-    "Pengaturan label kartu disederhanakan hanya ke pojok kanan bawah (VISA, MASTERCARD, DEBIT, OVO, DANA, GOPAY, atau ketik bebas) tanpa form pojok kiri atas"
+    "Optimasi penuh Splash Screen memakai artwork portrait resmi fimo by daysheet + native launch_logo tajam tanpa kedip",
+    "Animasi loading resmi logotype fimo membesar-mengecil (gede-kecil) otomatis tampil setiap selesai input/simpan data, muat halaman, ekspor PDF/Excel, restore, maupun scan struk"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {

@@ -4,27 +4,38 @@ import 'dart:math' as math;
 import 'package:image/image.dart' as img;
 
 void main() async {
-  const srcPath =
+  const iconSrcPath =
       r'C:/Users/dandi120502/.gemini/antigravity/brain/ad047552-e527-49d6-bf36-08c47c490ad1/.user_uploaded/media_1797500013399_109d1252.png';
-  final bytes = await File(srcPath).readAsBytes();
-  final raw = img.decodeImage(bytes);
-  if (raw == null) {
-    stderr.writeln('Failed to decode source image');
-    exit(1);
-  }
-  stdout.writeln('Original size: ${raw.width}x${raw.height}');
+  const splashSrcPath =
+      r'C:/Users/dandi120502\.gemini\antigravity\brain\ad047552-e527-49d6-bf36-08c47c490ad1\.user_uploaded\media_1797502003974_ea5e5cb8.png';
+  const logotypeSrcPath =
+      r'C:/Users/dandi120502\.gemini\antigravity\brain\ad047552-e527-49d6-bf36-08c47c490ad1\.user_uploaded\media_1797502003976_403f2d76.png';
 
-  // 1. Trim thin outer border (~1.5% on each side) so zero white/gray hairline frame remains
-  final trim = math.max(2, (math.min(raw.width, raw.height) * 0.015).round());
-  final cleanSquare = img.copyCrop(
-    raw,
-    x: trim,
-    y: trim,
-    width: raw.width - trim * 2,
-    height: raw.height - trim * 2,
+  final iconRaw = img.decodeImage(await File(iconSrcPath).readAsBytes())!;
+  final splashRaw = img.decodeImage(
+    await File(splashSrcPath.replaceAll(r'\', '/')).readAsBytes(),
+  )!;
+  final logoRaw = img.decodeImage(
+    await File(logotypeSrcPath.replaceAll(r'\', '/')).readAsBytes(),
+  )!;
+
+  stdout.writeln(
+    'Icon: ${iconRaw.width}x${iconRaw.height} | '
+    'Splash: ${splashRaw.width}x${splashRaw.height} | '
+    'Logotype: ${logoRaw.width}x${logoRaw.height}',
   );
 
-  // Save 512x512 master asset for Flutter UI & splash card
+  // 1. Master Icon 512x512 (trimmed edge)
+  final trim =
+      math.max(2, (math.min(iconRaw.width, iconRaw.height) * 0.015).round());
+  final cleanSquare = img.copyCrop(
+    iconRaw,
+    x: trim,
+    y: trim,
+    width: iconRaw.width - trim * 2,
+    height: iconRaw.height - trim * 2,
+  );
+
   await Directory('assets/images').create(recursive: true);
   final master512 = img.copyResize(
     cleanSquare,
@@ -35,129 +46,69 @@ void main() async {
   await File('assets/images/fimo_app_icon.png')
       .writeAsBytes(img.encodePng(master512));
 
-  // 2. Legacy Android mipmap ic_launcher.png
-  const mipmaps = {
-    'mipmap-mdpi': 48,
-    'mipmap-hdpi': 72,
-    'mipmap-xhdpi': 96,
-    'mipmap-xxhdpi': 144,
-    'mipmap-xxxhdpi': 192,
-  };
-  for (final e in mipmaps.entries) {
-    final resized = img.copyResize(
-      cleanSquare,
-      width: e.value,
-      height: e.value,
-      interpolation: img.Interpolation.cubic,
-    );
-    await Directory('android/app/src/main/res/${e.key}')
-        .create(recursive: true);
-    await File('android/app/src/main/res/${e.key}/ic_launcher.png')
-        .writeAsBytes(img.encodePng(resized));
-  }
-
-  // 3. Adaptive Icon (Android 8+):
-  //    - Foreground: pure white `fimo by daysheet` lettering extracted smoothly and centered inside 62% safe zone (on 432x432 canvas)
-  //    - Background: full-bleed sky-blue -> teal -> mint wave background without text (432x432)
-  final adaptiveSrc = img.copyResize(
-    cleanSquare,
-    width: 432,
-    height: 432,
+  // 2. Official Crisp White Logotype PNG (max width 512px)
+  final logoResized = img.copyResize(
+    logoRaw,
+    width: 512,
+    height: (512 * logoRaw.height / logoRaw.width).round(),
     interpolation: img.Interpolation.cubic,
   );
+  await File('assets/images/fimo_logotype.png')
+      .writeAsBytes(img.encodePng(logoResized));
 
-  // Extract pure white logo text into transparent layer
-  final textOnly = img.Image(width: 432, height: 432, numChannels: 4);
-  for (var y = 0; y < 432; y++) {
-    for (var x = 0; x < 432; x++) {
-      final p = adaptiveSrc.getPixel(x, y);
-      final r = p.r.toDouble();
-      final g = p.g.toDouble();
-      final b = p.b.toDouble();
-      // Background colors have high cyan/blue/green difference or lower brightness than white text
-      final minCh = math.min(r, math.min(g, b));
-      final maxCh = math.max(r, math.max(g, b));
-      final sat = maxCh > 0 ? (maxCh - minCh) / maxCh : 0.0;
-      // White text has low saturation and high minimum channel
-      final whiteness = ((minCh - 205.0) / 45.0).clamp(0.0, 1.0) *
-          ((0.22 - sat) / 0.16).clamp(0.0, 1.0);
-      if (whiteness > 0.02) {
-        final alpha = (whiteness * 255).round().clamp(0, 255);
-        textOnly.setPixelRgba(x, y, 255, 255, 255, alpha);
-      } else {
-        textOnly.setPixelRgba(x, y, 255, 255, 255, 0);
-      }
-    }
-  }
-
-  // Scale textOnly to 70% inside 432x432 so it sits comfortably inside 66% adaptive safe zone
-  final fgLogoSize = (432 * 0.72).round();
-  final scaledText = img.copyResize(
-    textOnly,
-    width: fgLogoSize,
-    height: fgLogoSize,
+  // 3. Native Android Splash Logo (512x512 square canvas, logotype centered at ~64% width)
+  final splashLogoW = (512 * 0.64).round();
+  final splashLogoH = (splashLogoW * logoRaw.height / logoRaw.width).round();
+  final splashLogoFit = img.copyResize(
+    logoRaw,
+    width: splashLogoW,
+    height: splashLogoH,
     interpolation: img.Interpolation.cubic,
   );
-  final adaptiveFg = img.Image(width: 432, height: 432, numChannels: 4);
-  final fgOffset = ((432 - fgLogoSize) / 2).round();
-  img.compositeImage(adaptiveFg, scaledText, dstX: fgOffset, dstY: fgOffset);
-
+  final splashCanvas = img.Image(width: 512, height: 512, numChannels: 4);
+  img.compositeImage(
+    splashCanvas,
+    splashLogoFit,
+    dstX: ((512 - splashLogoW) / 2).round(),
+    dstY: ((512 - splashLogoH) / 2).round(),
+  );
   await Directory('android/app/src/main/res/drawable-nodpi')
       .create(recursive: true);
-  await File('android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png')
-      .writeAsBytes(img.encodePng(adaptiveFg));
+  await File('android/app/src/main/res/drawable-nodpi/splash_logo.png')
+      .writeAsBytes(img.encodePng(splashCanvas));
 
-  // Build crisp 432x432 wave background matching the logo's 3-tone diagonal cyan/teal/mint curves
-  final adaptiveBg = img.Image(width: 432, height: 432, numChannels: 4);
-  for (var y = 0; y < 432; y++) {
-    for (var x = 0; x < 432; x++) {
-      final nx = x / 432.0;
-      final ny = y / 432.0;
-      // Right-lower deep mint arc
-      final distMint = math.sqrt(math.pow(nx - 1.18, 2) + math.pow(ny - 0.85, 2));
-      // Middle wave threshold
-      final waveMid = 0.86 - 0.70 * math.pow(nx, 0.75);
-      final waveTop = 0.86 - 0.70 * math.pow(nx, 0.45);
-      if (distMint < 0.56) {
-        adaptiveBg.setPixelRgba(x, y, 0x62, 0xD7, 0xAC, 255);
-      } else if (ny > waveMid) {
-        adaptiveBg.setPixelRgba(x, y, 0x89, 0xDC, 0xC6, 255);
-      } else if (ny > waveTop) {
-        adaptiveBg.setPixelRgba(x, y, 0x45, 0xBF, 0xCC, 255);
-      } else {
-        adaptiveBg.setPixelRgba(x, y, 0x82, 0xD5, 0xEE, 255);
-      }
-    }
-  }
-  await File('android/app/src/main/res/drawable-nodpi/ic_launcher_background.png')
-      .writeAsBytes(img.encodePng(adaptiveBg));
-
-  // 4. Native Android Splash logo (white wordmark centered on transparent 512x512)
-  final splashText = img.copyResize(
-    textOnly,
-    width: 380,
-    height: 380,
+  // 4. Adaptive Icon Foreground using exact crisp logotype centered inside 432x432 safe zone
+  final fgW = (432 * 0.64).round();
+  final fgH = (fgW * logoRaw.height / logoRaw.width).round();
+  final fgFit = img.copyResize(
+    logoRaw,
+    width: fgW,
+    height: fgH,
     interpolation: img.Interpolation.cubic,
   );
-  await File('android/app/src/main/res/drawable-nodpi/splash_logo.png')
-      .writeAsBytes(img.encodePng(splashText));
-  await File('assets/images/fimo_wordmark_white.png')
-      .writeAsBytes(img.encodePng(splashText));
+  final fgCanvas = img.Image(width: 432, height: 432, numChannels: 4);
+  img.compositeImage(
+    fgCanvas,
+    fgFit,
+    dstX: ((432 - fgW) / 2).round(),
+    dstY: ((432 - fgH) / 2).round(),
+  );
+  await File('android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png')
+      .writeAsBytes(img.encodePng(fgCanvas));
 
-  // 5. Web favicon & PWA icons
-  await Directory('web/icons').create(recursive: true);
-  await File('web/favicon.png').writeAsBytes(
-    img.encodePng(img.copyResize(cleanSquare, width: 64, height: 64)),
+  // 5. Portrait Splash background (resized 720w for lightweight fast GPU upload if needed)
+  final splashOpt = img.copyResize(
+    splashRaw,
+    width: 720,
+    height: (720 * splashRaw.height / splashRaw.width).round(),
+    interpolation: img.Interpolation.cubic,
   );
-  await File('web/icons/Icon-192.png').writeAsBytes(
-    img.encodePng(img.copyResize(cleanSquare, width: 192, height: 192)),
-  );
-  await File('web/icons/Icon-512.png').writeAsBytes(img.encodePng(master512));
-  await File('web/icons/Icon-maskable-192.png').writeAsBytes(
-    img.encodePng(img.copyResize(cleanSquare, width: 192, height: 192)),
-  );
-  await File('web/icons/Icon-maskable-512.png')
-      .writeAsBytes(img.encodePng(master512));
+  await File('assets/images/fimo_splash_portrait.png')
+      .writeAsBytes(img.encodePng(splashOpt));
 
-  stdout.writeln('All icons and splash assets generated cleanly!');
+  stdout.writeln(
+    'Generated fimo_logotype.png (${logoResized.width}x${logoResized.height}), '
+    'splash_logo.png (512x512), ic_launcher_foreground.png (432x432), '
+    'and fimo_splash_portrait.png (${splashOpt.width}x${splashOpt.height})',
+  );
 }

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/config/app_config.dart';
 import 'core/responsive/responsive_layout.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/fimo_logo_loader.dart';
 import 'core/widgets/fimo_splash_overlay.dart';
 import 'core/widgets/modern_bottom_nav_bar.dart';
 import 'core/widgets/rooster_bank_icon.dart';
@@ -91,10 +92,13 @@ class MainNavigationShell extends ConsumerStatefulWidget {
       _MainNavigationShellState();
 }
 
-class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
+class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
+    with SingleTickerProviderStateMixin {
   bool _dismissedUpdateBanner = false;
   late bool _showSplash = widget.showSplash;
   final Set<int> _activatedTabs = {0};
+  late final AnimationController _syncPulseCtrl;
+  bool _precachedAssets = false;
 
   static const _screens = [
     DashboardScreen(),
@@ -107,10 +111,29 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
   @override
   void initState() {
     super.initState();
+    _syncPulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 680),
+    );
     // Sync metadata device anonim ke Supabase secara senyap HANYA saat online & dikonfigurasi
     DeviceTrackerService.syncDeviceIfOnline();
     // Bersihkan alokasi budget lama 1x agar Budget Needs & Wants mulai 100% kosong sesuai permintaan
     _clearLegacyBudgetMemoryOnce();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_precachedAssets) {
+      _precachedAssets = true;
+      precacheImage(const AssetImage('assets/images/fimo_logotype.png'), context);
+    }
+  }
+
+  @override
+  void dispose() {
+    _syncPulseCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _clearLegacyBudgetMemoryOnce() async {
@@ -292,6 +315,15 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
     final showBanner = updateInfo != null &&
         updateInfo.isUpdateAvailable &&
         !_dismissedUpdateBanner;
+    final globalLoadingMsg = ref.watch(globalLoadingMessageProvider);
+
+    ref.listen<int>(dataRevisionProvider, (prev, next) {
+      if (!_showSplash &&
+          ref.read(globalLoadingMessageProvider) == null &&
+          next > (prev ?? 0)) {
+        _syncPulseCtrl.forward(from: 0.0);
+      }
+    });
 
     final localizedNavItems = [
       ModernNavItem(
@@ -480,17 +512,27 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
       );
     }
 
-    if (!_showSplash) return shell;
     return Stack(
       children: [
         shell,
         Positioned.fill(
-          child: FimoSplashOverlay(
-            onFinished: () {
-              if (mounted) setState(() => _showSplash = false);
-            },
+          child: FimoActionPulseToast(
+            controller: _syncPulseCtrl,
+            message: s.tr('Memperbarui data...', 'Updating data...'),
           ),
         ),
+        if (globalLoadingMsg != null)
+          Positioned.fill(
+            child: FimoLoadingOverlay(message: globalLoadingMsg),
+          ),
+        if (_showSplash)
+          Positioned.fill(
+            child: FimoSplashOverlay(
+              onFinished: () {
+                if (mounted) setState(() => _showSplash = false);
+              },
+            ),
+          ),
       ],
     );
   }

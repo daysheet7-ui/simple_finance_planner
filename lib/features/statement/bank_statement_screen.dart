@@ -6,6 +6,7 @@ import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
+import '../../core/widgets/fimo_logo_loader.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
@@ -236,7 +237,10 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                         const Center(
                           child: Padding(
                             padding: EdgeInsets.all(28),
-                            child: CircularProgressIndicator(),
+                            child: FimoLogoLoader(
+                              width: 88,
+                              message: 'Menyiapkan mutasi rekening...',
+                            ),
                           ),
                         )
                       else if (snapshot.hasError)

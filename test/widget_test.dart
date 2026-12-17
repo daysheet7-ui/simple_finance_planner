@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simple_financial_planner/app.dart';
+import 'package:simple_financial_planner/core/widgets/fimo_logo_loader.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_splash_overlay.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/payment_bank_card.dart';
@@ -539,7 +540,8 @@ void main() {
     expect(saved.customDesignName, 'Desain Anime');
   });
 
-  testWidgets('FimoSplashOverlay renders logo brand and dismisses automatically',
+  testWidgets(
+      'FimoSplashOverlay renders optimized splash portrait and FimoLogoLoader pulses cleanly',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -559,20 +561,24 @@ void main() {
       ),
     );
 
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.byType(FimoSplashOverlay), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(FimoSplashOverlay),
-        matching: find.text('fimo by daysheet'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Pengatur Keuangan Pribadi • Luring'), findsOneWidget);
+    expect(find.bySemanticsLabel('Splash fimo by daysheet'), findsOneWidget);
 
     await tester.pumpAndSettle();
     expect(find.byType(FimoSplashOverlay), findsNothing);
-    expect(find.text('Pengatur Keuangan Pribadi • Luring'), findsNothing);
     expect(find.text('Dompet'), findsOneWidget);
+
+    // Uji FimoActionPulseToast terpasang & FimoLogoLoader me-render logotype gede-kecil
+    expect(find.byType(FimoActionPulseToast), findsOneWidget);
+
+    // Trigger perubahan data (dataRevisionProvider) -> animasi pulse loading muncul lalu selesai halus
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('Dompet')),
+    );
+    container.read(dataRevisionProvider.notifier).state++;
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('Memperbarui data...'), findsOneWidget);
+    await tester.pumpAndSettle();
   });
 }

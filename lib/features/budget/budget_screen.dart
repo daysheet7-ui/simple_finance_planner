@@ -5,6 +5,7 @@ import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/fimo_logo_loader.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
 
@@ -134,7 +135,7 @@ class BudgetScreen extends ConsumerWidget {
           (_) => const Center(
                 child: Padding(
                   padding: EdgeInsets.all(24),
-                  child: CircularProgressIndicator(),
+                  child: FimoLogoLoader(width: 84),
                 ),
               ),
         ],

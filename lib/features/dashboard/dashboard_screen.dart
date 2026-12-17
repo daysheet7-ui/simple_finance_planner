@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
+import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/payment_bank_card.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
 import '../../core/widgets/sliding_pill_control.dart';
@@ -103,7 +104,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   color: Theme.of(ctx).colorScheme.surface,
                   borderRadius: BorderRadius.circular(24),
                 ),
-                child: const Center(child: CircularProgressIndicator()),
+                child: const Center(child: FimoLogoLoader(width: 84)),
               ),
               error: (e, _) => _ErrorBox(message: '$e'),
             ),

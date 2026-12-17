@@ -28,6 +28,23 @@ final financeRepositoryProvider = Provider<FinanceRepository>((ref) {
 /// agar seluruh provider reaktif otomatis memperbarui saldo, chart, & budget.
 final dataRevisionProvider = StateProvider<int>((ref) => 0);
 
+/// Pesan loading global (tampil dengan animasi logo `fimo` gede-kecil saat proses berat berlangsung)
+final globalLoadingMessageProvider = StateProvider<String?>((ref) => null);
+
+/// Menjalankan operasi async dengan overlay loading logo `fimo` yang membesar-mengecil.
+Future<T> runWithGlobalLoading<T>(
+  WidgetRef ref,
+  Future<T> Function() action, {
+  String message = 'Memproses data...',
+}) async {
+  ref.read(globalLoadingMessageProvider.notifier).state = message;
+  try {
+    return await action();
+  } finally {
+    ref.read(globalLoadingMessageProvider.notifier).state = null;
+  }
+}
+
 /// Mode privasi untuk menyembunyikan/menampilkan angka saldo pada kartu rekening
 final hideBalancesProvider = StateProvider<bool>((ref) => false);
 

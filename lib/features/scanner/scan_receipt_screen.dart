@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/sliding_pill_control.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
@@ -810,10 +811,11 @@ TERIMA KASIH
 
                         if (_scanning) ...[
                           const SizedBox(height: 24),
-                          const Center(child: CircularProgressIndicator()),
-                          const SizedBox(height: 10),
                           const Center(
-                            child: Text('Membaca teks pada struk secara offline...'),
+                            child: FimoLogoLoader(
+                              width: 92,
+                              message: 'Membaca isi struk...',
+                            ),
                           ),
                         ],
 
