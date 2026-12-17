@@ -25,9 +25,7 @@ import '../../providers/custom_card_designs_provider.dart';
 import '../../services/backup_service.dart';
 import '../../services/device_tracker_service.dart';
 import '../../services/export_service.dart';
-import '../../services/receipt_ai_service.dart';
 import '../../services/update_service.dart';
-import '../scanner/gemini_key_sheet.dart';
 import '../statement/bank_statement_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -73,9 +71,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final s = ref.watch(appStringsProvider);
     final performanceMode = ref.watch(performanceModeProvider);
     final effectiveLowEnd = ref.watch(effectiveLowEndModeProvider);
-    final scanEngine = ref.watch(receiptScanEngineProvider);
-    final savedGeminiKey = ref.watch(geminiApiKeyProvider);
-    final hasGeminiKey = ReceiptAiService.hasUsableKey(savedGeminiKey);
     final userProfile = ref.watch(userProfileProvider);
 
     final hPad = ResponsiveLayout.horizontalPadding(context);
@@ -564,38 +559,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                           ],
                         ),
-                      ),
-                      const Divider(),
-                      ListTile(
-                        leading: Icon(
-                          scanEngine == ReceiptScanEngine.aiVision &&
-                                  hasGeminiKey
-                              ? Icons.auto_awesome_rounded
-                              : Icons.document_scanner_rounded,
-                          color: AppColors.primary,
-                        ),
-                        title: Text(
-                          s.tr(
-                            'Mode Pindai Struk & AI',
-                            'Receipt Scan & AI Vision Mode',
-                          ),
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          scanEngine == ReceiptScanEngine.aiVision &&
-                                  hasGeminiKey
-                              ? s.tr(
-                                  'Aktif: AI Visi (Gemini Flash) • Cadangan luring siap',
-                                  'Active: AI Vision (Gemini Flash) • Offline fallback ready',
-                                )
-                              : s.tr(
-                                  'Aktif: Bawaan (100% Tanpa Internet • Potong Otomatis)',
-                                  'Active: Built-in (100% Offline Pro • Auto-Crop & ML Kit)',
-                                ),
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () =>
-                            showReceiptEngineSettingsSheet(context, ref),
                       ),
                       const Divider(),
                       ListTile(

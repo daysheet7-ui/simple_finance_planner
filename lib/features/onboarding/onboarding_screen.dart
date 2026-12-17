@@ -194,14 +194,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
       ),
       _OnboardingSlideData(
         title: s.tr(
-          'Scan struk & jaga anggaran tanpa ribet',
-          'Scan receipts & budget effortlessly',
+          'Jaga anggaran & target tabungan makin mudah',
+          'Smart budgeting & savings goals made easy',
         ),
         subtitle: s.tr(
-          'Foto struk belanja otomatis terisi, lengkap dengan kontrol anggaran Needs & Wants bulanan.',
-          'Snap shopping receipts to auto-fill items, plus smart monthly Needs & Wants budget control.',
+          'Atur plafon Kebutuhan & Keinginan tiap bulan, lalu pantau progres target tabunganmu secara langsung.',
+          'Plan your monthly Needs & Wants budgets and track every savings goal in real time.',
         ),
-        imageAsset: 'assets/images/onboard_scan_budget.jpg',
+        imageAsset: 'assets/images/onboard_budget_saving.jpg',
       ),
       _OnboardingSlideData(
         title: s.tr(

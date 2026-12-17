@@ -1,12 +1,12 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5026,
+  "latest_build_number": 5027,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Layar onboarding baru saat pertama kali install: carousel fitur interaktif dengan ganti bahasa ID/EN instan dan halaman isi nama panggilan (bisa diisi atau dilewati)",
-    "Opening screen fimo by daysheet kini 100% tajam resolusi penuh (anti-burik) dengan durasi 3,5 detik yang pas & halus",
-    "Ikon aplikasi fimo by daysheet 100% vektor tajam dengan dukungan Ikon Bulat & Ikon Bertema (Android 13+)"
+    "Urutan Beranda disempurnakan: Informasi Tabungan kini tampil lebih dulu di atas grafik Kebutuhan, Keinginan & Tabungan",
+    "Perbaikan mode privasi: hasil tangkapan layar (screenshot) tidak lagi tertutup layar hijau, sementara perlindungan privasi saat pindah aplikasi (Recent Apps) tetap aktif",
+    "Menu navigasi bawah diringkas menjadi 4 menu utama (Beranda, Aktivitas, Anggaran, Profil) dengan ukuran aplikasi jauh lebih ringan"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {

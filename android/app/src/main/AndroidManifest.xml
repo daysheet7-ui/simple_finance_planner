@@ -3,9 +3,6 @@
          Aplikasi 100% berjalan penuh saat offline tanpa izin jaringan aktif. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Opsional: hanya dipakai jika user memilih scan struk lewat kamera -->
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Opsional: hanya dipakai saat user memilih perbarui aplikasi langsung di dalam APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -38,9 +35,6 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <meta-data
-            android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="ocr" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.apkupdate.provider"

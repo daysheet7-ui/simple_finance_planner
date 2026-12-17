@@ -67,6 +67,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Dipanggil Android 10+ (API 29+) TEPAT saat pengguna berpindah ke Recent Apps / aplikasi lain,
+    // tetapi TIDAK pernah terpanggil saat mengambil screenshot (karena screenshot bukan Activity).
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (isTopResumedActivity) {
+            hidePrivacyShield()
+        } else {
+            showPrivacyShield()
+        }
+    }
+
     // Dipanggil Android TEPAT saat user menekan tombol Home (sebelum onPause),
     // agar overlay hijau fimo by daysheet langsung digambar sebelum sistem mengambil thumbnail.
     override fun onUserLeaveHint() {
@@ -85,12 +96,13 @@ class MainActivity : FlutterActivity() {
         enableHighestRefreshRate()
     }
 
+    // Jangan tampilkan privacy shield pada onWindowFocusChanged(false) karena
+    // tangkapan layar (screenshot), panel notifikasi, & dialog sistem memicu kehilangan
+    // fokus sementara. Cukup pastikan overlay disembunyikan saat fokus kembali.
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             hidePrivacyShield()
-        } else {
-            showPrivacyShield()
         }
     }
 

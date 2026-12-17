@@ -18,7 +18,6 @@ import 'features/budget/budget_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/saving/saving_screen.dart';
-import 'features/scanner/scan_receipt_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/statement/bank_statement_screen.dart';
 import 'features/transactions/transaction_form_sheet.dart';
@@ -94,10 +93,9 @@ class MainNavigationShell extends ConsumerStatefulWidget {
 }
 
 class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin {
   bool _dismissedUpdateBanner = false;
   late bool _showSplash = widget.showSplash;
-  bool _showPrivacyShield = false;
   final Set<int> _activatedTabs = {0};
   late final AnimationController _syncPulseCtrl;
   bool _precachedAssets = false;
@@ -105,7 +103,6 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
   static const _screens = [
     DashboardScreen(),
     TransactionsScreen(),
-    ScanReceiptScreen(embedded: true),
     BudgetScreen(),
     SettingsScreen(),
   ];
@@ -113,7 +110,6 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _syncPulseCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 680),
@@ -122,16 +118,6 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     DeviceTrackerService.syncDeviceIfOnline();
     // Bersihkan alokasi budget lama 1x agar Budget Needs & Wants mulai 100% kosong sesuai permintaan
     _clearLegacyBudgetMemoryOnce();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final hideScreen = state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused;
-    if (hideScreen != _showPrivacyShield && mounted) {
-      setState(() => _showPrivacyShield = hideScreen);
-    }
   }
 
   @override
@@ -155,7 +141,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
             context,
           );
           precacheImage(
-            const AssetImage('assets/images/onboard_scan_budget.jpg'),
+            const AssetImage('assets/images/onboard_budget_saving.jpg'),
             context,
           );
           precacheImage(
@@ -169,7 +155,6 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _syncPulseCtrl.dispose();
     super.dispose();
   }
@@ -343,7 +328,8 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
   @override
   Widget build(BuildContext context) {
     final onboardingDone = ref.watch(onboardingCompletedProvider);
-    final selectedIndex = ref.watch(selectedNavIndexProvider);
+    final selectedIndex =
+        ref.watch(selectedNavIndexProvider).clamp(0, _screens.length - 1);
     _activatedTabs.add(selectedIndex);
     final isWide = ResponsiveLayout.isTabletOrLarger(context);
     final userProfile = ref.watch(userProfileProvider);
@@ -374,12 +360,6 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
         label: s.tr('Aktivitas', 'Activity'),
         icon: Icons.calendar_month_outlined,
         activeIcon: Icons.calendar_month_rounded,
-      ),
-      ModernNavItem(
-        label: s.tr('Pindai Struk', 'Scan'),
-        icon: Icons.document_scanner_outlined,
-        activeIcon: Icons.document_scanner_rounded,
-        isPrimaryCenter: true,
       ),
       ModernNavItem(
         label: s.tr('Anggaran', 'Budget'),
@@ -584,22 +564,6 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
               onFinished: () {
                 if (mounted) setState(() => _showSplash = false);
               },
-            ),
-          ),
-        if (_showPrivacyShield)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Semantics(
-                label: 'fimo privacy shield',
-                child: Image.asset(
-                  'assets/images/fimo_privacy_shield.png',
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  height: double.infinity,
-                  filterQuality: FilterQuality.high,
-                  gaplessPlayback: true,
-                ),
-              ),
             ),
           ),
       ],

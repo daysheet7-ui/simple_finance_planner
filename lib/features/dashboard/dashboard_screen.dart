@@ -136,6 +136,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   isWide: isWide,
                 ),
               ),
+          (ctx) => savingsInfoAsync.when(
+                data: (rows) => Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: _buildSavingsInformationTable(
+                    ctx,
+                    rows: rows,
+                    hideBalances: hideBalances,
+                  ),
+                ),
+                loading: () => const SizedBox.shrink(),
+                error: (_, _) => const SizedBox.shrink(),
+              ),
           (ctx) => Padding(
                 padding: const EdgeInsets.only(top: 16),
                 child: PlannedActualBarChart(
@@ -149,20 +161,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       : 0,
                   hideBalances: hideBalances,
                   onManageBudgetTap: () =>
-                      ref.read(selectedNavIndexProvider.notifier).state = 3,
+                      ref.read(selectedNavIndexProvider.notifier).state = 2,
                 ),
-              ),
-          (ctx) => savingsInfoAsync.when(
-                data: (rows) => Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: _buildSavingsInformationTable(
-                    ctx,
-                    rows: rows,
-                    hideBalances: hideBalances,
-                  ),
-                ),
-                loading: () => const SizedBox.shrink(),
-                error: (_, _) => const SizedBox.shrink(),
               ),
           if (isWide)
             (ctx) => Padding(
@@ -354,7 +354,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         const SizedBox(width: 6),
         IconButton(
           tooltip: 'Pengaturan',
-          onPressed: () => ref.read(selectedNavIndexProvider.notifier).state = 4,
+          onPressed: () => ref.read(selectedNavIndexProvider.notifier).state = 3,
           icon: const Icon(
             Icons.settings_outlined,
             color: Colors.white,
@@ -435,7 +435,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 const SizedBox(width: 8),
                 InkWell(
                   onTap: () =>
-                      ref.read(selectedNavIndexProvider.notifier).state = 3,
+                      ref.read(selectedNavIndexProvider.notifier).state = 2,
                   borderRadius: BorderRadius.circular(10),
                   child: Padding(
                     padding:

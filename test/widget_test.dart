@@ -73,15 +73,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Scroll turun untuk verifikasi Chart Planned vs Actual
+    // Scroll turun untuk verifikasi Informasi Tabungan tampil DI ATAS Chart Planned vs Actual
     await tester.dragFrom(const Offset(180, 620), const Offset(0, -520));
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(180, 620), const Offset(0, -480));
     await tester.pumpAndSettle();
+    expect(find.text('Informasi Tabungan'), findsOneWidget);
     expect(find.byType(PlannedActualBarChart), findsOneWidget);
     expect(find.text('Kebutuhan, Keinginan & Tabungan'), findsOneWidget);
     expect(find.text('Rencana'), findsOneWidget);
     expect(find.text('Realisasi'), findsOneWidget);
+    final savingsRect = tester.getRect(find.text('Informasi Tabungan'));
+    final chartRect = tester.getRect(find.byType(PlannedActualBarChart));
+    expect(savingsRect.top, lessThan(chartRect.top));
 
     // Scroll kembali ke paling atas
     await tester.dragFrom(const Offset(180, 200), const Offset(0, 600));
@@ -104,33 +108,12 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
-    // Tab Pindai Struk di kapsul bawah + uji Contoh Struk (hanya preview: TANPA Simpan Pengeluaran, Batal, & Tambah Item Lain)
-    await tester.tap(find.descendant(
-      of: find.byType(ModernBottomNavBar),
-      matching: find.text('Pindai Struk'),
-    ));
-    await tester.pumpAndSettle();
-    expect(find.text('Bawaan (Luring)'), findsOneWidget);
-    expect(find.text('AI Visi'), findsOneWidget);
-    expect(find.text('Kamera'), findsOneWidget);
-    expect(find.text('Galeri'), findsOneWidget);
-    await tester.tap(find.text('Coba Contoh Struk'));
-    await tester.pumpAndSettle();
-    expect(find.text('INDOMARET SUDIRMAN 2'), findsOneWidget);
-    expect(find.text('Simpan Pengeluaran'), findsNothing);
-    expect(find.text('Batal'), findsNothing);
-    await tester.dragFrom(const Offset(180, 500), const Offset(0, -320));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pecah Item (5)'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tambah Item Lain'), findsNothing);
-    expect(find.text('Batal'), findsNothing);
-    // Scroll naik & tutup pratinjau contoh struk via ikon X kecil
-    await tester.dragFrom(const Offset(180, 220), const Offset(0, 380));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Tutup contoh'));
-    await tester.pumpAndSettle();
-    expect(find.text('INDOMARET SUDIRMAN 2'), findsNothing);
+    // Pastikan toolbar kapsul bawah hanya memiliki 4 menu (tanpa Pindai Struk)
+    expect(find.text('Pindai Struk'), findsNothing);
+    expect(
+      tester.widget<ModernBottomNavBar>(find.byType(ModernBottomNavBar)).items.length,
+      4,
+    );
 
     // Tab Anggaran: Total Nilai Penghasilan, Sisa Alokasi di samping Total Dialokasikan, Kebutuhan & Keinginan kosong
     await tester.tap(find.descendant(
@@ -277,8 +260,8 @@ void main() {
     // Pastikan tidak ada BackdropFilter GPU blur berat di kapsul bar
     expect(find.byType(BackdropFilter), findsNothing);
 
-    // Kunjungi seluruh 5 tab di layar sempit 320px tanpa satu pun RenderFlex overflow
-    for (final label in ['Aktivitas', 'Pindai Struk', 'Anggaran', 'Profil', 'Beranda']) {
+    // Kunjungi seluruh 4 tab di layar sempit 320px tanpa satu pun RenderFlex overflow
+    for (final label in ['Aktivitas', 'Anggaran', 'Profil', 'Beranda']) {
       await tester.tap(find.descendant(
         of: find.byType(ModernBottomNavBar),
         matching: find.text(label),
@@ -398,11 +381,12 @@ void main() {
     final navRect = tester.getRect(find.byType(ModernBottomNavBar));
     final capsuleCenterY = navRect.top + 29.0;
 
-    // 1. Geser horizontal dari Beranda ke Anggaran: saat jari masih menempel, halaman BELUM berubah!
+    // 1. Geser horizontal dari Beranda (tab 0) ke Anggaran (tab 2 dari 4 -> x ~220px):
+    // saat jari masih menempel, halaman BELUM berubah!
     final gesture = await tester.startGesture(Offset(55, capsuleCenterY));
-    await gesture.moveTo(Offset(140, capsuleCenterY));
+    await gesture.moveTo(Offset(135, capsuleCenterY));
     await tester.pump(const Duration(milliseconds: 80));
-    await gesture.moveTo(Offset(250, capsuleCenterY));
+    await gesture.moveTo(Offset(220, capsuleCenterY));
     await tester.pump(const Duration(milliseconds: 80));
     // Halaman masih di Beranda (Total Nilai Penghasilan dari Anggaran belum muncul)
     expect(find.text('Total Nilai Penghasilan'), findsNothing);
@@ -414,7 +398,7 @@ void main() {
     expect(find.text('Total Nilai Penghasilan'), findsOneWidget);
 
     // 2. Geser horizontal lalu tarik ke atas (simulasi swipe Recent Apps) -> BATAL, tetap di Anggaran!
-    final abortGesture = await tester.startGesture(Offset(250, capsuleCenterY));
+    final abortGesture = await tester.startGesture(Offset(220, capsuleCenterY));
     await abortGesture.moveTo(Offset(115, capsuleCenterY));
     await tester.pump(const Duration(milliseconds: 60));
     await abortGesture.moveTo(Offset(115, capsuleCenterY - 60));
@@ -615,14 +599,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Uji layar privasi Recent Apps saat app masuk inactive -> tertutup layar hijau fimo, resumed -> terbuka kembali
+    // Uji screenshot-safe: AppLifecycleState.inactive (dipicu screenshot/notifikasi)
+    // TIDAK menutupi layar dengan privacy shield (privasi Recent Apps ditangani native Android
+    // lewat onTopResumedActivityChanged/onUserLeaveHint/onPause).
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
-    expect(find.bySemanticsLabel('fimo privacy shield'), findsOneWidget);
+    expect(find.bySemanticsLabel('fimo privacy shield'), findsNothing);
+    expect(find.text('Dompet'), findsOneWidget);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
-    expect(find.bySemanticsLabel('fimo privacy shield'), findsNothing);
+    expect(find.text('Dompet'), findsOneWidget);
   });
 
   testWidgets(

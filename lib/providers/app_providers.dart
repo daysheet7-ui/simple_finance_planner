@@ -7,7 +7,6 @@ import '../core/performance/device_performance.dart';
 import '../data/database/app_database.dart';
 import '../data/models/finance_models.dart';
 import '../data/repositories/finance_repository.dart';
-import '../services/receipt_ai_service.dart';
 import '../services/update_service.dart';
 
 /// Instance SQLite database Drift. Bisa di-invalidate saat Restore DB.
@@ -48,7 +47,7 @@ Future<T> runWithGlobalLoading<T>(
 /// Mode privasi untuk menyembunyikan/menampilkan angka saldo pada kartu rekening
 final hideBalancesProvider = StateProvider<bool>((ref) => false);
 
-/// Tab aktif utama di navigation shell (0: Beranda, 1: Aktivitas, 2: Saving, 3: Budget, 4: Pengaturan)
+/// Tab aktif utama di navigation shell (0: Beranda, 1: Aktivitas, 2: Anggaran, 3: Profil)
 final selectedNavIndexProvider = StateProvider<int>((ref) => 0);
 
 /// Daftar ID rekening yang dipilih user untuk tampil di kartu "Rekening" Beranda (ala Livin' Atur Produk).
@@ -200,66 +199,6 @@ final effectiveLowEndModeProvider = Provider<bool>((ref) {
     case AppPerformanceMode.auto:
       return ref.watch(autoDetectedLowEndProvider).valueOrNull ?? false;
   }
-});
-
-/// Pilihan mesin Scan Struk (Bawaan Offline vs AI Vision Gemini) tersimpan di SharedPreferences
-class ReceiptScanEngineNotifier extends StateNotifier<ReceiptScanEngine> {
-  ReceiptScanEngineNotifier() : super(ReceiptScanEngine.offline) {
-    _load();
-  }
-
-  static const _prefKey = 'sfp_receipt_scan_engine_v1';
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_prefKey);
-    if (raw == ReceiptScanEngine.aiVision.name) {
-      state = ReceiptScanEngine.aiVision;
-    } else {
-      state = ReceiptScanEngine.offline;
-    }
-  }
-
-  Future<void> setEngine(ReceiptScanEngine engine) async {
-    state = engine;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefKey, engine.name);
-  }
-}
-
-final receiptScanEngineProvider =
-    StateNotifierProvider<ReceiptScanEngineNotifier, ReceiptScanEngine>((ref) {
-  return ReceiptScanEngineNotifier();
-});
-
-/// API Key Gemini opsional milik user (Google AI Studio gratis) tersimpan lokal di SharedPreferences
-class GeminiApiKeyNotifier extends StateNotifier<String> {
-  GeminiApiKeyNotifier() : super('') {
-    _load();
-  }
-
-  static const _prefKey = 'sfp_gemini_api_key_v1';
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    state = prefs.getString(_prefKey) ?? '';
-  }
-
-  Future<void> setApiKey(String key) async {
-    final cleaned = key.trim();
-    state = cleaned;
-    final prefs = await SharedPreferences.getInstance();
-    if (cleaned.isEmpty) {
-      await prefs.remove(_prefKey);
-    } else {
-      await prefs.setString(_prefKey, cleaned);
-    }
-  }
-}
-
-final geminiApiKeyProvider =
-    StateNotifierProvider<GeminiApiKeyNotifier, String>((ref) {
-  return GeminiApiKeyNotifier();
 });
 
 /// Profil pengguna lokal (Nama tampilan + path foto profil PP custom) tersimpan di SharedPreferences

@@ -10,7 +10,6 @@ import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
 import '../../providers/app_providers.dart';
 import '../saving/saving_screen.dart';
-import '../scanner/scan_receipt_screen.dart';
 import 'activity_detail_sheet.dart';
 import 'transaction_form_sheet.dart';
 
@@ -333,11 +332,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           dateSuffix: _selectedDate != null
               ? '${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month).substring(0, 3)}'
               : null,
-          onScanReceipt: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const ScanReceiptScreen(),
-            ),
-          ),
           onAddIncome: () => _openForm(
             context,
             initialType: 'income',
@@ -2237,13 +2231,11 @@ class _PillTag extends StatelessWidget {
 class _TxMiniSpeedDialFab extends StatefulWidget {
   const _TxMiniSpeedDialFab({
     required this.dateSuffix,
-    required this.onScanReceipt,
     required this.onAddIncome,
     required this.onAddExpense,
   });
 
   final String? dateSuffix;
-  final VoidCallback onScanReceipt;
   final VoidCallback onAddIncome;
   final VoidCallback onAddExpense;
 
@@ -2323,13 +2315,6 @@ class _TxMiniSpeedDialFabState extends State<_TxMiniSpeedDialFab> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      _pill(
-                        label: 'Pindai Struk',
-                        icon: Icons.document_scanner_rounded,
-                        color: AppColors.primary,
-                        onTap: widget.onScanReceipt,
-                      ),
-                      const SizedBox(height: 8),
                       _pill(
                         label: 'Pemasukan$suffix',
                         icon: Icons.south_west_rounded,
