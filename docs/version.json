@@ -1,10 +1,10 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5019,
+  "latest_build_number": 5020,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Proporsi ikon aplikasi fimo by daysheet diperbaiki agar tidak mepet/terpotong pada launcher ikon bulat maupun kotak Android (zona aman 46% di kanvas 432x432 px)"
+    "Ikon aplikasi diperbarui menjadi resolusi HD 1024x1024 anti-burik (4x4 MSAA wave + RGB putih murni) dengan proporsi seimbang di tengah lingkaran ala ikon Bank Jago"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {

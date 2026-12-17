@@ -3,6 +3,79 @@ import 'dart:math' as math;
 
 import 'package:image/image.dart' as img;
 
+/// Evaluasi warna wave background pada koordinat ternormalisasi [0..1].
+img.ColorRgba8 _sampleWaveColor(double nx, double ny) {
+  final distMint = math.sqrt(math.pow(nx - 1.18, 2) + math.pow(ny - 0.85, 2));
+  final waveMid = 0.86 - 0.70 * math.pow(nx.clamp(0.0, 1.0), 0.75);
+  final waveTop = 0.86 - 0.70 * math.pow(nx.clamp(0.0, 1.0), 0.45);
+  if (distMint < 0.56) {
+    return img.ColorRgba8(0x62, 0xD7, 0xAC, 255);
+  } else if (ny > waveMid) {
+    return img.ColorRgba8(0x89, 0xDC, 0xC6, 255);
+  } else if (ny > waveTop) {
+    return img.ColorRgba8(0x45, 0xBF, 0xCC, 255);
+  } else {
+    return img.ColorRgba8(0x82, 0xD5, 0xEE, 255);
+  }
+}
+
+/// Render background gelombang dengan 4x4 MSAA anti-aliasing (bebas gerigi/burik).
+img.Image _renderAntiAliasedWave(int size) {
+  final out = img.Image(width: size, height: size, numChannels: 4);
+  const sub = 4;
+  for (var y = 0; y < size; y++) {
+    for (var x = 0; x < size; x++) {
+      var rSum = 0;
+      var gSum = 0;
+      var bSum = 0;
+      for (var sy = 0; sy < sub; sy++) {
+        for (var sx = 0; sx < sub; sx++) {
+          final nx = (x + (sx + 0.5) / sub) / size;
+          final ny = (y + (sy + 0.5) / sub) / size;
+          final c = _sampleWaveColor(nx, ny);
+          rSum += c.r.toInt();
+          gSum += c.g.toInt();
+          bSum += c.b.toInt();
+        }
+      }
+      out.setPixelRgba(
+        x,
+        y,
+        (rSum / (sub * sub)).round(),
+        (gSum / (sub * sub)).round(),
+        (bSum / (sub * sub)).round(),
+        255,
+      );
+    }
+  }
+  return out;
+}
+
+/// Resize logo putih transparan dengan mempertahankan RGB putih murni (255,255,255)
+/// agar bebas halo abu-abu dan tetap tajam di semua resolusi.
+img.Image _resizePureWhiteLogo(img.Image src, int targetW, int targetH) {
+  final normalized = img.Image(width: src.width, height: src.height, numChannels: 4);
+  for (var y = 0; y < src.height; y++) {
+    for (var x = 0; x < src.width; x++) {
+      final a = src.getPixel(x, y).a.toInt();
+      normalized.setPixelRgba(x, y, 255, 255, 255, a);
+    }
+  }
+  final resized = img.copyResize(
+    normalized,
+    width: targetW,
+    height: targetH,
+    interpolation: img.Interpolation.linear,
+  );
+  for (var y = 0; y < resized.height; y++) {
+    for (var x = 0; x < resized.width; x++) {
+      final a = resized.getPixel(x, y).a.toInt();
+      resized.setPixelRgba(x, y, 255, 255, 255, a);
+    }
+  }
+  return resized;
+}
+
 void main() async {
   const splashSrcPath =
       r'C:/Users/dandi120502/.gemini/antigravity/brain/ad047552-e527-49d6-bf36-08c47c490ad1/.user_uploaded/media_1797505205217_6dda4255.png';
@@ -12,19 +85,13 @@ void main() async {
   final splashRaw = img.decodeImage(await File(splashSrcPath).readAsBytes())!;
   final logoRaw = img.decodeImage(await File(logotypeSrcPath).readAsBytes())!;
 
-  stdout.writeln(
-    'Splash: ${splashRaw.width}x${splashRaw.height} | '
-    'Logotype: ${logoRaw.width}x${logoRaw.height}',
-  );
-
   await Directory('assets/images').create(recursive: true);
 
-  // 1. Official Crisp White Logotype PNG (max width 512px)
-  final logoResized = img.copyResize(
+  // 1. Official Crisp Pure-White Logotype PNG (512px wide)
+  final logoResized = _resizePureWhiteLogo(
     logoRaw,
-    width: 512,
-    height: (512 * logoRaw.height / logoRaw.width).round(),
-    interpolation: img.Interpolation.cubic,
+    512,
+    (512 * logoRaw.height / logoRaw.width).round(),
   );
   await File('assets/images/fimo_logotype.png')
       .writeAsBytes(img.encodePng(logoResized));
@@ -34,91 +101,59 @@ void main() async {
     splashRaw,
     width: 720,
     height: (720 * splashRaw.height / splashRaw.width).round(),
-    interpolation: img.Interpolation.cubic,
+    interpolation: img.Interpolation.linear,
   );
   final splashBytes = img.encodePng(splashOpt);
   await File('assets/images/fimo_splash_portrait.png').writeAsBytes(splashBytes);
 
   await Directory('android/app/src/main/res/drawable-nodpi')
       .create(recursive: true);
-  await File('android/app/src/main/res/drawable-nodpi/splash_portrait_native.png')
+  await File(
+          'android/app/src/main/res/drawable-nodpi/splash_portrait_native.png')
       .writeAsBytes(splashBytes);
 
   final transparentIcon = img.Image(width: 16, height: 16, numChannels: 4);
   await File('android/app/src/main/res/drawable-nodpi/splash_transparent.png')
       .writeAsBytes(img.encodePng(transparentIcon));
 
-  // 3. Adaptive Icon Background (432x432 wave sky-blue -> cyan -> mint)
-  // Gunakan gambar background yang sudah ada atau render ulang mulus tanpa teks
-  final adaptiveBg = img.Image(width: 432, height: 432, numChannels: 4);
-  for (var y = 0; y < 432; y++) {
-    for (var x = 0; x < 432; x++) {
-      final nx = x / 432.0;
-      final ny = y / 432.0;
-      final distMint =
-          math.sqrt(math.pow(nx - 1.18, 2) + math.pow(ny - 0.85, 2));
-      final waveMid = 0.86 - 0.70 * math.pow(nx, 0.75);
-      final waveTop = 0.86 - 0.70 * math.pow(nx, 0.45);
-      if (distMint < 0.56) {
-        adaptiveBg.setPixelRgba(x, y, 0x62, 0xD7, 0xAC, 255);
-      } else if (ny > waveMid) {
-        adaptiveBg.setPixelRgba(x, y, 0x89, 0xDC, 0xC6, 255);
-      } else if (ny > waveTop) {
-        adaptiveBg.setPixelRgba(x, y, 0x45, 0xBF, 0xCC, 255);
-      } else {
-        adaptiveBg.setPixelRgba(x, y, 0x82, 0xD5, 0xEE, 255);
-      }
-    }
-  }
+  // 3. Adaptive Icon 1024x1024 HD (super tajam di layar QHD+/xxxhdpi, bebas burik!)
+  const hdSize = 1024;
+  final adaptiveBg = _renderAntiAliasedWave(hdSize);
   await File(
           'android/app/src/main/res/drawable-nodpi/ic_launcher_background.png')
       .writeAsBytes(img.encodePng(adaptiveBg));
 
-  // 4. Adaptive Icon Foreground (432x432 canvas):
-  // Zona potong lingkaran launcher Android hanya mengambil ~66.7% area tengah (288px).
-  // Agar huruf 'f' dan 't' pada "fimo by daysheet" tidak pernah mepet atau terpotong,
-  // lebar logo diset ke 46% dari kanvas (199px) dengan posisi seimbang sedikit ke atas (-4px).
-  final fgW = (432 * 0.46).round();
+  // Proporsi seperti Bank Jago: logo berada rapi di tengah lingkaran dengan ruang napas
+  // kiri-kanan lega (~45% dari kanvas 1024px = ~67% diameter lingkaran Android).
+  final fgW = (hdSize * 0.45).round();
   final fgH = (fgW * logoRaw.height / logoRaw.width).round();
-  final fgFit = img.copyResize(
-    logoRaw,
-    width: fgW,
-    height: fgH,
-    interpolation: img.Interpolation.cubic,
-  );
-  final fgCanvas = img.Image(width: 432, height: 432, numChannels: 4);
-  img.compositeImage(
-    fgCanvas,
-    fgFit,
-    dstX: ((432 - fgW) / 2).round(),
-    dstY: ((432 - fgH) / 2).round() - 4,
-  );
+  final crispFgLogo = _resizePureWhiteLogo(logoRaw, fgW, fgH);
+
+  final fgCanvas = img.Image(width: hdSize, height: hdSize, numChannels: 4);
+  final dstX = ((hdSize - fgW) / 2).round();
+  final dstY = ((hdSize - fgH) / 2).round() - 8;
+  img.compositeImage(fgCanvas, crispFgLogo, dstX: dstX, dstY: dstY);
   await File(
           'android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png')
       .writeAsBytes(img.encodePng(fgCanvas));
 
-  // 5. Legacy full-square icon (background + logo berpadding lega ~68% agar di launcher lama & Web juga lega)
-  final squareIcon = img.Image.from(adaptiveBg);
-  final legW = (432 * 0.68).round();
+  // 4. Legacy full-square icon (proporsional lega ~66% pada 1024x1024 lalu di-scale bersih)
+  final squareHd = img.Image.from(adaptiveBg);
+  final legW = (hdSize * 0.66).round();
   final legH = (legW * logoRaw.height / logoRaw.width).round();
-  final legFit = img.copyResize(
-    logoRaw,
-    width: legW,
-    height: legH,
-    interpolation: img.Interpolation.cubic,
-  );
+  final crispLegLogo = _resizePureWhiteLogo(logoRaw, legW, legH);
   img.compositeImage(
-    squareIcon,
-    legFit,
-    dstX: ((432 - legW) / 2).round(),
-    dstY: ((432 - legH) / 2).round() - 4,
+    squareHd,
+    crispLegLogo,
+    dstX: ((hdSize - legW) / 2).round(),
+    dstY: ((hdSize - legH) / 2).round() - 8,
   );
 
   final master512 = img.copyResize(
-    squareIcon,
+    squareHd,
     width: 512,
     height: 512,
-    interpolation: img.Interpolation.cubic,
+    interpolation: img.Interpolation.linear,
   );
   await File('assets/images/fimo_app_icon.png')
       .writeAsBytes(img.encodePng(master512));
@@ -132,10 +167,10 @@ void main() async {
   };
   for (final e in mipmaps.entries) {
     final resized = img.copyResize(
-      squareIcon,
+      squareHd,
       width: e.value,
       height: e.value,
-      interpolation: img.Interpolation.cubic,
+      interpolation: img.Interpolation.linear,
     );
     await File('android/app/src/main/res/${e.key}/ic_launcher.png')
         .writeAsBytes(img.encodePng(resized));
@@ -143,42 +178,51 @@ void main() async {
 
   // Web PWA icons
   await File('web/favicon.png').writeAsBytes(
-    img.encodePng(img.copyResize(squareIcon, width: 64, height: 64)),
+    img.encodePng(img.copyResize(squareHd, width: 64, height: 64)),
   );
   await File('web/icons/Icon-192.png').writeAsBytes(
-    img.encodePng(img.copyResize(squareIcon, width: 192, height: 192)),
+    img.encodePng(img.copyResize(squareHd, width: 192, height: 192)),
   );
   await File('web/icons/Icon-512.png').writeAsBytes(img.encodePng(master512));
   await File('web/icons/Icon-maskable-192.png').writeAsBytes(
-    img.encodePng(img.copyResize(squareIcon, width: 192, height: 192)),
+    img.encodePng(img.copyResize(squareHd, width: 192, height: 192)),
   );
   await File('web/icons/Icon-maskable-512.png')
       .writeAsBytes(img.encodePng(master512));
 
-  // 6. Simulasi crop lingkaran Android 12+ (radius = 66.7% dari 432 -> diameter 288px di kanvas hitam)
+  // 5. Preview simulasi ikon bulat ala Bank Jago untuk diverifikasi
   final adaptiveFull = img.Image.from(adaptiveBg);
-  img.compositeImage(adaptiveFull, fgCanvas, dstX: 0, dstY: 0);
-  final circlePreview = img.Image(width: 340, height: 340, numChannels: 4);
-  img.fill(circlePreview, color: img.ColorRgba8(0, 0, 0, 255));
-  const cx = 170.0;
-  const cy = 170.0;
-  const r = 144.0; // exact 66.7% * 432 / 2
-  for (var py = 0; py < 340; py++) {
-    for (var px = 0; px < 340; px++) {
+  img.compositeImage(adaptiveFull, crispFgLogo, dstX: dstX, dstY: dstY);
+  final circlePreview = img.Image(width: 760, height: 760, numChannels: 4);
+  img.fill(circlePreview, color: img.ColorRgba8(243, 244, 246, 255));
+  const cx = 380.0;
+  const cy = 380.0;
+  const r = 341.0; // exact 66.7% * 1024 / 2
+  for (var py = 0; py < 760; py++) {
+    for (var px = 0; px < 760; px++) {
       final dx = px - cx;
       final dy = py - cy;
-      if (dx * dx + dy * dy <= r * r) {
-        final sx = (432 / 2 - cx + px).round().clamp(0, 431);
-        final sy = (432 / 2 - cy + py).round().clamp(0, 431);
-        circlePreview.setPixel(px, py, adaptiveFull.getPixel(sx, sy));
+      final d = math.sqrt(dx * dx + dy * dy);
+      if (d <= r + 1.0) {
+        final sx = (hdSize / 2 - cx + px).round().clamp(0, hdSize - 1);
+        final sy = (hdSize / 2 - cy + py).round().clamp(0, hdSize - 1);
+        final c = adaptiveFull.getPixel(sx, sy);
+        if (d <= r - 1.0) {
+          circlePreview.setPixel(px, py, c);
+        } else {
+          final alpha = ((r + 1.0 - d) / 2.0).clamp(0.0, 1.0);
+          final nr = (243 * (1 - alpha) + c.r * alpha).round();
+          final ng = (244 * (1 - alpha) + c.g * alpha).round();
+          final nb = (246 * (1 - alpha) + c.b * alpha).round();
+          circlePreview.setPixelRgba(px, py, nr, ng, nb, 255);
+        }
       }
     }
   }
-  const scratchDir =
-      r'C:/Users/dandi120502/.gemini/antigravity/brain/ad047552-e527-49d6-bf36-08c47c490ad1/scratch';
-  await Directory(scratchDir).create(recursive: true);
-  await File('$scratchDir/icon_circle_preview.png')
+  const artifactDir =
+      r'C:/Users/dandi120502/.gemini/antigravity/brain/ad047552-e527-49d6-bf36-08c47c490ad1';
+  await File('$artifactDir/sample_icon_fimo_circle_preview.png')
       .writeAsBytes(img.encodePng(circlePreview));
 
-  stdout.writeln('Generated balanced adaptive icons (46% safe-zone) + preview!');
+  stdout.writeln('Generated 1024x1024 HD Jago-style app icons cleanly!');
 }
