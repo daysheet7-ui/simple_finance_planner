@@ -1,12 +1,13 @@
 package com.simplefinancialplanner.simple_financial_planner
 
+import android.app.Dialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ImageView
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -19,42 +20,84 @@ class MainActivity : FlutterActivity() {
         private const val INSTALLER_CHANNEL = "com.simplefinancialplanner.app/apk_installer"
     }
 
-    private var privacyShieldView: ImageView? = null
+    private var privacyDialog: Dialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Android 13+ (API 33+): Larang sistem mengambil tangkapan layar live untuk kartu Recent Apps
+        // sehingga sistem otomatis menampilkan NormalTheme windowBackground (layar hijau fimo by daysheet)
+        // tanpa memblokir screenshot biasa di dalam aplikasi.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
+
         enableHighestRefreshRate()
-        setupPrivacyShieldOverlay()
     }
 
-    private fun setupPrivacyShieldOverlay() {
-        try {
-            val shield = ImageView(this).apply {
-                setImageResource(R.drawable.privacy_shield_native)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                visibility = View.GONE
-                isClickable = false
-                isFocusable = false
+    private fun ensurePrivacyDialog(): Dialog? {
+        if (isFinishing || isDestroyed) return null
+        privacyDialog?.let { return it }
+        return try {
+            val dialog = Dialog(this, android.R.style.Theme_NoTitleBar_Fullscreen).apply {
+                setCancelable(false)
+                setCanceledOnTouchOutside(false)
+                val shieldView = ImageView(this@MainActivity).apply {
+                    setBackgroundResource(R.drawable.recents_privacy_background)
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+                setContentView(shieldView)
+                window?.apply {
+                    setLayout(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    // Jangan pernah mencuri fokus atau sentuhan agar tidak memicu loop onWindowFocusChanged
+                    addFlags(
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    )
+                    setWindowAnimations(0)
+                }
             }
-            addContentView(
-                shield,
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            )
-            privacyShieldView = shield
+            privacyDialog = dialog
+            dialog
         } catch (_: Throwable) {
-            // Aman diabaikan bila resource tidak termuat pada perangkat tertentu
+            null
         }
     }
 
     private fun showPrivacyShield() {
-        privacyShieldView?.visibility = View.VISIBLE
+        try {
+            val dialog = ensurePrivacyDialog() ?: return
+            if (!dialog.isShowing) {
+                dialog.show()
+            }
+        } catch (_: Throwable) {
+            // Abaikan secara aman jika activity sedang dihancurkan
+        }
     }
 
     private fun hidePrivacyShield() {
-        privacyShieldView?.visibility = View.GONE
+        try {
+            privacyDialog?.let {
+                if (it.isShowing) {
+                    it.dismiss()
+                }
+            }
+        } catch (_: Throwable) {
+            // Abaikan secara aman
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        showPrivacyShield()
+        super.onUserLeaveHint()
     }
 
     override fun onPause() {
@@ -75,6 +118,12 @@ class MainActivity : FlutterActivity() {
         } else {
             showPrivacyShield()
         }
+    }
+
+    override fun onDestroy() {
+        hidePrivacyShield()
+        privacyDialog = null
+        super.onDestroy()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
