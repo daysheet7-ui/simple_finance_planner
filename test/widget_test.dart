@@ -651,7 +651,7 @@ void main() {
     expect(find.text('Atur keuangan makin rapi bareng fimo!'), findsOneWidget);
     expect(find.text('Mulai Sekarang'), findsOneWidget);
 
-    // 3. Uji toggle bahasa ID -> EN -> ID secara instan
+    // 3. Uji toggle bahasa ID -> EN -> ID secara instan & pastikan Slide 2 bahas anggaran/tabungan (tanpa struk)
     await tester.tap(find.byKey(const Key('onboarding_lang_toggle')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Stay on top of your money with fimo!'), findsOneWidget);
@@ -659,6 +659,11 @@ void main() {
     await tester.tap(find.byKey(const Key('onboarding_lang_toggle')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Mulai Sekarang'), findsOneWidget);
+    await tester.drag(find.byType(PageView), const Offset(-320, 0));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('Jaga anggaran & target tabungan makin mudah'), findsOneWidget);
+    expect(find.textContaining('struk'), findsNothing);
+    expect(find.textContaining('Struk'), findsNothing);
 
     // 4. Klik Mulai Sekarang -> masuk Tahap 2 (Input Nama)
     await tester.tap(find.byKey(const Key('onboarding_start_btn')));

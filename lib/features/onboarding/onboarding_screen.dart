@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_strings.dart';
+import '../../core/theme/app_theme.dart';
 import '../../providers/app_providers.dart';
 
 /// Onboarding 2 tahap yang tampil 1x saat aplikasi pertama kali dibuka pasca-install:
@@ -477,32 +478,40 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   }
 
   // ===========================================================================
-  // TAHAP 2: PERSONALISASI NAMA PANGGILAN (Bisa Isi Nama atau Langsung Lewati)
+  // TAHAP 2: PERSONALISASI NAMA PANGGILAN (Selaras dengan tema hijau-mint apk)
   // ===========================================================================
   Widget _buildNameStep(BuildContext context, AppStrings s) {
     final size = MediaQuery.sizeOf(context);
     final isCompact = size.width < 360 || size.height < 640;
     final hasTypedName = _nameCtrl.text.trim().isNotEmpty;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final promptColor =
+        isDark ? Colors.white.withValues(alpha: 0.92) : const Color(0xFF063B2D);
+    final helperColor =
+        isDark ? Colors.white.withValues(alpha: 0.72) : const Color(0xFF084B3A);
+    final inputFillColor = isDark
+        ? Colors.white.withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.94);
+    final inputTextColor = isDark ? Colors.white : const Color(0xFF063B2D);
+    final inputHintColor = isDark
+        ? Colors.white.withValues(alpha: 0.48)
+        : const Color(0xFF5D8C7D);
+    final inputEnabledBorderColor = isDark
+        ? Colors.white.withValues(alpha: 0.22)
+        : Colors.white;
+    final inputFocusedBorderColor =
+        isDark ? AppColors.primaryLight : AppColors.primaryDeep;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       key: const ValueKey<String>('onboarding_name_stage'),
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         resizeToAvoidBottomInset: true,
-        backgroundColor: const Color(0xFF072B30),
+        backgroundColor: isDark ? AppColors.darkBackground : AppColors.primary,
         body: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              stops: [0.0, 0.34, 0.72, 1.0],
-              colors: [
-                Color(0xFF20B8AC),
-                Color(0xFF0D6A68),
-                Color(0xFF093D43),
-                Color(0xFF062328),
-              ],
-            ),
+          decoration: BoxDecoration(
+            gradient: AppColors.pageBackdropGradient(context),
           ),
           child: SafeArea(
             child: Center(
@@ -530,7 +539,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                   tooltip: s.tr('Kembali', 'Back'),
                                   style: IconButton.styleFrom(
                                     backgroundColor:
-                                        Colors.white.withValues(alpha: 0.14),
+                                        Colors.white.withValues(alpha: 0.20),
                                     foregroundColor: Colors.white,
                                   ),
                                   onPressed: _backToSlides,
@@ -545,7 +554,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                   style: TextButton.styleFrom(
                                     foregroundColor: Colors.white,
                                     backgroundColor:
-                                        Colors.white.withValues(alpha: 0.15),
+                                        Colors.white.withValues(alpha: 0.20),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 16,
                                       vertical: 8,
@@ -604,9 +613,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                 'What should we call you?',
                               ),
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.92),
+                                color: promptColor,
                                 fontSize: 15.5,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -619,22 +628,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                               textInputAction: TextInputAction.done,
                               maxLength: 36,
                               style: TextStyle(
-                                color: Colors.white,
+                                color: inputTextColor,
                                 fontSize: isCompact ? 19 : 22,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: -0.3,
                               ),
-                              cursorColor: const Color(0xFF6FE0CC),
+                              cursorColor: inputFocusedBorderColor,
                               decoration: InputDecoration(
                                 counterText: '',
                                 hintText: s.tr('Nama kamu', 'Your name'),
                                 hintStyle: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.48),
+                                  color: inputHintColor,
                                   fontSize: isCompact ? 19 : 22,
                                   fontWeight: FontWeight.w700,
                                 ),
                                 filled: true,
-                                fillColor: Colors.white.withValues(alpha: 0.15),
+                                fillColor: inputFillColor,
                                 contentPadding: EdgeInsets.symmetric(
                                   horizontal: 22,
                                   vertical: isCompact ? 16 : 20,
@@ -642,15 +651,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                 enabledBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(24),
                                   borderSide: BorderSide(
-                                    color: Colors.white.withValues(alpha: 0.20),
-                                    width: 1.2,
+                                    color: inputEnabledBorderColor,
+                                    width: 1.4,
                                   ),
                                 ),
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(24),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFF6FE0CC),
-                                    width: 1.8,
+                                  borderSide: BorderSide(
+                                    color: inputFocusedBorderColor,
+                                    width: 2.0,
                                   ),
                                 ),
                               ),
@@ -667,10 +676,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                 'Shown on your Home greeting & profile. You can change it anytime in Settings.',
                               ),
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.72),
+                                color: helperColor,
                                 fontSize: 12.5,
                                 height: 1.4,
-                                fontWeight: FontWeight.w500,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
 
@@ -684,11 +693,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                 key: const Key('onboarding_continue_btn'),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: hasTypedName
-                                      ? const Color(0xFF6FE0CC)
-                                      : Colors.white.withValues(alpha: 0.22),
+                                      ? (isDark
+                                          ? AppColors.primaryLight
+                                          : AppColors.primaryDeep)
+                                      : (isDark
+                                          ? Colors.white.withValues(alpha: 0.22)
+                                          : Colors.white
+                                              .withValues(alpha: 0.86)),
                                   foregroundColor: hasTypedName
-                                      ? const Color(0xFF062328)
-                                      : Colors.white,
+                                      ? (isDark
+                                          ? const Color(0xFF062328)
+                                          : Colors.white)
+                                      : (isDark
+                                          ? Colors.white
+                                          : AppColors.primaryDeep),
                                   elevation: 0,
                                   shape: const StadiumBorder(),
                                   textStyle: const TextStyle(
