@@ -629,9 +629,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                         subtitle: Text(
-                          'Seluruh data transaksi & saldo tersimpan 100% offline di SQLite internal perangkat. '
-                          'Supabase metadata device: ${AppConfig.isSupabaseConfigured ? 'Aktif' : 'Belum dikonfigurasi di AppConfig'}.\n'
-                          'Install ID: $_installId',
+                          '${s.tr(
+                            'Seluruh data tersimpan aman di APK file Android Anda.',
+                            'All data is stored safely in your Android app file.',
+                          )}\nInstall ID: $_installId',
                           style: theme.textTheme.bodySmall,
                         ),
                       ),
@@ -1002,7 +1003,7 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
-                        'Data SQLite lokal Anda tetap 100% aman (timpa langsung tanpa uninstall).',
+                        'Data Anda tetap aman (timpa langsung tanpa uninstall).',
                         style: TextStyle(
                           fontSize: 11.8,
                           fontWeight: FontWeight.w600,
@@ -1031,13 +1032,6 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
                 ),
               ],
               if (_downloading) ...[
-                const SizedBox(height: 18),
-                Center(
-                  child: FimoLogoLoader(
-                    width: 112,
-                    color: isDark ? AppColors.primaryLight : AppColors.primary,
-                  ),
-                ),
                 const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,

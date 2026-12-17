@@ -93,9 +93,10 @@ class MainNavigationShell extends ConsumerStatefulWidget {
 }
 
 class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _dismissedUpdateBanner = false;
   late bool _showSplash = widget.showSplash;
+  bool _showPrivacyShield = false;
   final Set<int> _activatedTabs = {0};
   late final AnimationController _syncPulseCtrl;
   bool _precachedAssets = false;
@@ -111,6 +112,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _syncPulseCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 680),
@@ -119,6 +121,16 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     DeviceTrackerService.syncDeviceIfOnline();
     // Bersihkan alokasi budget lama 1x agar Budget Needs & Wants mulai 100% kosong sesuai permintaan
     _clearLegacyBudgetMemoryOnce();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final hideScreen = state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused;
+    if (hideScreen != _showPrivacyShield && mounted) {
+      setState(() => _showPrivacyShield = hideScreen);
+    }
   }
 
   @override
@@ -132,12 +144,17 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
           const AssetImage('assets/images/fimo_logotype.png'),
           context,
         );
+        precacheImage(
+          const AssetImage('assets/images/fimo_privacy_shield.png'),
+          context,
+        );
       });
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _syncPulseCtrl.dispose();
     super.dispose();
   }
@@ -536,6 +553,22 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
               onFinished: () {
                 if (mounted) setState(() => _showSplash = false);
               },
+            ),
+          ),
+        if (_showPrivacyShield)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Semantics(
+                label: 'fimo privacy shield',
+                child: Image.asset(
+                  'assets/images/fimo_privacy_shield.png',
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  cacheWidth: 720,
+                  gaplessPlayback: true,
+                ),
+              ),
             ),
           ),
       ],

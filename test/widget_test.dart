@@ -587,5 +587,14 @@ void main() {
       findsOneWidget,
     );
     await tester.pumpAndSettle();
+
+    // Uji layar privasi Recent Apps saat app masuk inactive -> tertutup layar hijau fimo, resumed -> terbuka kembali
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.bySemanticsLabel('fimo privacy shield'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.bySemanticsLabel('fimo privacy shield'), findsNothing);
   });
 }

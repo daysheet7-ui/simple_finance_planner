@@ -1,10 +1,11 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5020,
+  "latest_build_number": 5021,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Ikon aplikasi diperbarui menjadi resolusi HD 1024x1024 anti-burik (4x4 MSAA wave + RGB putih murni) dengan proporsi seimbang di tengah lingkaran ala ikon Bank Jago"
+    "Tambahan layar privasi Recent Apps ala mobile banking: saat ditarik ke Recent Apps / pindah aplikasi, saldo & transaksi otomatis tertutup layar hijau fimo by daysheet",
+    "Dialog unduh pembaruan dibuat ringkas tanpa animasi logo berulang, serta membersihkan tulisan SQLite & Supabase pada info penyimpanan & update"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {

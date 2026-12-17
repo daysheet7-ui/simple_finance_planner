@@ -5,6 +5,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -16,14 +19,62 @@ class MainActivity : FlutterActivity() {
         private const val INSTALLER_CHANNEL = "com.simplefinancialplanner.app/apk_installer"
     }
 
+    private var privacyShieldView: ImageView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableHighestRefreshRate()
+        setupPrivacyShieldOverlay()
+    }
+
+    private fun setupPrivacyShieldOverlay() {
+        try {
+            val shield = ImageView(this).apply {
+                setImageResource(R.drawable.privacy_shield_native)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                visibility = View.GONE
+                isClickable = false
+                isFocusable = false
+            }
+            addContentView(
+                shield,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            privacyShieldView = shield
+        } catch (_: Throwable) {
+            // Aman diabaikan bila resource tidak termuat pada perangkat tertentu
+        }
+    }
+
+    private fun showPrivacyShield() {
+        privacyShieldView?.visibility = View.VISIBLE
+    }
+
+    private fun hidePrivacyShield() {
+        privacyShieldView?.visibility = View.GONE
+    }
+
+    override fun onPause() {
+        showPrivacyShield()
+        super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
+        hidePrivacyShield()
         enableHighestRefreshRate()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            hidePrivacyShield()
+        } else {
+            showPrivacyShield()
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -120,16 +171,15 @@ class MainActivity : FlutterActivity() {
                     it.physicalWidth == activeMode.physicalWidth &&
                         it.physicalHeight == activeMode.physicalHeight
                 }
-                .maxByOrNull { it.refreshRate }
-                ?: return
+                .maxByOrNull { it.refreshRate } ?: return
 
-            if (bestMode.modeId != window.attributes.preferredDisplayModeId) {
-                val params = window.attributes
-                params.preferredDisplayModeId = bestMode.modeId
-                window.attributes = params
+            if (bestMode.modeId != activeMode.modeId) {
+                val lp = window.attributes
+                lp.preferredDisplayModeId = bestMode.modeId
+                window.attributes = lp
             }
         } catch (_: Throwable) {
-            // Aman untuk perangkat dengan implementasi DisplayManager kustom
+            // Abaikan secara aman jika perangkat/OEM tidak mengizinkan perubahan mode
         }
     }
 }

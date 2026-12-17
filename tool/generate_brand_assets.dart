@@ -79,13 +79,32 @@ img.Image _resizePureWhiteLogo(img.Image src, int targetW, int targetH) {
 void main() async {
   const splashSrcPath =
       r'C:/Users/dandi120502/.gemini/antigravity/brain/ad047552-e527-49d6-bf36-08c47c490ad1/.user_uploaded/media_1797505205217_6dda4255.png';
+  const privacySrcPath =
+      r'C:/Users/dandi120502/.gemini/antigravity/brain/ad047552-e527-49d6-bf36-08c47c490ad1/.user_uploaded/media_1797509880982_e2e64b59.jpg';
   const logotypeSrcPath =
       r'C:/Users/dandi120502/.gemini/antigravity/brain/ad047552-e527-49d6-bf36-08c47c490ad1/.user_uploaded/media_1797502003976_403f2d76.png';
 
   final splashRaw = img.decodeImage(await File(splashSrcPath).readAsBytes())!;
+  final privacyRaw = img.decodeImage(await File(privacySrcPath).readAsBytes())!;
   final logoRaw = img.decodeImage(await File(logotypeSrcPath).readAsBytes())!;
 
   await Directory('assets/images').create(recursive: true);
+
+  // Privacy shield image (solid emerald screen + centered white fimo by daysheet)
+  final privacyOpt = img.copyResize(
+    privacyRaw,
+    width: 720,
+    height: (720 * privacyRaw.height / privacyRaw.width).round(),
+    interpolation: img.Interpolation.linear,
+  );
+  final privacyBytes = img.encodePng(privacyOpt);
+  await File('assets/images/fimo_privacy_shield.png')
+      .writeAsBytes(privacyBytes);
+  await Directory('android/app/src/main/res/drawable-nodpi')
+      .create(recursive: true);
+  await File(
+          'android/app/src/main/res/drawable-nodpi/privacy_shield_native.png')
+      .writeAsBytes(privacyBytes);
 
   // 1. Official Crisp Pure-White Logotype PNG (512px wide)
   final logoResized = _resizePureWhiteLogo(
