@@ -1,12 +1,12 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5023,
+  "latest_build_number": 5024,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Layar privasi Recent Apps fimo by daysheet tampil bersih berwarna hijau tanpa berubah hitam",
-    "Ikon aplikasi HD 1024x1024 yang tajam & proporsional di semua layar Android",
-    "Kustomisasi kartu dompet, dialog unduh pembaruan lebih ringkas, dan tampilan info penyimpanan lebih bersih"
+    "Ikon aplikasi fimo by daysheet kini jauh lebih tajam, jernih, dan mudah terbaca di semua ukuran layar Android",
+    "Layar privasi Recent Apps fimo by daysheet tampil bersih berwarna hijau saat berpindah aplikasi",
+    "Kustomisasi kartu dompet, dialog unduh pembaruan lebih ringkas, dan info penyimpanan lebih bersih"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {

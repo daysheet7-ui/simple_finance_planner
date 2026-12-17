@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Lapisan langit biru muda penuh -->
+    <path
+        android:fillColor="#82D5EE"
+        android:pathData="M0,0 H108 V108 H0 Z" />
+    <!-- Gelombang tosca tengah -->
+    <path
+        android:fillColor="#45BFCC"
+        android:pathData="M0,93 Q26,38 108,17 L108,108 L0,108 Z" />
+    <!-- Gelombang hijau mint bawah -->
+    <path
+        android:fillColor="#89DCC6"
+        android:pathData="M0,93 Q42,50 108,17 L108,108 L0,108 Z" />
+    <!-- Lengkung mint pekat kanan bawah -->
+    <path
+        android:fillColor="#62D7AC"
+        android:pathData="M71,108 C65,75 82,42 108,33 L108,108 Z" />
+</vector>
