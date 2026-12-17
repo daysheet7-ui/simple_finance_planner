@@ -1,10 +1,12 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/icon_catalog.dart';
 import '../../../data/models/finance_models.dart';
+import '../../../providers/app_providers.dart';
 
 /// Bar chart batang untuk menampilkan kategori diurutkan dari TERBESAR hingga TERKECIL.
 class CategoryRankingBarChart extends StatelessWidget {
@@ -233,24 +235,24 @@ class CategoryRankingBarChart extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 2,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Flexible(
-                                  child: Text(
-                                    item.category.name,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
+                                Text(
+                                  item.category.name,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
                                   ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                                 if (showExpenseSubBadge &&
-                                    item.category.expenseSubType != null) ...[
-                                  const SizedBox(width: 6),
+                                    item.category.expenseSubType != null)
                                   _SubBadge(
                                     subType: item.category.expenseSubType!,
                                   ),
-                                ],
                               ],
                             ),
                             const SizedBox(height: 4),
@@ -300,18 +302,21 @@ class CategoryRankingBarChart extends StatelessWidget {
   }
 }
 
-class _SubBadge extends StatelessWidget {
+class _SubBadge extends ConsumerWidget {
   const _SubBadge({required this.subType});
   final String subType;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
     final isSaving = subType == 'saving';
     final isNeeds = subType == 'needs';
     final color = isSaving
         ? AppColors.saving
         : (isNeeds ? AppColors.needs : AppColors.wants);
-    final label = isSaving ? 'Saving' : (isNeeds ? 'Needs' : 'Wants');
+    final label = isSaving
+        ? s.tr('Tabungan', 'Saving')
+        : (isNeeds ? s.tr('Kebutuhan', 'Needs') : s.tr('Keinginan', 'Wants'));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
       decoration: BoxDecoration(

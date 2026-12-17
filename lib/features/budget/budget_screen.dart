@@ -31,7 +31,7 @@ class BudgetScreen extends ConsumerWidget {
           color: Colors.white,
           letterSpacing: -0.5,
         ),
-        title: Text(s.tr('Budgeting', 'Budgeting')),
+        title: Text(s.tr('Anggaran', 'Budgeting')),
       ),
       body: RefreshIndicator(
         onRefresh: () async => notifyDataChanged(ref),
@@ -312,7 +312,7 @@ class BudgetScreen extends ConsumerWidget {
                       label: Text(
                         ResponsiveLayout.isSmallPhone(context)
                             ? s.tr('Sumber', 'Source')
-                            : s.tr('Sumber Income', 'Income Source'),
+                            : s.tr('Sumber Pemasukan', 'Income Source'),
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
@@ -324,8 +324,14 @@ class BudgetScreen extends ConsumerWidget {
                 const SizedBox(height: 6),
                 Text(
                   summary.incomeFilterMode == 'all'
-                      ? 'Sumber: Semua kategori penghasilan'
-                      : 'Sumber: ${summary.selectedIncomeCategoryIds.length} kategori penghasilan terpilih',
+                      ? s.tr(
+                          'Sumber: Semua kategori penghasilan',
+                          'Source: All income categories',
+                        )
+                      : s.tr(
+                          'Sumber: ${summary.selectedIncomeCategoryIds.length} kategori penghasilan terpilih',
+                          'Source: ${summary.selectedIncomeCategoryIds.length} selected income categories',
+                        ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -393,7 +399,10 @@ class BudgetScreen extends ConsumerWidget {
                             children: [
                               if (summary.isTotalOverBudget)
                                 Text(
-                                  'Total Over Budget: ${Formatters.rupiah(summary.totalOverBudgetAmount)} (melebihi alokasi ${Formatters.rupiah(summary.totalAllocated)})',
+                                  s.tr(
+                                    'Melebihi Anggaran: ${Formatters.rupiah(summary.totalOverBudgetAmount)} (melebihi alokasi ${Formatters.rupiah(summary.totalAllocated)})',
+                                    'Total Over Budget: ${Formatters.rupiah(summary.totalOverBudgetAmount)} (exceeds ${Formatters.rupiah(summary.totalAllocated)})',
+                                  ),
                                   style: const TextStyle(
                                     color: AppColors.expense,
                                     fontSize: 12,
@@ -402,7 +411,10 @@ class BudgetScreen extends ConsumerWidget {
                                 ),
                               if (summary.overBudgetCategories.isNotEmpty)
                                 Text(
-                                  '${summary.overBudgetCategories.length} kategori over budget: total over ${Formatters.rupiah(summary.totalCategoryOverAmount)}',
+                                  s.tr(
+                                    '${summary.overBudgetCategories.length} kategori melebihi anggaran: total lebih ${Formatters.rupiah(summary.totalCategoryOverAmount)}',
+                                    '${summary.overBudgetCategories.length} categories over budget: total over ${Formatters.rupiah(summary.totalCategoryOverAmount)}',
+                                  ),
                                   style: const TextStyle(
                                     color: AppColors.expense,
                                     fontSize: 12,
@@ -441,7 +453,12 @@ class BudgetScreen extends ConsumerWidget {
                     onPressed: () =>
                         _openAllocationEditor(context, ref, summary),
                     icon: const Icon(Icons.edit_rounded, size: 18),
-                    label: const Text('Atur Alokasi Budget Kategori'),
+                    label: Text(
+                      s.tr(
+                        'Atur Alokasi Anggaran Kategori',
+                        'Edit Category Budget Allocations',
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -450,30 +467,33 @@ class BudgetScreen extends ConsumerWidget {
           ),
         );
       },
-      (_) => Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _SubSummaryCard(
-                    title: 'Needs',
-                    allocated: summary.needsAllocated,
-                    spent: summary.needsSpent,
-                    color: AppColors.needs,
-                  ),
+      (ctx) {
+        final s = ref.watch(appStringsProvider);
+        return Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: _SubSummaryCard(
+                  title: s.tr('Kebutuhan', 'Needs'),
+                  allocated: summary.needsAllocated,
+                  spent: summary.needsSpent,
+                  color: AppColors.needs,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _SubSummaryCard(
-                    title: 'Wants',
-                    allocated: summary.wantsAllocated,
-                    spent: summary.wantsSpent,
-                    color: AppColors.wants,
-                  ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SubSummaryCard(
+                  title: s.tr('Keinginan', 'Wants'),
+                  allocated: summary.wantsAllocated,
+                  spent: summary.wantsSpent,
+                  color: AppColors.wants,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+        );
+      },
       (ctx) => Padding(
             padding: const EdgeInsets.only(top: 16),
             child: _buildCategoryGroup(
@@ -481,7 +501,9 @@ class BudgetScreen extends ConsumerWidget {
               ref,
               summary: summary,
               subType: 'needs',
-              title: 'Budget Needs (Kebutuhan)',
+              title: ref
+                  .watch(appStringsProvider)
+                  .tr('Anggaran Kebutuhan', 'Needs Budget'),
               color: AppColors.needs,
               items: summary.needsProgresses,
             ),
@@ -493,7 +515,9 @@ class BudgetScreen extends ConsumerWidget {
               ref,
               summary: summary,
               subType: 'wants',
-              title: 'Budget Wants (Keinginan)',
+              title: ref
+                  .watch(appStringsProvider)
+                  .tr('Anggaran Keinginan', 'Wants Budget'),
               color: AppColors.wants,
               items: summary.wantsProgresses,
             ),
@@ -627,8 +651,14 @@ class BudgetScreen extends ConsumerWidget {
                 ),
                 child: Text(
                   subType == 'needs'
-                      ? 'Belum ada budget Needs. Tekan + Tambah (misal: Transportasi, Kostan, Personal, Kuota, Listrik).'
-                      : 'Belum ada budget Wants. Tekan + Tambah untuk membuat alokasi keinginan bulan ini.',
+                      ? ref.watch(appStringsProvider).tr(
+                            'Belum ada anggaran Kebutuhan. Tekan + Tambah (misal: Transportasi, Kostan, Pribadi, Kuota, Listrik).',
+                            'No Needs budget yet. Tap + Add (e.g. Transport, Rent, Personal, Internet, Utilities).',
+                          )
+                      : ref.watch(appStringsProvider).tr(
+                            'Belum ada anggaran Keinginan. Tekan + Tambah untuk membuat alokasi keinginan bulan ini.',
+                            'No Wants budget yet. Tap + Add to set this month\'s wants allocation.',
+                          ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                     height: 1.35,
@@ -1394,7 +1424,7 @@ class _MiniMetric extends StatelessWidget {
   }
 }
 
-class _SubSummaryCard extends StatelessWidget {
+class _SubSummaryCard extends ConsumerWidget {
   const _SubSummaryCard({
     required this.title,
     required this.allocated,
@@ -1408,7 +1438,8 @@ class _SubSummaryCard extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
     final ratio = allocated > 0
         ? (spent / allocated).clamp(0.0, 1.0)
         : (spent > 0 ? 1.0 : 0.0);
@@ -1417,10 +1448,21 @@ class _SubSummaryCard extends StatelessWidget {
     final diff = allocated - spent;
 
     final statusText = allocated == 0
-        ? (spent > 0 ? 'Over: ${Formatters.rupiah(spent)}' : 'Belum dianggarkan')
+        ? (spent > 0
+            ? s.tr(
+                'Lebih: ${Formatters.rupiah(spent)}',
+                'Over: ${Formatters.rupiah(spent)}',
+              )
+            : s.tr('Belum dianggarkan', 'Not budgeted yet'))
         : (diff < 0
-            ? 'Over: ${Formatters.rupiah(diff.abs())}'
-            : 'Sisa: ${Formatters.rupiah(diff)}');
+            ? s.tr(
+                'Lebih: ${Formatters.rupiah(diff.abs())}',
+                'Over: ${Formatters.rupiah(diff.abs())}',
+              )
+            : s.tr(
+                'Sisa: ${Formatters.rupiah(diff)}',
+                'Left: ${Formatters.rupiah(diff)}',
+              ));
 
     return Card(
       child: Padding(

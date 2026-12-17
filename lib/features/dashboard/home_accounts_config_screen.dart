@@ -48,13 +48,16 @@ class _HomeAccountsConfigScreenState
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final balancesAsync = ref.watch(paymentMethodBalancesProvider);
     final hideBalances = ref.watch(hideBalancesProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Atur Dompet Keuangan di Beranda'),
+        title: Text(
+          s.tr('Atur Dompet Keuangan di Beranda', 'Manage Home Wallets'),
+        ),
       ),
       body: balancesAsync.when(
         data: (balances) {

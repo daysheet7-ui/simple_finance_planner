@@ -1,14 +1,15 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5012,
+  "latest_build_number": 5013,
   "release_date": "2026-12-17",
   "force_update": false,
   "changelog": [
-    "Klik item di Aktivitas Terbaru (Beranda) & tab Aktivitas kini langsung membuka Detail Transaksi/Saving lengkap dengan tombol Ubah Data & Hapus",
-    "Tombol + melayang di Aktivitas & Saving kini berwarna putih kontras dan duduk presisi tepat di atas kapsul toolbar",
-    "Beranda berhenti kokoh saat scroll mentok bawah (tanpa efek stretch & tanpa ruang kosong berlebih di bawah Copyright)",
-    "Scrollbar Aktivitas Terbaru diperbaiki agar sejajar persis dari data pertama sampai data terakhir tanpa menimpa nominal",
-    "Pembaruan aplikasi langsung di dalam APK (progress bar download + auto-popup install tanpa pindah ke GitHub/Browser)"
+    "Toolbar kapsul bawah dinaikkan rapi di atas garis gesture bar agar tidak kepencet saat swipe-up ke Recent Apps",
+    "Toolbar slider kini hanya berpindah halaman setelah jari diangkat (saat digeser hanya pil sorotan yang meluncur) & otomatis batal jika ditarik ke atas",
+    "Warna diagram batang Rencana vs Realisasi diselaraskan dengan biru-hijau brand Semua Dompet Keuangan (#0EA5E9 & #10B981)",
+    "Bahasa Indonesia diseragamkan 100% di seluruh menu, grafik, filter, formulir, dan pengaturan (tetap mendukung ganti instan ke English)",
+    "Seluruh ekspor PDF & Excel diseragamkan menjadi Rekening Koran resmi (tanpa Laporan Keuangan) & strip rentang tanggal dirapikan memakai tanda -",
+    "Hapus angka jumlah dompet pada tombol Lihat semua dompet agar tampilan lebih bersih"
   ],
   "android_download_url": "https://github.com/daysheet7-ui/simple_finance_planner/releases/latest/download/simple-financial-planner.apk",
   "android_abi_urls": {

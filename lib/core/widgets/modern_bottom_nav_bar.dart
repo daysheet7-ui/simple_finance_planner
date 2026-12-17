@@ -21,12 +21,16 @@ class ModernNavItem {
   final bool isUserAvatar;
 }
 
-/// Floating Capsule Navigation Bar bergaya Telegram modern (sesuai video referensi):
-/// - Bentuk kapsul melayang elegan dekat bawah layar (`BorderRadius.circular(32)`)
-/// - Pil sorotan aktif meluncur halus antar tab (mendukung tap & geser horizontal!)
+/// Floating Capsule Navigation Bar modern:
+/// - Duduk rapi DI ATAS garis gesture bar sistem (+8dp) agar tidak mepet/ketimpa
+///   garis navigasi Android dan aman saat pengguna swipe-up ke Recent Apps
+/// - Mendukung tap & geser (slide) horizontal:
+///   Saat jari sedang menggeser di atas kapsul, HANYA pil sorotan yang meluncur
+///   mengikuti jari (halaman di belakang tidak ikut berganti agar tidak pusing).
+///   Halaman baru berpindah ketika jari DIANGKAT dari layar di menu tujuan.
+///   Jika gesture dibatalkan sistem (misal swipe-up ke Recent Apps), perpindahan dibatalkan.
 /// - 0 BackdropFilter blur -> super ringan & mulus 120Hz bahkan di HP RAM kecil
-/// - Mendukung ikon Scan Struk di tengah & Avatar/PP pengguna di kanan
-class ModernBottomNavBar extends StatelessWidget {
+class ModernBottomNavBar extends StatefulWidget {
   const ModernBottomNavBar({
     super.key,
     required this.items,
@@ -40,14 +44,81 @@ class ModernBottomNavBar extends StatelessWidget {
   final UserProfile userProfile;
   final ValueChanged<int> onSelected;
 
-  void _selectByHorizontalOffset(double localDx, double totalWidth) {
-    if (totalWidth <= 0 || items.isEmpty) return;
+  @override
+  State<ModernBottomNavBar> createState() => _ModernBottomNavBarState();
+}
+
+class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
+  int? _dragPreviewIndex;
+  double? _dragStartGlobalY;
+  bool _dragAborted = false;
+
+  int _indexForOffset(double localDx, double totalWidth) {
+    if (totalWidth <= 0 || widget.items.isEmpty) return widget.selectedIndex;
     final clamped = localDx.clamp(0.0, totalWidth - 1);
-    final idx =
-        ((clamped / totalWidth) * items.length).floor().clamp(0, items.length - 1);
-    if (idx != selectedIndex) {
+    return ((clamped / totalWidth) * widget.items.length)
+        .floor()
+        .clamp(0, widget.items.length - 1);
+  }
+
+  void _onHorizontalDragStart(DragStartDetails details, double barWidth) {
+    _dragStartGlobalY = details.globalPosition.dy;
+    _dragAborted = false;
+    final idx = _indexForOffset(details.localPosition.dx, barWidth);
+    if (_dragPreviewIndex != idx) {
       HapticFeedback.selectionClick();
-      onSelected(idx);
+      setState(() => _dragPreviewIndex = idx);
+    }
+  }
+
+  void _onHorizontalDragUpdate(DragUpdateDetails details, double barWidth) {
+    if (_dragAborted) return;
+
+    // Jika jari bergerak vertikal menjauh (misal swipe-up ke Recent Apps / keluar dari kapsul),
+    // batalkan preview geser agar tidak pernah salah pindah tab.
+    final startY = _dragStartGlobalY;
+    final verticalDrift =
+        startY != null ? (details.globalPosition.dy - startY).abs() : 0.0;
+    if (verticalDrift > 28.0 ||
+        details.localPosition.dy < -18.0 ||
+        details.localPosition.dy > 76.0) {
+      _dragAborted = true;
+      if (_dragPreviewIndex != null) {
+        setState(() => _dragPreviewIndex = null);
+      }
+      return;
+    }
+
+    final idx = _indexForOffset(details.localPosition.dx, barWidth);
+    if (_dragPreviewIndex != idx) {
+      HapticFeedback.selectionClick();
+      setState(() => _dragPreviewIndex = idx);
+    }
+  }
+
+  void _onHorizontalDragEnd(DragEndDetails details) {
+    final target = _dragPreviewIndex;
+    final aborted = _dragAborted;
+    _dragStartGlobalY = null;
+    _dragAborted = false;
+
+    if (_dragPreviewIndex != null) {
+      setState(() => _dragPreviewIndex = null);
+    }
+
+    // Halaman baru berpindah ketika jari DIANGKAT dari layar di tab yang di-hover
+    if (!aborted && target != null && target != widget.selectedIndex) {
+      HapticFeedback.lightImpact();
+      widget.onSelected(target);
+    }
+  }
+
+  void _onHorizontalDragCancel() {
+    // Dibatalkan OS (misal swipe-up Recent Apps / Home) -> JANGAN pindah halaman!
+    _dragStartGlobalY = null;
+    _dragAborted = false;
+    if (_dragPreviewIndex != null) {
+      setState(() => _dragPreviewIndex = null);
     }
   }
 
@@ -59,13 +130,15 @@ class ModernBottomNavBar extends StatelessWidget {
     final inactiveColor = isDark
         ? const Color(0xFFB4C8DB)
         : const Color(0xFF47627A);
-    final count = items.length;
-    final alignX = count > 1 ? -1.0 + (2.0 * selectedIndex / (count - 1)) : 0.0;
+    final count = widget.items.length;
+    final isDragging = _dragPreviewIndex != null;
+    final displayIndex = _dragPreviewIndex ?? widget.selectedIndex;
+    final alignX = count > 1 ? -1.0 + (2.0 * displayIndex / (count - 1)) : 0.0;
 
     final sysBottom = MediaQuery.paddingOf(context).bottom;
-    // Duduk rapat & proporsional di bawah layar seperti aplikasi harian modern
-    // (tidak mengambang terlalu tinggi di atas gesture bar)
-    final bottomInset = sysBottom > 0 ? (sysBottom * 0.25).clamp(4.0, 10.0) : 6.0;
+    // Angkat kapsul bersih di atas garis gesture bar sistem (+8dp) agar tidak
+    // menimpa home indicator & tidak kepencet saat swipe-up ke Recent Apps.
+    final bottomInset = sysBottom > 0 ? (sysBottom + 8.0) : 14.0;
 
     return RepaintBoundary(
       child: Padding(
@@ -79,8 +152,12 @@ class ModernBottomNavBar extends StatelessWidget {
                 final barWidth = constraints.maxWidth;
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
+                  onHorizontalDragStart: (d) =>
+                      _onHorizontalDragStart(d, barWidth),
                   onHorizontalDragUpdate: (d) =>
-                      _selectByHorizontalOffset(d.localPosition.dx, barWidth),
+                      _onHorizontalDragUpdate(d, barWidth),
+                  onHorizontalDragEnd: _onHorizontalDragEnd,
+                  onHorizontalDragCancel: _onHorizontalDragCancel,
                   child: Container(
                     height: 58,
                     padding: const EdgeInsets.all(3),
@@ -108,21 +185,33 @@ class ModernBottomNavBar extends StatelessWidget {
                     ),
                     child: Stack(
                       children: [
-                        // Pil indikator aktif yang meluncur mulus (Telegram capsule pill)
+                        // Pil indikator aktif / hover yang meluncur mulus saat di-tap atau digeser
                         AnimatedAlign(
-                          duration: const Duration(milliseconds: 220),
+                          duration: Duration(milliseconds: isDragging ? 95 : 220),
                           curve: Curves.easeOutCubic,
                           alignment: Alignment(alignX, 0),
                           child: FractionallySizedBox(
                             widthFactor: 1 / count,
                             heightFactor: 1,
-                            child: Container(
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
                               decoration: BoxDecoration(
                                 color: isDark
-                                    ? AppColors.primaryLight
-                                        .withValues(alpha: 0.18)
-                                    : AppColors.primary.withValues(alpha: 0.13),
+                                    ? AppColors.primaryLight.withValues(
+                                        alpha: isDragging ? 0.28 : 0.18,
+                                      )
+                                    : AppColors.primary.withValues(
+                                        alpha: isDragging ? 0.22 : 0.13,
+                                      ),
                                 borderRadius: BorderRadius.circular(26),
+                                border: isDragging
+                                    ? Border.all(
+                                        color: activeColor.withValues(
+                                          alpha: isDark ? 0.45 : 0.32,
+                                        ),
+                                        width: 1,
+                                      )
+                                    : null,
                               ),
                             ),
                           ),
@@ -131,17 +220,18 @@ class ModernBottomNavBar extends StatelessWidget {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: List.generate(count, (i) {
-                            final item = items[i];
-                            final selected = i == selectedIndex;
+                            final item = widget.items[i];
+                            final selected = i == displayIndex;
 
                             return Expanded(
                               child: GestureDetector(
                                 behavior: HitTestBehavior.opaque,
                                 onTap: () {
-                                  if (i != selectedIndex) {
+                                  if (_dragPreviewIndex != null) return;
+                                  if (i != widget.selectedIndex) {
                                     HapticFeedback.selectionClick();
+                                    widget.onSelected(i);
                                   }
-                                  onSelected(i);
                                 },
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
@@ -165,7 +255,7 @@ class ModernBottomNavBar extends StatelessWidget {
                                             ),
                                           ),
                                           child: UserAvatarWidget(
-                                            profile: userProfile,
+                                            profile: widget.userProfile,
                                             size: 20,
                                           ),
                                         )

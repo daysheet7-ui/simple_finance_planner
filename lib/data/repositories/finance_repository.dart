@@ -1388,14 +1388,33 @@ class FinanceRepository {
 
   /// Menghasilkan Laporan Rekening Koran bulanan (ala bank/ATM):
   /// Saldo Sebelumnya, daftar mutasi kronologis (Tanggal, Keterangan, Debit, Kredit, Sisa Saldo),
-  /// dan Saldo Akhir. Mendukung 1 Payment Method spesifik atau Gabungan Semua Rekening (paymentMethodId == null).
+  /// dan Saldo Akhir. Mendukung 1 Dompet spesifik atau Gabungan Semua Dompet (paymentMethodId == null).
   Future<BankStatementReport> getMonthlyBankStatement({
     required int year,
     required int month,
     int? paymentMethodId,
+  }) {
+    return getBankStatementForRange(
+      startDate: DateTime(year, month, 1),
+      endDate: DateTime(year, month + 1, 0),
+      paymentMethodId: paymentMethodId,
+    );
+  }
+
+  /// Menghasilkan Rekening Koran untuk rentang tanggal bebas (`startDate` s/d `endDate`).
+  Future<BankStatementReport> getBankStatementForRange({
+    required DateTime startDate,
+    required DateTime endDate,
+    int? paymentMethodId,
   }) async {
-    final monthStart = Formatters.isoDate(DateTime(year, month, 1));
-    final monthEnd = Formatters.isoDate(DateTime(year, month + 1, 0));
+    final normalizedStart =
+        startDate.isAfter(endDate) ? endDate : startDate;
+    final normalizedEnd =
+        startDate.isAfter(endDate) ? startDate : endDate;
+    final year = normalizedStart.year;
+    final month = normalizedStart.month;
+    final monthStart = Formatters.isoDate(normalizedStart);
+    final monthEnd = Formatters.isoDate(normalizedEnd);
 
     final allMethods = await getPaymentMethods(includeInactive: true);
     final activeMethods = allMethods.where((m) => m.isActive).toList();

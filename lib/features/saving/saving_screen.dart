@@ -33,13 +33,17 @@ class SavingScreen extends ConsumerWidget {
     final goalsAsync = ref.watch(savingGoalSummariesProvider);
     final entriesAsync = ref.watch(allSavingEntriesProvider);
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Saving & Target'),
+        title: Text(s.tr('Tabungan & Target', 'Savings & Goals')),
         actions: [
           IconButton(
-            tooltip: 'Pindah Saving antar Kartu',
+            tooltip: s.tr(
+              'Pindah Tabungan antar Dompet',
+              'Transfer Savings between Wallets',
+            ),
             onPressed: () => _openTransferSavingForm(context, ref),
             icon: const Icon(Icons.swap_horiz_rounded),
           ),
@@ -57,9 +61,10 @@ class SavingScreen extends ConsumerWidget {
               ),
               onPressed: () => _openGoalForm(context, ref),
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text(
-                'Target Baru',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+              label: Text(
+                s.tr('Target Baru', 'New Goal'),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
               ),
             ),
           ),
@@ -72,13 +77,13 @@ class SavingScreen extends ConsumerWidget {
         child: _ExpandableMiniActionFab(
           actions: [
             _MiniFabAction(
-              label: 'Withdraw',
+              label: s.tr('Tarik Dana', 'Withdraw'),
               icon: Icons.output_rounded,
               color: AppColors.warning,
               onTap: () => _openWithdrawForm(context, ref),
             ),
             _MiniFabAction(
-              label: 'Catat Saving',
+              label: s.tr('Setor Tabungan', 'Deposit Savings'),
               icon: Icons.savings_rounded,
               iconWidget: const RoosterBankIcon(color: Colors.white, size: 18),
               color: AppColors.primary,

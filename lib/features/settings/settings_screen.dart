@@ -175,9 +175,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               size: 14,
                               color: Colors.white,
                             ),
-                            label: const Text(
-                              'Edit PP',
-                              style: TextStyle(
+                            label: Text(
+                              s.tr('Ubah Foto', 'Edit Photo'),
+                              style: const TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -196,7 +196,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _SectionHeader(title: 'Master Data', onDarkBackdrop: true),
+                _SectionHeader(
+                  title: s.tr('Data Utama', 'Master Data'),
+                  onDarkBackdrop: true,
+                ),
                 Card(
                   child: Column(
                     children: [
@@ -205,12 +208,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           icon: Icons.account_balance_wallet_rounded,
                           color: AppColors.primary,
                         ),
-                        title: const Text(
-                          'Kelola Dompet Keuangan',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                        title: Text(
+                          s.tr('Kelola Dompet Keuangan', 'Manage Wallets'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        subtitle: const Text(
-                          'Atur kartu atau rekening aktif serta input saldo awal',
+                        subtitle: Text(
+                          s.tr(
+                            'Atur kartu atau rekening aktif serta input saldo awal',
+                            'Configure active cards or accounts and opening balances',
+                          ),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.push(
@@ -226,12 +232,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           icon: Icons.category_rounded,
                           color: AppColors.saving,
                         ),
-                        title: const Text(
-                          'Kelola Kategori',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                        title: Text(
+                          s.tr('Kelola Kategori', 'Manage Categories'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        subtitle: const Text(
-                          'Atur sub kategori income',
+                        subtitle: Text(
+                          s.tr(
+                            'Atur sub kategori pemasukan',
+                            'Configure income sub-categories',
+                          ),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.push(
@@ -252,8 +261,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _SectionHeader(
-                    title: 'Rekening Koran & Export Laporan (Offline)'),
+                _SectionHeader(
+                  title: s.tr(
+                    'Rekening Koran (Luring)',
+                    'Bank Statements (Offline)',
+                  ),
+                ),
                 Card(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -263,12 +276,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           icon: Icons.receipt_long_rounded,
                           color: AppColors.cyan,
                         ),
-                        title: const Text(
-                          'Laporan Rekening Koran',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                        title: Text(
+                          s.tr(
+                            'Laporan Rekening Koran',
+                            'Bank Statement Report',
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        subtitle: const Text(
-                          'Download Laporan Bank/ATM dalam bentuk pdf/excel',
+                        subtitle: Text(
+                          s.tr(
+                            'Unduh Laporan Bank/ATM dalam bentuk PDF/Excel',
+                            'Download Bank/ATM Statement in PDF/Excel format',
+                          ),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.push(
@@ -294,7 +313,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     start: _exportStart,
                                     end: _exportEnd,
                                   ),
-                                  locale: const Locale('id', 'ID'),
+                                  locale: s.locale,
                                 );
                                 if (picked != null) {
                                   setState(() {
@@ -305,7 +324,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               },
                               icon: const Icon(Icons.date_range_rounded),
                               label: Text(
-                                'Rekapan Rentang: ${Formatters.dateShort(_exportStart)} — ${Formatters.dateShort(_exportEnd)}',
+                                s.tr(
+                                  'Rentang Rekening Koran: ${Formatters.dateShort(_exportStart)} - ${Formatters.dateShort(_exportEnd)}',
+                                  'Statement Range: ${Formatters.dateShort(_exportStart)} - ${Formatters.dateShort(_exportEnd)}',
+                                ),
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -316,7 +338,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     onPressed:
                                         _busyExport ? null : _exportExcel,
                                     icon: const Icon(Icons.table_view_rounded),
-                                    label: const Text('Export Excel'),
+                                    label: Text(
+                                      s.tr('Ekspor Excel', 'Export Excel'),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -325,7 +349,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     onPressed: _busyExport ? null : _exportPdf,
                                     icon: const Icon(
                                         Icons.picture_as_pdf_rounded),
-                                    label: const Text('Export PDF'),
+                                    label: Text(
+                                      s.tr('Ekspor PDF', 'Export PDF'),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -348,7 +374,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _SectionHeader(title: 'Backup & Restore Database SQLite'),
+                _SectionHeader(
+                  title: s.tr(
+                    'Cadangkan & Pulihkan Data SQLite',
+                    'Backup & Restore SQLite Database',
+                  ),
+                ),
                 Card(
                   child: Column(
                     children: [
@@ -357,12 +388,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           icon: Icons.backup_rounded,
                           color: AppColors.income,
                         ),
-                        title: const Text(
-                          'Backup Database (.sqlite)',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                        title: Text(
+                          s.tr(
+                            'Cadangkan Data (.sqlite)',
+                            'Backup Database (.sqlite)',
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        subtitle: const Text(
-                          'Simpan salinan penuh database lokal agar aman saat ganti HP',
+                        subtitle: Text(
+                          s.tr(
+                            'Simpan salinan penuh data lokal agar aman saat ganti HP',
+                            'Save a full copy of local data safely when switching phones',
+                          ),
                         ),
                         trailing: _busyBackup
                             ? const SizedBox(
@@ -380,12 +417,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           icon: Icons.restore_rounded,
                           color: AppColors.warning,
                         ),
-                        title: const Text(
-                          'Restore Database',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                        title: Text(
+                          s.tr('Pulihkan Data', 'Restore Database'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        subtitle: const Text(
-                          'Pulihkan seluruh data dari file backup .sqlite',
+                        subtitle: Text(
+                          s.tr(
+                            'Pulihkan seluruh data dari berkas cadangan .sqlite',
+                            'Restore all records from a .sqlite backup file',
+                          ),
                         ),
                         trailing: const Icon(Icons.upload_file_rounded),
                         onTap: _busyBackup ? null : _restoreDb,
@@ -529,15 +569,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               : Icons.document_scanner_rounded,
                           color: AppColors.primary,
                         ),
-                        title: const Text(
-                          'Mode Scan Struk & AI Vision',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                        title: Text(
+                          s.tr(
+                            'Mode Pindai Struk & AI',
+                            'Receipt Scan & AI Vision Mode',
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         subtitle: Text(
                           scanEngine == ReceiptScanEngine.aiVision &&
                                   hasGeminiKey
-                              ? 'Aktif: AI Vision (Gemini Flash) • Fallback Offline siap'
-                              : 'Aktif: Bawaan (100% Offline Pro • Auto-Crop & ML Kit)',
+                              ? s.tr(
+                                  'Aktif: AI Visi (Gemini Flash) • Cadangan luring siap',
+                                  'Active: AI Vision (Gemini Flash) • Offline fallback ready',
+                                )
+                              : s.tr(
+                                  'Aktif: Bawaan (100% Tanpa Internet • Potong Otomatis)',
+                                  'Active: Built-in (100% Offline Pro • Auto-Crop & ML Kit)',
+                                ),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () =>
@@ -547,12 +596,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ListTile(
                         leading: const Icon(Icons.system_update_rounded,
                             color: AppColors.primary),
-                        title: const Text(
-                          'Cek Update Versi',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                        title: Text(
+                          s.tr('Cek Pembaruan Versi', 'Check App Update'),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         subtitle: Text(
-                          'Versi saat ini: $_versionLabel • Membutuhkan internet',
+                          s.tr(
+                            'Versi saat ini: $_versionLabel • Membutuhkan internet',
+                            'Current version: $_versionLabel • Internet required',
+                          ),
                         ),
                         trailing: _checkingUpdate
                             ? const SizedBox(
@@ -1774,22 +1826,25 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     final tabIdx = _tabController.index;
     final currentType = tabIdx == 0 ? 'income' : 'expense';
     final currentSub = tabIdx == 0 ? null : (tabIdx == 1 ? 'needs' : 'wants');
     final label = tabIdx == 0
-        ? 'Kategori Income'
-        : (tabIdx == 1 ? 'Kategori Needs' : 'Kategori Wants');
+        ? s.tr('Kategori Pemasukan', 'Income Category')
+        : (tabIdx == 1
+            ? s.tr('Kategori Kebutuhan', 'Needs Category')
+            : s.tr('Kategori Keinginan', 'Wants Category'));
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kelola Kategori'),
+        title: Text(s.tr('Kelola Kategori', 'Manage Categories')),
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [
-            Tab(text: 'Income'),
-            Tab(text: 'Needs'),
-            Tab(text: 'Wants'),
+          tabs: [
+            Tab(text: s.tr('Pemasukan', 'Income')),
+            Tab(text: s.tr('Kebutuhan', 'Needs')),
+            Tab(text: s.tr('Keinginan', 'Wants')),
           ],
         ),
       ),
@@ -1800,7 +1855,7 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
           expenseSubType: currentSub,
         ),
         icon: const Icon(Icons.add_rounded),
-        label: Text('Tambah $label'),
+        label: Text(s.tr('Tambah $label', 'Add $label')),
       ),
       body: TabBarView(
         controller: _tabController,

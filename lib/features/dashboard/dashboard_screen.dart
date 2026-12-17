@@ -71,6 +71,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final hideBalances = ref.watch(hideBalancesProvider);
     final pinnedIds = ref.watch(pinnedHomeAccountIdsProvider);
     final userProfile = ref.watch(userProfileProvider);
+    final s = ref.watch(appStringsProvider);
     final isWide = ResponsiveLayout.isTabletOrLarger(context);
     final hPad = ResponsiveLayout.horizontalPadding(context);
 
@@ -169,10 +170,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     children: [
                       Expanded(
                         child: CategoryRankingBarChart(
-                          title: 'Pengeluaran Terboros',
-                          subtitle: 'Diurutkan dari terbesar hingga terkecil',
+                          title: s.tr('Pengeluaran Terboros', 'Top Expenses'),
+                          subtitle: s.tr(
+                            'Diurutkan dari terbesar hingga terkecil',
+                            'Sorted from highest to lowest',
+                          ),
                           items: summary.expenseByCategoryDesc,
-                          emptyMessage: 'Belum ada pengeluaran di periode ini',
+                          emptyMessage: s.tr(
+                            'Belum ada pengeluaran di periode ini',
+                            'No expenses in this period',
+                          ),
                           defaultBarColor: AppColors.expense,
                           showExpenseSubBadge: true,
                         ),
@@ -180,10 +187,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       const SizedBox(width: 16),
                       Expanded(
                         child: CategoryRankingBarChart(
-                          title: 'Pendapatan Terbesar',
-                          subtitle: 'Diurutkan dari terbesar hingga terkecil',
+                          title: s.tr('Pendapatan Terbesar', 'Top Income'),
+                          subtitle: s.tr(
+                            'Diurutkan dari terbesar hingga terkecil',
+                            'Sorted from highest to lowest',
+                          ),
                           items: summary.incomeByCategoryDesc,
-                          emptyMessage: 'Belum ada pemasukan di periode ini',
+                          emptyMessage: s.tr(
+                            'Belum ada pemasukan di periode ini',
+                            'No income in this period',
+                          ),
                           defaultBarColor: AppColors.income,
                         ),
                       ),
@@ -194,10 +207,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             (ctx) => Padding(
                   padding: const EdgeInsets.only(top: 16),
                   child: CategoryRankingBarChart(
-                    title: 'Pengeluaran Terboros',
-                    subtitle: 'Diurutkan dari terbesar hingga terkecil',
+                    title: s.tr('Pengeluaran Terboros', 'Top Expenses'),
+                    subtitle: s.tr(
+                      'Diurutkan dari terbesar hingga terkecil',
+                      'Sorted from highest to lowest',
+                    ),
                     items: summary.expenseByCategoryDesc,
-                    emptyMessage: 'Belum ada pengeluaran di periode ini',
+                    emptyMessage: s.tr(
+                      'Belum ada pengeluaran di periode ini',
+                      'No expenses in this period',
+                    ),
                     defaultBarColor: AppColors.expense,
                     showExpenseSubBadge: true,
                   ),
@@ -205,10 +224,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             (ctx) => Padding(
                   padding: const EdgeInsets.only(top: 14),
                   child: CategoryRankingBarChart(
-                    title: 'Pendapatan Terbesar',
-                    subtitle: 'Diurutkan dari terbesar hingga terkecil',
+                    title: s.tr('Pendapatan Terbesar', 'Top Income'),
+                    subtitle: s.tr(
+                      'Diurutkan dari terbesar hingga terkecil',
+                      'Sorted from highest to lowest',
+                    ),
                     items: summary.incomeByCategoryDesc,
-                    emptyMessage: 'Belum ada pemasukan di periode ini',
+                    emptyMessage: s.tr(
+                      'Belum ada pemasukan di periode ini',
+                      'No income in this period',
+                    ),
                     defaultBarColor: AppColors.income,
                   ),
                 ),
@@ -357,7 +382,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         () => _openQuickTransaction(context, 'expense'),
       ),
       (
-        s.tr('Saving', 'Saving'),
+        s.tr('Tabungan', 'Savings'),
         const RoosterBankIcon(color: AppColors.saving, size: 23),
         AppColors.saving,
         () => _openSavingScreen(context),
@@ -411,7 +436,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     child: Text(
-                      'Budgeting →',
+                      s.tr('Anggaran →', 'Budgeting →'),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -631,7 +656,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 ),
                                 const SizedBox(width: 5),
                                 Text(
-                                  tab.$1,
+                                  tab.$1 == 'Semua'
+                                      ? s.tr('Semua', 'All')
+                                      : (tab.$1 == 'Debit'
+                                          ? s.tr('Debit', 'Debit')
+                                          : (tab.$1 == 'Tabungan'
+                                              ? s.tr('Tabungan', 'Savings')
+                                              : (tab.$1 == 'E-Wallet'
+                                                  ? s.tr('Dompet Digital', 'E-Wallet')
+                                                  : s.tr('Tunai', 'Cash')))),
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
@@ -742,8 +775,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     Expanded(
                       child: Text(
                         s.tr(
-                          'Lihat semua dompet (${balances.length})',
-                          'View all wallets (${balances.length})',
+                          'Lihat semua dompet',
+                          'View all wallets',
                         ),
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
@@ -903,7 +936,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               Expanded(
                 child: Text(
                   ref.watch(appStringsProvider).tr(
-                        'Analytics & Ringkasan Periode',
+                        'Analisis & Ringkasan Periode',
                         'Analytics & Period Summary',
                       ),
                   style: const TextStyle(
@@ -976,7 +1009,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               },
               icon: const Icon(Icons.date_range_rounded, size: 17),
               label: Text(
-                '${Formatters.dateShort(filter.startDate)}  —  ${Formatters.dateShort(filter.endDate)}',
+                '${Formatters.dateShort(filter.startDate)} - ${Formatters.dateShort(filter.endDate)}',
               ),
             )
           else if (filter.timeMode == DashboardTimeFilterMode.monthYear)
@@ -1064,7 +1097,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Text(
-                      'Tahun ${filter.selectedYear}',
+                      ref.watch(appStringsProvider).tr(
+                            'Tahun ${filter.selectedYear}',
+                            'Year ${filter.selectedYear}',
+                          ),
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                         color:
@@ -1091,49 +1127,63 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               spacing: 6,
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (filter.expenseSubTypeFilter != null)
-                  InputChip(
-                    label: Text(
-                      'Sub: ${filter.expenseSubTypeFilter!.toUpperCase()}',
+                  children: [
+                    if (filter.expenseSubTypeFilter != null)
+                      InputChip(
+                        label: Text(
+                          filter.expenseSubTypeFilter == 'needs'
+                              ? ref
+                                  .watch(appStringsProvider)
+                                  .tr('Jenis: Kebutuhan', 'Sub: Needs')
+                              : ref
+                                  .watch(appStringsProvider)
+                                  .tr('Jenis: Keinginan', 'Sub: Wants'),
+                        ),
+                        onDeleted: () {
+                          ref.read(dashboardFilterProvider.notifier).state =
+                              filter.copyWith(expenseSubTypeFilter: () => null);
+                        },
+                      ),
+                    if (filter.selectedIncomeCategoryIds.isNotEmpty)
+                      InputChip(
+                        label: Text(
+                          ref.watch(appStringsProvider).tr(
+                                'Pemasukan: ${filter.selectedIncomeCategoryIds.length} kat.',
+                                'Income: ${filter.selectedIncomeCategoryIds.length} cat.',
+                              ),
+                        ),
+                        onDeleted: () {
+                          ref.read(dashboardFilterProvider.notifier).state =
+                              filter.copyWith(selectedIncomeCategoryIds: {});
+                        },
+                      ),
+                    if (filter.selectedExpenseCategoryIds.isNotEmpty)
+                      InputChip(
+                        label: Text(
+                          ref.watch(appStringsProvider).tr(
+                                'Pengeluaran: ${filter.selectedExpenseCategoryIds.length} kat.',
+                                'Expenses: ${filter.selectedExpenseCategoryIds.length} cat.',
+                              ),
+                        ),
+                        onDeleted: () {
+                          ref.read(dashboardFilterProvider.notifier).state =
+                              filter.copyWith(selectedExpenseCategoryIds: {});
+                        },
+                      ),
+                    TextButton(
+                      onPressed: () {
+                        ref.read(dashboardFilterProvider.notifier).state =
+                            filter.copyWith(
+                          selectedIncomeCategoryIds: {},
+                          selectedExpenseCategoryIds: {},
+                          expenseSubTypeFilter: () => null,
+                        );
+                      },
+                      child: Text(
+                        ref.watch(appStringsProvider).tr('Atur Ulang', 'Reset'),
+                      ),
                     ),
-                    onDeleted: () {
-                      ref.read(dashboardFilterProvider.notifier).state =
-                          filter.copyWith(expenseSubTypeFilter: () => null);
-                    },
-                  ),
-                if (filter.selectedIncomeCategoryIds.isNotEmpty)
-                  InputChip(
-                    label: Text(
-                      'Income: ${filter.selectedIncomeCategoryIds.length} kat.',
-                    ),
-                    onDeleted: () {
-                      ref.read(dashboardFilterProvider.notifier).state =
-                          filter.copyWith(selectedIncomeCategoryIds: {});
-                    },
-                  ),
-                if (filter.selectedExpenseCategoryIds.isNotEmpty)
-                  InputChip(
-                    label: Text(
-                      'Expenses: ${filter.selectedExpenseCategoryIds.length} kat.',
-                    ),
-                    onDeleted: () {
-                      ref.read(dashboardFilterProvider.notifier).state =
-                          filter.copyWith(selectedExpenseCategoryIds: {});
-                    },
-                  ),
-                TextButton(
-                  onPressed: () {
-                    ref.read(dashboardFilterProvider.notifier).state =
-                        filter.copyWith(
-                      selectedIncomeCategoryIds: {},
-                      selectedExpenseCategoryIds: {},
-                      expenseSubTypeFilter: () => null,
-                    );
-                  },
-                  child: const Text('Reset'),
-                ),
-              ],
+                  ],
             ),
           ],
         ],
@@ -1147,50 +1197,63 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     required bool hideBalances,
     required bool isWide,
   }) {
+    final s = ref.watch(appStringsProvider);
+    final needsLbl = s.tr('Kebutuhan', 'Needs');
+    final wantsLbl = s.tr('Keinginan', 'Wants');
+    final wdLbl = s.tr('Tarik', 'WD');
     final cards = [
       _BentoKpiTile(
-        title: 'Uang Masuk',
+        title: s.tr('Uang Masuk', 'Income'),
         value: hideBalances
             ? 'Rp ••••••'
             : Formatters.rupiah(summary.totalIncome),
-        subtitle: '${summary.incomeByCategoryDesc.length} sumber kategori',
+        subtitle: s.tr(
+          '${summary.incomeByCategoryDesc.length} sumber kategori',
+          '${summary.incomeByCategoryDesc.length} categories',
+        ),
         accentColor: AppColors.income,
         lightTint: AppColors.bentoSage,
         icon: Icons.south_west_rounded,
       ),
       _BentoKpiTile(
-        title: 'Uang Keluar',
+        title: s.tr('Uang Keluar', 'Expenses'),
         value: hideBalances
             ? 'Rp ••••••'
             : Formatters.rupiah(summary.totalExpense),
         subtitle: summary.totalSavingWithdrawExpense > 0
-            ? 'Needs ${Formatters.compactRupiah(summary.totalNeedsExpense)} • Wants ${Formatters.compactRupiah(summary.totalWantsExpense)} • WD ${Formatters.compactRupiah(summary.totalSavingWithdrawExpense)}'
-            : 'Needs ${Formatters.compactRupiah(summary.totalNeedsExpense)} • Wants ${Formatters.compactRupiah(summary.totalWantsExpense)}',
+            ? '$needsLbl ${Formatters.compactRupiah(summary.totalNeedsExpense)} • $wantsLbl ${Formatters.compactRupiah(summary.totalWantsExpense)} • $wdLbl ${Formatters.compactRupiah(summary.totalSavingWithdrawExpense)}'
+            : '$needsLbl ${Formatters.compactRupiah(summary.totalNeedsExpense)} • $wantsLbl ${Formatters.compactRupiah(summary.totalWantsExpense)}',
         accentColor: AppColors.expense,
         lightTint: AppColors.bentoBlush,
         icon: Icons.north_east_rounded,
       ),
       _BentoKpiTile(
-        title: 'Selisih Arus Kas',
+        title: s.tr('Selisih Arus Kas', 'Net Cashflow'),
         value: hideBalances
             ? 'Rp ••••••'
             : Formatters.rupiah(summary.netCashflow, showSign: true),
         subtitle: summary.netCashflow >= 0
-            ? 'Surplus periode ini'
-            : 'Defisit periode ini',
+            ? s.tr('Surplus periode ini', 'Surplus this period')
+            : s.tr('Defisit periode ini', 'Deficit this period'),
         accentColor:
             summary.netCashflow >= 0 ? AppColors.primary : AppColors.expense,
         lightTint: AppColors.bentoIce,
         icon: Icons.swap_vert_rounded,
       ),
       _BentoKpiTile(
-        title: 'Saving (Filter)',
+        title: s.tr('Tabungan (Filter)', 'Savings (Filter)'),
         value: hideBalances
             ? 'Rp ••••••'
             : Formatters.rupiah(summary.periodNetSaving),
         subtitle: summary.periodSavingOut > 0
-            ? 'Setor ${Formatters.compactRupiah(summary.periodSavingDeposited)} • WD ${Formatters.compactRupiah(summary.periodSavingOut)}'
-            : 'Setor ${Formatters.compactRupiah(summary.periodSavingDeposited)} di periode ini',
+            ? s.tr(
+                'Setor ${Formatters.compactRupiah(summary.periodSavingDeposited)} • Tarik ${Formatters.compactRupiah(summary.periodSavingOut)}',
+                'Deposit ${Formatters.compactRupiah(summary.periodSavingDeposited)} • WD ${Formatters.compactRupiah(summary.periodSavingOut)}',
+              )
+            : s.tr(
+                'Setor ${Formatters.compactRupiah(summary.periodSavingDeposited)} di periode ini',
+                'Deposited ${Formatters.compactRupiah(summary.periodSavingDeposited)} in period',
+              ),
         accentColor: AppColors.saving,
         lightTint: AppColors.bentoLavender,
         icon: Icons.savings_rounded,
@@ -1241,10 +1304,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final s = ref.watch(appStringsProvider);
 
-    final sumTotal = rows.fold<int>(0, (s, r) => s + r.totalSavings);
-    final sumWithdraw = rows.fold<int>(0, (s, r) => s + r.totalWithdraw);
-    final sumRemaining = rows.fold<int>(0, (s, r) => s + r.remainingSavings);
+    final sumTotal = rows.fold<int>(0, (sum, r) => sum + r.totalSavings);
+    final sumWithdraw = rows.fold<int>(0, (sum, r) => sum + r.totalWithdraw);
+    final sumRemaining = rows.fold<int>(0, (sum, r) => sum + r.remainingSavings);
 
     String fmt(int v) => hideBalances ? 'Rp ••••' : Formatters.rupiah(v);
 
@@ -1271,16 +1335,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Row(
                     children: [
-                      RoosterBankIcon(color: Colors.white, size: 18),
-                      SizedBox(width: 8),
+                      const RoosterBankIcon(color: Colors.white, size: 18),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Savings Information',
+                          s.tr('Informasi Tabungan', 'Savings Information'),
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w800,
                             fontSize: 14.5,
@@ -1298,9 +1362,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     color: Colors.white.withValues(alpha: 0.24),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Text(
-                    'Realtime',
-                    style: TextStyle(
+                  child: Text(
+                    s.tr('Langsung', 'Realtime'),
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
@@ -1318,7 +1382,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 Expanded(
                   flex: 22,
                   child: Text(
-                    'Source',
+                    s.tr('Sumber', 'Source'),
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: theme.colorScheme.onSurface,
@@ -1328,7 +1392,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 Expanded(
                   flex: 26,
                   child: Text(
-                    'Total Savings',
+                    s.tr('Total Nabung', 'Total Savings'),
                     textAlign: TextAlign.right,
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -1339,7 +1403,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 Expanded(
                   flex: 24,
                   child: Text(
-                    'Withdraw',
+                    s.tr('Tarik Dana', 'Withdraw'),
                     textAlign: TextAlign.right,
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -1350,7 +1414,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 Expanded(
                   flex: 28,
                   child: Text(
-                    'Sisa Savings',
+                    s.tr('Sisa Tabungan', 'Remaining'),
                     textAlign: TextAlign.right,
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -1534,6 +1598,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   ) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final s = ref.watch(appStringsProvider);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1556,13 +1621,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Aktivitas Terbaru',
+                      s.tr('Aktivitas Terbaru', 'Recent Activity'),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     Text(
-                      'Maks. 10 terbaru (tampil 5, scroll untuk lainnya)',
+                      s.tr(
+                        'Maks. 10 terbaru (tampil 5, geser untuk lainnya)',
+                        'Max 10 latest (5 shown, scroll for more)',
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -1594,7 +1662,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(
                 child: Text(
-                  'Belum ada aktivitas pada filter periode ini.',
+                  s.tr(
+                    'Belum ada aktivitas pada filter periode ini.',
+                    'No activity for this period filter.',
+                  ),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -1708,54 +1779,64 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        '${item.categoryOrGoalName} • ${item.paymentMethodName}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    if (isSaving) ...[
-                      const SizedBox(width: 6),
-                      const _MiniTag(
-                        text: 'SAVING',
-                        color: AppColors.saving,
-                      ),
-                    ] else if (isSavingTransfer) ...[
-                      const SizedBox(width: 6),
-                      const _MiniTag(
-                        text: 'PINDAH',
-                        color: Color(0xFF0EA5E9),
-                      ),
-                    ] else if (isSavingWithdraw) ...[
-                      const SizedBox(width: 6),
-                      _MiniTag(
-                        text: 'WD SAVING',
-                        color: Color(item.colorHex),
-                      ),
-                    ] else if (item.usedSavingGoalName != null) ...[
-                      const SizedBox(width: 6),
-                      _MiniTag(
-                        text: 'Pakai: ${item.usedSavingGoalName}',
-                        color: AppColors.saving,
-                      ),
-                    ] else if (item.expenseSubType != null) ...[
-                      const SizedBox(width: 6),
-                      _MiniTag(
-                        text: item.expenseSubType!.toUpperCase(),
-                        color: item.expenseSubType == 'needs'
-                            ? AppColors.needs
-                            : AppColors.wants,
-                      ),
-                    ],
-                  ],
+                const SizedBox(height: 2),
+                Text(
+                  '${item.categoryOrGoalName} • ${item.paymentMethodName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
+                if (isSaving ||
+                    isSavingTransfer ||
+                    isSavingWithdraw ||
+                    item.usedSavingGoalName != null ||
+                    item.expenseSubType != null) ...[
+                  const SizedBox(height: 3),
+                  if (isSaving)
+                    _MiniTag(
+                      text: ref
+                          .watch(appStringsProvider)
+                          .tr('TABUNGAN', 'SAVING'),
+                      color: AppColors.saving,
+                    )
+                  else if (isSavingTransfer)
+                    _MiniTag(
+                      text: ref
+                          .watch(appStringsProvider)
+                          .tr('PINDAH', 'TRANSFER'),
+                      color: const Color(0xFF0EA5E9),
+                    )
+                  else if (isSavingWithdraw)
+                    _MiniTag(
+                      text: ref
+                          .watch(appStringsProvider)
+                          .tr('TARIK DANA', 'WITHDRAW'),
+                      color: Color(item.colorHex),
+                    )
+                  else if (item.usedSavingGoalName != null)
+                    _MiniTag(
+                      text: ref.watch(appStringsProvider).tr(
+                            'Pakai: ${item.usedSavingGoalName}',
+                            'From: ${item.usedSavingGoalName}',
+                          ),
+                      color: AppColors.saving,
+                    )
+                  else if (item.expenseSubType != null)
+                    _MiniTag(
+                      text: item.expenseSubType == 'needs'
+                          ? ref
+                              .watch(appStringsProvider)
+                              .tr('KEBUTUHAN', 'NEEDS')
+                          : ref
+                              .watch(appStringsProvider)
+                              .tr('KEINGINAN', 'WANTS'),
+                      color: item.expenseSubType == 'needs'
+                          ? AppColors.needs
+                          : AppColors.wants,
+                    ),
+                ],
               ],
             ),
           ),
@@ -1918,7 +1999,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Filter Kategori Dashboard',
+                        ref.read(appStringsProvider).tr(
+                              'Filter Kategori Beranda',
+                              'Dashboard Category Filter',
+                            ),
                         style: Theme.of(ctx)
                             .textTheme
                             .titleMedium
@@ -1932,7 +2016,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             tempSub = null;
                           });
                         },
-                        child: const Text('Reset'),
+                        child: Text(
+                          ref.read(appStringsProvider).tr('Atur Ulang', 'Reset'),
+                        ),
                       ),
                     ],
                   ),
@@ -1943,7 +2029,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       children: [
                         const SizedBox(height: 8),
                         Text(
-                          'Sub Pengeluaran',
+                          ref.read(appStringsProvider).tr(
+                                'Jenis Pengeluaran',
+                                'Expense Type',
+                              ),
                           style: Theme.of(ctx)
                               .textTheme
                               .titleSmall
@@ -1954,19 +2043,29 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           spacing: 8,
                           children: [
                             ChoiceChip(
-                              label: const Text('Semua'),
+                              label: Text(
+                                ref.read(appStringsProvider).tr('Semua', 'All'),
+                              ),
                               selected: tempSub == null,
                               onSelected: (_) =>
                                   setSheetState(() => tempSub = null),
                             ),
                             ChoiceChip(
-                              label: const Text('Needs'),
+                              label: Text(
+                                ref
+                                    .read(appStringsProvider)
+                                    .tr('Kebutuhan', 'Needs'),
+                              ),
                               selected: tempSub == 'needs',
                               onSelected: (_) =>
                                   setSheetState(() => tempSub = 'needs'),
                             ),
                             ChoiceChip(
-                              label: const Text('Wants'),
+                              label: Text(
+                                ref
+                                    .read(appStringsProvider)
+                                    .tr('Keinginan', 'Wants'),
+                              ),
                               selected: tempSub == 'wants',
                               onSelected: (_) =>
                                   setSheetState(() => tempSub = 'wants'),
@@ -1975,7 +2074,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'Kategori Pemasukan (Kosong = Semua)',
+                          ref.read(appStringsProvider).tr(
+                                'Kategori Pemasukan (Kosong = Semua)',
+                                'Income Categories (Empty = All)',
+                              ),
                           style: Theme.of(ctx)
                               .textTheme
                               .titleSmall
@@ -1985,7 +2087,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         buildCatChips(incomeCats, tempIncome),
                         const SizedBox(height: 16),
                         Text(
-                          'Kategori Pengeluaran — Needs',
+                          ref.read(appStringsProvider).tr(
+                                'Kategori Pengeluaran - Kebutuhan',
+                                'Expense Categories - Needs',
+                              ),
                           style: Theme.of(ctx)
                               .textTheme
                               .titleSmall
@@ -1995,7 +2100,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         buildCatChips(needsCats, tempExpense),
                         const SizedBox(height: 16),
                         Text(
-                          'Kategori Pengeluaran — Wants',
+                          ref.read(appStringsProvider).tr(
+                                'Kategori Pengeluaran - Keinginan',
+                                'Expense Categories - Wants',
+                              ),
                           style: Theme.of(ctx)
                               .textTheme
                               .titleSmall

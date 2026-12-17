@@ -1,16 +1,15 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../providers/app_providers.dart';
 
-/// Horizontal Grouped Bar Chart: Planned vs Actual untuk Needs, Wants, dan Savings
-/// sesuai gambar referensi user:
-/// - Legend di atas: Planned (Teal Ocean) & Actual (Mint Leaf Green)
-/// - 3 grup horizontal: Needs, Wants, Savings
-/// - Garis grid vertikal halus + sumbu kiri + label nominal Rp rapi di dalam/luar batang
-class PlannedActualBarChart extends StatelessWidget {
+/// Horizontal Grouped Bar Chart: Rencana (Anggaran) vs Realisasi untuk Kebutuhan, Keinginan, & Tabungan
+/// - Warna batang diambil dari palet biru-hijau brand "Semua Dompet Keuangan" (#0EA5E9 & #10B981)
+class PlannedActualBarChart extends ConsumerWidget {
   const PlannedActualBarChart({
     super.key,
     required this.plannedNeeds,
@@ -32,13 +31,15 @@ class PlannedActualBarChart extends StatelessWidget {
   final bool hideBalances;
   final VoidCallback? onManageBudgetTap;
 
-  static const Color _plannedColor = Color(0xFF4F8296); // Steel Ocean Blue
-  static const Color _actualColor = Color(0xFF6FB376); // Fresh Leaf Green
+  // Warna persis dari gradasi biru-hijau "Semua Dompet Keuangan" (AppColors.brandRight & brandMid)
+  static const Color _plannedColor = AppColors.brandRight; // #0EA5E9 Biru Cerah
+  static const Color _actualColor = AppColors.brandMid; // #10B981 Hijau Emerald
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final s = ref.watch(appStringsProvider);
 
     final maxVal = [
       plannedNeeds,
@@ -52,9 +53,9 @@ class PlannedActualBarChart extends StatelessWidget {
     final hasPlan = plannedNeeds > 0 || plannedWants > 0 || plannedSavings > 0;
 
     final rows = [
-      ('Needs', plannedNeeds, actualNeeds),
-      ('Wants', plannedWants, actualWants),
-      ('Savings', plannedSavings, actualSavings),
+      (s.tr('Kebutuhan', 'Needs'), plannedNeeds, actualNeeds),
+      (s.tr('Keinginan', 'Wants'), plannedWants, actualWants),
+      (s.tr('Tabungan', 'Savings'), plannedSavings, actualSavings),
     ];
 
     return RepaintBoundary(
@@ -93,13 +94,16 @@ class PlannedActualBarChart extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Needs, Wants & Savings',
+                      s.tr('Kebutuhan, Keinginan & Tabungan', 'Needs, Wants & Savings'),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     Text(
-                      'Perbandingan Planned (Budget) vs Actual',
+                      s.tr(
+                        'Perbandingan Rencana (Anggaran) vs Realisasi',
+                        'Planned (Budget) vs Actual comparison',
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -115,7 +119,9 @@ class PlannedActualBarChart extends StatelessWidget {
                   ),
                   onPressed: onManageBudgetTap,
                   child: Text(
-                    hasPlan ? 'Budget' : 'Atur Plan',
+                    hasPlan
+                        ? s.tr('Anggaran', 'Budget')
+                        : s.tr('Atur Rencana', 'Set Plan'),
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 12,
@@ -126,13 +132,19 @@ class PlannedActualBarChart extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // Legend Tengah (persis gambar: ■ Planned   ■ Actual)
+          // Legend Tengah (Rencana biru & Realisasi hijau emerald)
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _LegendItem(color: _plannedColor, label: 'Planned'),
+              _LegendItem(
+                color: _plannedColor,
+                label: s.tr('Rencana', 'Planned'),
+              ),
               const SizedBox(width: 20),
-              _LegendItem(color: _actualColor, label: 'Actual'),
+              _LegendItem(
+                color: _actualColor,
+                label: s.tr('Realisasi', 'Actual'),
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -140,7 +152,7 @@ class PlannedActualBarChart extends StatelessWidget {
           // Area Grafik Batang Horizontal dengan Grid Vertikal
           LayoutBuilder(
             builder: (context, constraints) {
-              const labelColWidth = 60.0;
+              const labelColWidth = 74.0;
               final plotWidth =
                   (constraints.maxWidth - labelColWidth - 4).clamp(140.0, 900.0);
 
@@ -226,7 +238,10 @@ class PlannedActualBarChart extends StatelessWidget {
           if (!hasPlan) ...[
             const SizedBox(height: 8),
             Text(
-              'Tips: Atur alokasi di menu Budget agar batang Planned (Needs, Wants & Sisa Plafon Savings) otomatis terisi.',
+              s.tr(
+                'Tips: Atur alokasi di menu Anggaran agar batang Rencana (Kebutuhan, Keinginan & Sisa Plafon Tabungan) otomatis terisi.',
+                'Tip: Set allocations in the Budget tab so Planned bars (Needs, Wants & Savings) populate automatically.',
+              ),
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

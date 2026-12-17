@@ -162,6 +162,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
       });
     }
 
+    final s = ref.watch(appStringsProvider);
     final savingGoalsWithBalance = (savingSummariesAsync.valueOrNull ?? [])
         .where((g) => g.currentSaved > 0 && g.methodSplits.isNotEmpty)
         .toList();
@@ -187,10 +188,10 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                 children: [
                   Text(
                     widget.existingItem != null
-                        ? 'Edit Transaksi'
+                        ? s.tr('Ubah Transaksi', 'Edit Transaction')
                         : (_type == 'income'
-                            ? 'Catat Pemasukan (Income)'
-                            : 'Catat Pengeluaran (Expenses)'),
+                            ? s.tr('Catat Pemasukan', 'Add Income')
+                            : s.tr('Catat Pengeluaran', 'Add Expense')),
                     style: theme.textTheme.titleMedium
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
@@ -202,18 +203,18 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               ),
               const SizedBox(height: 10),
 
-              // Switch Income vs Expenses (slider kapsul hijau bisa digeser)
+              // Switch Pemasukan vs Pengeluaran (slider kapsul hijau bisa digeser)
               SlidingPillControl<String>(
                 selectedValue: _type,
-                options: const [
+                options: [
                   SlidingPillOption(
                     value: 'income',
-                    label: 'Income',
+                    label: s.tr('Pemasukan', 'Income'),
                     icon: Icons.arrow_downward_rounded,
                   ),
                   SlidingPillOption(
                     value: 'expense',
-                    label: 'Expenses',
+                    label: s.tr('Pengeluaran', 'Expenses'),
                     icon: Icons.arrow_upward_rounded,
                   ),
                 ],
@@ -230,24 +231,24 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               ),
               const SizedBox(height: 12),
 
-              // Sub-kategori Expenses: Needs vs Wants (slider kapsul hijau menyatu bisa digeser)
+              // Sub-kategori Pengeluaran: Kebutuhan vs Keinginan (slider kapsul hijau menyatu bisa digeser)
               if (_type == 'expense') ...[
                 Text(
-                  'Sub Pengeluaran',
+                  s.tr('Jenis Pengeluaran', 'Expense Type'),
                   style: theme.textTheme.labelMedium
                       ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
                 SlidingPillControl<String>(
                   selectedValue: _expenseSubType,
-                  options: const [
+                  options: [
                     SlidingPillOption(
                       value: 'needs',
-                      label: 'Needs (Kebutuhan)',
+                      label: s.tr('Kebutuhan', 'Needs'),
                     ),
                     SlidingPillOption(
                       value: 'wants',
-                      label: 'Wants (Keinginan)',
+                      label: s.tr('Keinginan', 'Wants'),
                     ),
                   ],
                   onChanged: (nextSub) {
@@ -317,8 +318,10 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                 isExpanded: true,
                 decoration: InputDecoration(
                   labelText: _type == 'income'
-                      ? 'Kategori Income'
-                      : 'Kategori ${_expenseSubType == 'needs' ? 'Needs' : 'Wants'}',
+                      ? s.tr('Kategori Pemasukan', 'Income Category')
+                      : (_expenseSubType == 'needs'
+                          ? s.tr('Kategori Kebutuhan', 'Needs Category')
+                          : s.tr('Kategori Keinginan', 'Wants Category')),
                   prefixIcon: const Icon(Icons.category_rounded),
                 ),
                 items: activeCats
@@ -437,7 +440,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                     } else if (!_useSaving && enteredAmount > availFree) {
                       final kurang = enteredAmount - availFree;
                       warningMsg =
-                          'Saldo bebas ${picked.paymentMethod.name} hanya ${Formatters.rupiah(availFree)} (kurang ${Formatters.rupiah(kurang)}). Sisanya terkunci di Saving — aktifkan "Pakai Saldo Saving?" jika ingin memakainya.';
+                          'Saldo bebas ${picked.paymentMethod.name} hanya ${Formatters.rupiah(availFree)} (kurang ${Formatters.rupiah(kurang)}). Sisanya terkunci di Tabungan - aktifkan "Pakai Saldo Tabungan?" jika ingin memakainya.';
                     }
                     if (warningMsg == null) return const SizedBox.shrink();
 
@@ -498,13 +501,19 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                         child: SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           dense: true,
-                          title: const Text(
-                            'Pakai Saldo Saving?',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                          title: Text(
+                            s.tr(
+                              'Pakai Saldo Tabungan?',
+                              'Use Savings Balance?',
+                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                          subtitle: const Text(
-                            'Memotong saldo real dompet keuangan & saldo saving target terpilih',
-                            style: TextStyle(fontSize: 12),
+                          subtitle: Text(
+                            s.tr(
+                              'Memotong saldo asli dompet & saldo tabungan target terpilih',
+                              'Deducts real wallet balance & selected saving goal',
+                            ),
+                            style: const TextStyle(fontSize: 12),
                           ),
                           value: _useSaving,
                           onChanged: (val) {

@@ -132,9 +132,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Catat Cepat',
-                  style: TextStyle(
+                Text(
+                  ref.read(appStringsProvider).tr('Catat Cepat', 'Quick Add'),
+                  style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.3,
@@ -145,8 +145,12 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                   children: [
                     Expanded(
                       child: _QuickCatatTile(
-                        title: 'Pemasukan',
-                        subtitle: 'Catat uang masuk',
+                        title: ref
+                            .read(appStringsProvider)
+                            .tr('Pemasukan', 'Income'),
+                        subtitle: ref
+                            .read(appStringsProvider)
+                            .tr('Catat uang masuk', 'Record income'),
                         iconWidget: const Icon(
                           Icons.south_west_rounded,
                           color: AppColors.income,
@@ -170,8 +174,12 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _QuickCatatTile(
-                        title: 'Pengeluaran',
-                        subtitle: 'Needs / Wants',
+                        title: ref
+                            .read(appStringsProvider)
+                            .tr('Pengeluaran', 'Expenses'),
+                        subtitle: ref
+                            .read(appStringsProvider)
+                            .tr('Kebutuhan / Keinginan', 'Needs / Wants'),
                         iconWidget: const Icon(
                           Icons.north_east_rounded,
                           color: AppColors.expense,
@@ -199,8 +207,12 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                   children: [
                     Expanded(
                       child: _QuickCatatTile(
-                        title: 'Saving & Target',
-                        subtitle: 'Setor / WD / Pindah',
+                        title: ref
+                            .read(appStringsProvider)
+                            .tr('Tabungan & Target', 'Savings & Goals'),
+                        subtitle: ref
+                            .read(appStringsProvider)
+                            .tr('Setor / Tarik / Pindah', 'Deposit / Withdraw / Move'),
                         iconWidget: const RoosterBankIcon(
                           color: AppColors.saving,
                           size: 22,
@@ -221,8 +233,12 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _QuickCatatTile(
-                        title: 'Rekening Koran',
-                        subtitle: 'Unduh PDF / Excel',
+                        title: ref
+                            .read(appStringsProvider)
+                            .tr('Rekening Koran', 'Bank Statement'),
+                        subtitle: ref
+                            .read(appStringsProvider)
+                            .tr('Unduh PDF / Excel', 'Download PDF / Excel'),
                         iconWidget: const Icon(
                           Icons.receipt_long_rounded,
                           color: AppColors.primary,
@@ -275,13 +291,13 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
         activeIcon: Icons.calendar_month_rounded,
       ),
       ModernNavItem(
-        label: s.tr('Scan Struk', 'Scan'),
+        label: s.tr('Pindai Struk', 'Scan'),
         icon: Icons.document_scanner_outlined,
         activeIcon: Icons.document_scanner_rounded,
         isPrimaryCenter: true,
       ),
       ModernNavItem(
-        label: s.tr('Budget', 'Budget'),
+        label: s.tr('Anggaran', 'Budget'),
         icon: Icons.pie_chart_outline_rounded,
         activeIcon: Icons.pie_chart_rounded,
       ),
@@ -314,7 +330,10 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Update versi ${updateInfo.latestVersion} tersedia!',
+                          s.tr(
+                            'Pembaruan versi ${updateInfo.latestVersion} tersedia!',
+                            'Version ${updateInfo.latestVersion} update available!',
+                          ),
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
@@ -328,7 +347,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
                           backgroundColor: Colors.white.withValues(alpha: 0.18),
                         ),
                         onPressed: () => showUpdateDialog(context, updateInfo),
-                        child: const Text('Update'),
+                        child: Text(s.tr('Perbarui', 'Update')),
                       ),
                       if (!updateInfo.forceUpdate)
                         IconButton(

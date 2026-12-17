@@ -83,7 +83,11 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
               color: Colors.white,
               letterSpacing: -0.5,
             ),
-            title: const Text('Rekening Koran'),
+            title: Text(
+              ref
+                  .watch(appStringsProvider)
+                  .tr('Rekening Koran', 'Bank Statement'),
+            ),
           ),
           body: FutureBuilder<BankStatementReport>(
         future: repo.getMonthlyBankStatement(

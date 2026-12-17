@@ -40,11 +40,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Cek elemen utama Beranda (Dompet, tombol mata Saldo, Atur, Lihat semua dompet, Telegram capsule)
+    // Cek elemen utama Beranda (Dompet, tombol mata Saldo, Atur, Lihat semua dompet tanpa angka jumlah)
     expect(find.text('Dompet'), findsOneWidget);
     expect(find.text('Saldo'), findsOneWidget);
     expect(find.text('Atur'), findsOneWidget);
-    expect(find.text('Lihat semua dompet (1)'), findsOneWidget);
+    expect(find.text('Lihat semua dompet'), findsOneWidget);
+    expect(find.textContaining('Lihat semua dompet ('), findsNothing);
     expect(find.text('Menu Cepat'), findsOneWidget);
     expect(find.text('Tabung Lebih Cerdas'), findsNothing);
     expect(find.byType(StackedBankCardDeck), findsOneWidget);
@@ -71,7 +72,9 @@ void main() {
     await tester.dragFrom(const Offset(180, 620), const Offset(0, -480));
     await tester.pumpAndSettle();
     expect(find.byType(PlannedActualBarChart), findsOneWidget);
-    expect(find.text('Needs, Wants & Savings'), findsOneWidget);
+    expect(find.text('Kebutuhan, Keinginan & Tabungan'), findsOneWidget);
+    expect(find.text('Rencana'), findsOneWidget);
+    expect(find.text('Realisasi'), findsOneWidget);
 
     // Scroll kembali ke paling atas
     await tester.dragFrom(const Offset(180, 200), const Offset(0, 600));
@@ -79,10 +82,10 @@ void main() {
     await tester.dragFrom(const Offset(180, 200), const Offset(0, 600));
     await tester.pumpAndSettle();
 
-    // Buka Saving dari Menu Cepat lalu kembali
-    await tester.tap(find.text('Saving'));
+    // Buka Tabungan dari Menu Cepat lalu kembali
+    await tester.tap(find.text('Tabungan').last);
     await tester.pumpAndSettle();
-    expect(find.text('Saving & Target'), findsOneWidget);
+    expect(find.text('Tabungan & Target'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
@@ -94,14 +97,14 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
-    // Tab Scan Struk di kapsul bawah + uji contoh struk, pecah item & tombol Batal
+    // Tab Pindai Struk di kapsul bawah + uji contoh struk, pecah item & tombol Batal
     await tester.tap(find.descendant(
       of: find.byType(ModernBottomNavBar),
-      matching: find.text('Scan Struk'),
+      matching: find.text('Pindai Struk'),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Bawaan (Offline)'), findsOneWidget);
-    expect(find.text('AI Vision'), findsOneWidget);
+    expect(find.text('Bawaan (Luring)'), findsOneWidget);
+    expect(find.text('AI Visi'), findsOneWidget);
     expect(find.text('Kamera'), findsOneWidget);
     expect(find.text('Galeri'), findsOneWidget);
     await tester.tap(find.text('Coba Contoh Struk'));
@@ -121,10 +124,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('INDOMARET SUDIRMAN 2'), findsNothing);
 
-    // Tab Budget: Total Nilai Penghasilan, Sisa Alokasi di samping Total Dialokasikan, Needs & Wants kosong
+    // Tab Anggaran: Total Nilai Penghasilan, Sisa Alokasi di samping Total Dialokasikan, Kebutuhan & Keinginan kosong
     await tester.tap(find.descendant(
       of: find.byType(ModernBottomNavBar),
-      matching: find.text('Budget'),
+      matching: find.text('Anggaran'),
     ));
     await tester.pumpAndSettle();
     expect(find.text('Total Nilai Penghasilan'), findsOneWidget);
@@ -137,7 +140,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tambah'), findsAtLeastNWidgets(1));
 
-    // Tab Profil (Pengaturan): cek label baru & 3 avatar cepat ala Livin'
+    // Tab Profil (Pengaturan): cek label bahasa Indonesia penuh & 3 avatar cepat ala Livin'
     await tester.tap(find.descendant(
       of: find.byType(ModernBottomNavBar),
       matching: find.text('Profil'),
@@ -148,15 +151,15 @@ void main() {
       find.text('Atur kartu atau rekening aktif serta input saldo awal'),
       findsOneWidget,
     );
-    expect(find.text('Atur sub kategori income'), findsOneWidget);
+    expect(find.text('Atur sub kategori pemasukan'), findsOneWidget);
     expect(find.text('Laporan Rekening Koran'), findsOneWidget);
     expect(
-      find.text('Download Laporan Bank/ATM dalam bentuk pdf/excel'),
+      find.text('Unduh Laporan Bank/ATM dalam bentuk PDF/Excel'),
       findsOneWidget,
     );
 
     // Buka Edit Profil & pilih salah satu dari 3 avatar cepat
-    await tester.tap(find.text('Edit PP'));
+    await tester.tap(find.text('Ubah Foto'));
     await tester.pumpAndSettle();
     expect(find.text('Pilihan Cepat Avatar'), findsOneWidget);
     expect(find.text('Kasual'), findsOneWidget);
@@ -261,7 +264,7 @@ void main() {
     expect(find.byType(BackdropFilter), findsNothing);
 
     // Kunjungi seluruh 5 tab di layar sempit 320px tanpa satu pun RenderFlex overflow
-    for (final label in ['Aktivitas', 'Scan Struk', 'Budget', 'Profil', 'Beranda']) {
+    for (final label in ['Aktivitas', 'Pindai Struk', 'Anggaran', 'Profil', 'Beranda']) {
       await tester.tap(find.descendant(
         of: find.byType(ModernBottomNavBar),
         matching: find.text(label),
@@ -334,7 +337,7 @@ void main() {
     // Uji tombol Ubah Data membuka form edit
     await tester.tap(find.text('Ubah Data'));
     await tester.pumpAndSettle();
-    expect(find.text('Edit Transaksi'), findsOneWidget);
+    expect(find.text('Ubah Transaksi'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.close_rounded).first);
     await tester.pumpAndSettle();
 
@@ -348,5 +351,56 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Belanja Bahan Masakan Mingguan'), findsNothing);
+  });
+
+  testWidgets(
+      'Toolbar slider only switches page on finger release and cancels on upward recent-apps swipe',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+        ],
+        child: const SimpleFinancialPlannerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final navRect = tester.getRect(find.byType(ModernBottomNavBar));
+    final capsuleCenterY = navRect.top + 29.0;
+
+    // 1. Geser horizontal dari Beranda ke Anggaran: saat jari masih menempel, halaman BELUM berubah!
+    final gesture = await tester.startGesture(Offset(55, capsuleCenterY));
+    await gesture.moveTo(Offset(140, capsuleCenterY));
+    await tester.pump(const Duration(milliseconds: 80));
+    await gesture.moveTo(Offset(250, capsuleCenterY));
+    await tester.pump(const Duration(milliseconds: 80));
+    // Halaman masih di Beranda (Total Nilai Penghasilan dari Anggaran belum muncul)
+    expect(find.text('Total Nilai Penghasilan'), findsNothing);
+    expect(find.text('Dompet'), findsOneWidget);
+
+    // Angkat jari di posisi Anggaran -> BARU pindah ke halaman Anggaran!
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Total Nilai Penghasilan'), findsOneWidget);
+
+    // 2. Geser horizontal lalu tarik ke atas (simulasi swipe Recent Apps) -> BATAL, tetap di Anggaran!
+    final abortGesture = await tester.startGesture(Offset(250, capsuleCenterY));
+    await abortGesture.moveTo(Offset(115, capsuleCenterY));
+    await tester.pump(const Duration(milliseconds: 60));
+    await abortGesture.moveTo(Offset(115, capsuleCenterY - 60));
+    await tester.pump(const Duration(milliseconds: 60));
+    await abortGesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Total Nilai Penghasilan'), findsOneWidget);
   });
 }

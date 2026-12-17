@@ -535,7 +535,7 @@ TERIMA KASIH
                 letterSpacing: -0.5,
               )
             : null,
-        title: Text(s.tr('Scan Struk', 'Scan Receipt')),
+        title: Text(s.tr('Pindai Struk', 'Scan Receipt')),
         actions: [
           Padding(
             padding: EdgeInsets.only(
@@ -612,8 +612,14 @@ TERIMA KASIH
                                       ),
                                       child: Text(
                                         isAiMode
-                                            ? 'AI VISION • GEMINI FLASH'
-                                            : '100% OFFLINE • AUTO-CROP',
+                                            ? s.tr(
+                                                'AI VISI • GEMINI FLASH',
+                                                'AI VISION • GEMINI FLASH',
+                                              )
+                                            : s.tr(
+                                                '100% LURING • POTONG OTOMATIS',
+                                                '100% OFFLINE • AUTO-CROP',
+                                              ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -668,7 +674,10 @@ TERIMA KASIH
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'Baca Total & Isi Struk Otomatis',
+                                s.tr(
+                                  'Baca Total & Isi Struk Otomatis',
+                                  'Auto-Read Receipt Total & Items',
+                                ),
                                 style: TextStyle(
                                   color: theme.colorScheme.onSurface,
                                   fontSize: 18,
@@ -679,8 +688,14 @@ TERIMA KASIH
                               const SizedBox(height: 4),
                               Text(
                                 isAiMode
-                                    ? 'Bingkai foto + Auto-Crop + Gemini AI membaca detail huruf & item sangat akurat (otomatis fallback Offline bila tanpa sinyal).'
-                                    : 'Bingkai kotak tengah + Flash + Auto-Crop & Contrast Boost + ML Kit langsung di HP tanpa internet.',
+                                    ? s.tr(
+                                        'Bingkai foto + Potong Otomatis + Gemini AI membaca detail huruf & item sangat akurat (otomatis luring bila tanpa sinyal).',
+                                        'Camera frame + Auto-Crop + Gemini AI reads receipt text & items accurately (falls back to Offline when disconnected).',
+                                      )
+                                    : s.tr(
+                                        'Bingkai kotak tengah + Lampu Kilat + Potong Otomatis & Penajaman langsung di HP tanpa internet.',
+                                        'Center frame + Flash + Auto-Crop & Contrast Boost with on-device ML Kit, 100% offline.',
+                                      ),
                                 style: TextStyle(
                                   color: theme.colorScheme.onSurfaceVariant,
                                   fontSize: 12.2,
@@ -688,7 +703,7 @@ TERIMA KASIH
                                 ),
                               ),
                               const SizedBox(height: 14),
-                              // Pilihan Mode Scan (Ellipse Slider bisa digeser): Bawaan (Offline) vs AI Vision
+                              // Pilihan Mode Pindai (Ellipse Slider bisa digeser): Bawaan (Luring) vs AI Visi
                               SlidingPillControl<ReceiptScanEngine>(
                                 height: 44,
                                 fontSize: 12.2,
@@ -699,14 +714,14 @@ TERIMA KASIH
                                   SlidingPillOption(
                                     value: ReceiptScanEngine.offline,
                                     label: s.tr(
-                                      'Bawaan (Offline)',
+                                      'Bawaan (Luring)',
                                       'Built-in (Offline)',
                                     ),
                                     icon: Icons.offline_bolt_rounded,
                                   ),
-                                  const SlidingPillOption(
+                                  SlidingPillOption(
                                     value: ReceiptScanEngine.aiVision,
-                                    label: 'AI Vision',
+                                    label: s.tr('AI Visi', 'AI Vision'),
                                     icon: Icons.auto_awesome_rounded,
                                   ),
                                 ],
@@ -1066,14 +1081,14 @@ TERIMA KASIH
                                     SlidingPillControl<String>(
                                       height: 42,
                                       selectedValue: _combinedSubType,
-                                      options: const [
+                                      options: [
                                         SlidingPillOption(
                                           value: 'needs',
-                                          label: 'Needs',
+                                          label: s.tr('Kebutuhan', 'Needs'),
                                         ),
                                         SlidingPillOption(
                                           value: 'wants',
-                                          label: 'Wants',
+                                          label: s.tr('Keinginan', 'Wants'),
                                         ),
                                       ],
                                       onChanged: (nextSub) {
@@ -1108,8 +1123,15 @@ TERIMA KASIH
                                           initialValue: validCatId,
                                           isExpanded: true,
                                           decoration: InputDecoration(
-                                            labelText:
-                                                'Kategori (${_combinedSubType.toUpperCase()})',
+                                            labelText: _combinedSubType == 'needs'
+                                                ? s.tr(
+                                                    'Kategori (Kebutuhan)',
+                                                    'Category (Needs)',
+                                                  )
+                                                : s.tr(
+                                                    'Kategori (Keinginan)',
+                                                    'Category (Wants)',
+                                                  ),
                                             prefixIcon: const Icon(
                                               Icons.category_rounded,
                                               size: 19,
@@ -1244,14 +1266,14 @@ TERIMA KASIH
                                             height: 38,
                                             fontSize: 12,
                                             selectedValue: item.subType,
-                                            options: const [
+                                            options: [
                                               SlidingPillOption(
                                                 value: 'needs',
-                                                label: 'Needs',
+                                                label: s.tr('Kebutuhan', 'Needs'),
                                               ),
                                               SlidingPillOption(
                                                 value: 'wants',
-                                                label: 'Wants',
+                                                label: s.tr('Keinginan', 'Wants'),
                                               ),
                                             ],
                                             onChanged: (nextSub) {
@@ -1271,8 +1293,15 @@ TERIMA KASIH
                                             initialValue: validCat,
                                             isExpanded: true,
                                             decoration: InputDecoration(
-                                              labelText:
-                                                  'Kategori (${item.subType.toUpperCase()})',
+                                              labelText: item.subType == 'needs'
+                                                  ? s.tr(
+                                                      'Kategori (Kebutuhan)',
+                                                      'Category (Needs)',
+                                                    )
+                                                  : s.tr(
+                                                      'Kategori (Keinginan)',
+                                                      'Category (Wants)',
+                                                    ),
                                               isDense: true,
                                             ),
                                             items: pool

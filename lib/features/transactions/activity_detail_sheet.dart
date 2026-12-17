@@ -60,9 +60,9 @@ Future<void> showTransactionDetailSheet(
   if (isIncome) {
     typeBadge = s.tr('PEMASUKAN', 'INCOME');
   } else if (cat.expenseSubType == 'needs') {
-    typeBadge = s.tr('PENGELUARAN • NEEDS', 'EXPENSE • NEEDS');
+    typeBadge = s.tr('PENGELUARAN • KEBUTUHAN', 'EXPENSE • NEEDS');
   } else if (cat.expenseSubType == 'wants') {
-    typeBadge = s.tr('PENGELUARAN • WANTS', 'EXPENSE • WANTS');
+    typeBadge = s.tr('PENGELUARAN • KEINGINAN', 'EXPENSE • WANTS');
   } else {
     typeBadge = s.tr('PENGELUARAN', 'EXPENSE');
   }
@@ -86,7 +86,11 @@ Future<void> showTransactionDetailSheet(
       icon: IconCatalog.fromName(cat.iconName),
       label: s.tr('Kategori', 'Category'),
       value: cat.name,
-      trailingBadge: cat.expenseSubType?.toUpperCase(),
+      trailingBadge: cat.expenseSubType == null
+          ? null
+          : (cat.expenseSubType == 'needs'
+              ? s.tr('KEBUTUHAN', 'NEEDS')
+              : s.tr('KEINGINAN', 'WANTS')),
       trailingBadgeColor: cat.expenseSubType == 'needs'
           ? AppColors.needs
           : (cat.expenseSubType == 'wants' ? AppColors.wants : null),
@@ -99,7 +103,7 @@ Future<void> showTransactionDetailSheet(
     if (item.savingGoal != null)
       _DetailInfoRowData(
         icon: Icons.savings_rounded,
-        label: s.tr('Sumber Saldo Saving', 'Saving Source'),
+        label: s.tr('Sumber Saldo Tabungan', 'Saving Source'),
         value: item.savingGoal!.name,
         valueColor: AppColors.saving,
       ),
@@ -177,34 +181,34 @@ Future<void> showSavingDetailSheet(
 
   if (isTransfer) {
     accentColor = const Color(0xFF0EA5E9);
-    typeBadge = s.tr('PINDAH SALDO SAVING', 'SAVING TRANSFER');
+    typeBadge = s.tr('PINDAH SALDO TABUNGAN', 'SAVING TRANSFER');
     amountPrefix = '';
     effectNote = s.tr(
-      'Memindahkan alokasi saving antar dompet (total saldo gabungan tetap).',
+      'Memindahkan alokasi tabungan antar dompet (total saldo gabungan tetap).',
       'Moves saving allocation between wallets (combined balance unchanged).',
     );
   } else if (isWdOut) {
     accentColor = AppColors.expense;
-    typeBadge = s.tr('WITHDRAW • PENGELUARAN', 'WITHDRAW • EXPENSE');
+    typeBadge = s.tr('TARIK DANA • PENGELUARAN', 'WITHDRAW • EXPENSE');
     amountPrefix = '-';
     effectNote = s.tr(
-      'Menarik dana saving dan memotong saldo real dompet sebagai pengeluaran.',
+      'Menarik dana tabungan dan memotong saldo asli dompet sebagai pengeluaran.',
       'Withdraws saving funds and deducts real wallet balance as expense.',
     );
   } else if (isWd) {
     accentColor = AppColors.needs;
-    typeBadge = s.tr('WITHDRAW • KE SALDO BEBAS', 'WITHDRAW • TO FREE BALANCE');
+    typeBadge = s.tr('TARIK DANA • KE SALDO BEBAS', 'WITHDRAW • TO FREE BALANCE');
     amountPrefix = '';
     effectNote = s.tr(
-      'Mengembalikan alokasi saving ke saldo bebas dompet tanpa memotong saldo real.',
+      'Mengembalikan alokasi tabungan ke saldo bebas dompet tanpa memotong saldo asli.',
       'Returns saving allocation to free balance without deducting real balance.',
     );
   } else {
     accentColor = AppColors.saving;
-    typeBadge = s.tr('SETORAN SAVING', 'SAVING DEPOSIT');
+    typeBadge = s.tr('SETORAN TABUNGAN', 'SAVING DEPOSIT');
     amountPrefix = '+';
     effectNote = s.tr(
-      'Menyisihkan sebagian saldo bebas ke target saving (saldo real dompet tetap utuh).',
+      'Menyisihkan sebagian saldo bebas ke target tabungan (saldo asli dompet tetap utuh).',
       'Earmarks free balance toward saving goal (real wallet balance stays intact).',
     );
   }
@@ -230,7 +234,7 @@ Future<void> showSavingDetailSheet(
     ),
     _DetailInfoRowData(
       icon: Icons.flag_rounded,
-      label: s.tr('Target Saving', 'Saving Goal'),
+      label: s.tr('Target Tabungan', 'Saving Goal'),
       value: item.goal.name,
       valueColor: AppColors.saving,
     ),
@@ -253,7 +257,7 @@ Future<void> showSavingDetailSheet(
   await _showDetailModal(
     context: context,
     ref: ref,
-    title: s.tr('Detail Saving', 'Saving Detail'),
+    title: s.tr('Detail Tabungan', 'Saving Detail'),
     typeBadge: typeBadge,
     typeBadgeColor: accentColor,
     amountText: '$amountPrefix${Formatters.rupiah(entry.amount)}',

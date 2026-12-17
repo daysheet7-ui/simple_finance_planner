@@ -1027,21 +1027,21 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               ),
               const SizedBox(width: 6),
               ChoiceChip(
-                label: const Text('Income'),
+                label: Text(s.tr('Pemasukan', 'Income')),
                 selected: _kindFilter == _TxKindFilter.income,
                 onSelected: (_) =>
                     setState(() => _kindFilter = _TxKindFilter.income),
               ),
               const SizedBox(width: 6),
               ChoiceChip(
-                label: const Text('Needs'),
+                label: Text(s.tr('Kebutuhan', 'Needs')),
                 selected: _kindFilter == _TxKindFilter.needs,
                 onSelected: (_) =>
                     setState(() => _kindFilter = _TxKindFilter.needs),
               ),
               const SizedBox(width: 6),
               ChoiceChip(
-                label: const Text('Wants'),
+                label: Text(s.tr('Keinginan', 'Wants')),
                 selected: _kindFilter == _TxKindFilter.wants,
                 onSelected: (_) =>
                     setState(() => _kindFilter = _TxKindFilter.wants),
@@ -1724,7 +1724,7 @@ class _CalendarDot extends StatelessWidget {
   }
 }
 
-class _ActivityTxTile extends StatelessWidget {
+class _ActivityTxTile extends ConsumerWidget {
   const _ActivityTxTile({
     required this.item,
     required this.onTap,
@@ -1746,7 +1746,8 @@ class _ActivityTxTile extends StatelessWidget {
   final VoidCallback? onLongPress;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isIncome = item.transaction.type == 'income';
@@ -1829,14 +1830,19 @@ class _ActivityTxTile extends StatelessWidget {
                         ),
                         if (!isIncome && item.category.expenseSubType != null)
                           _PillTag(
-                            text: item.category.expenseSubType!.toUpperCase(),
+                            text: item.category.expenseSubType == 'needs'
+                                ? s.tr('KEBUTUHAN', 'NEEDS')
+                                : s.tr('KEINGINAN', 'WANTS'),
                             color: item.category.expenseSubType == 'needs'
                                 ? AppColors.needs
                                 : AppColors.wants,
                           ),
                         if (item.savingGoal != null)
                           _PillTag(
-                            text: 'Saving: ${item.savingGoal!.name}',
+                            text: s.tr(
+                              'Tabungan: ${item.savingGoal!.name}',
+                              'Saving: ${item.savingGoal!.name}',
+                            ),
                             color: AppColors.saving,
                           ),
                       ],
@@ -1956,7 +1962,7 @@ class _ActivityTxTile extends StatelessWidget {
   }
 }
 
-class _ActivitySavingTile extends StatelessWidget {
+class _ActivitySavingTile extends ConsumerWidget {
   const _ActivitySavingTile({
     required this.item,
     required this.onDelete,
@@ -1977,7 +1983,8 @@ class _ActivitySavingTile extends StatelessWidget {
   final VoidCallback? onLongPress;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isWd = item.entry.entryType == 'withdraw';
@@ -2071,10 +2078,12 @@ class _ActivitySavingTile extends StatelessWidget {
                         ),
                         _PillTag(
                           text: isTransfer
-                              ? 'PINDAH SAVING'
+                              ? s.tr('PINDAH TABUNGAN', 'TRANSFER')
                               : (isWdOut
-                                  ? 'WD KELUAR'
-                                  : (isWd ? 'KE SALDO BEBAS' : 'SETOR SAVING')),
+                                  ? s.tr('TARIK KELUAR', 'WD OUT')
+                                  : (isWd
+                                      ? s.tr('KE SALDO BEBAS', 'TO FREE')
+                                      : s.tr('SETOR TABUNGAN', 'DEPOSIT'))),
                           color: color,
                         ),
                       ],
@@ -2312,7 +2321,7 @@ class _TxMiniSpeedDialFabState extends State<_TxMiniSpeedDialFab> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       _pill(
-                        label: 'Scan Struk',
+                        label: 'Pindai Struk',
                         icon: Icons.document_scanner_rounded,
                         color: AppColors.primary,
                         onTap: widget.onScanReceipt,
