@@ -187,6 +187,82 @@ class ProPricingConfig {
       };
 }
 
+/// Pilihan metode pembayaran resmi Lynk.id Open API (`GET /v1/payment-methods` via WMS).
+class ProPaymentMethodOption {
+  const ProPaymentMethodOption({
+    required this.code,
+    required this.name,
+    required this.category,
+    required this.paymentFlow,
+    this.fee,
+  });
+
+  final String code;
+  final String name;
+  final String category;
+  final String paymentFlow; // 'qr' | 'va_number' | 'redirect'
+  final int? fee;
+
+  static const List<ProPaymentMethodOption> defaults = [
+    ProPaymentMethodOption(
+      code: 'SQ',
+      name: 'QRIS',
+      category: 'Instant Payment',
+      paymentFlow: 'qr',
+    ),
+    ProPaymentMethodOption(
+      code: 'BC',
+      name: 'BCA Virtual Account',
+      category: 'Virtual Account',
+      paymentFlow: 'va_number',
+    ),
+    ProPaymentMethodOption(
+      code: 'M2',
+      name: 'Mandiri Virtual Account',
+      category: 'Virtual Account',
+      paymentFlow: 'va_number',
+    ),
+    ProPaymentMethodOption(
+      code: 'BR',
+      name: 'BRI Virtual Account',
+      category: 'Virtual Account',
+      paymentFlow: 'va_number',
+    ),
+    ProPaymentMethodOption(
+      code: 'DA',
+      name: 'DANA',
+      category: 'Instant Payment',
+      paymentFlow: 'redirect',
+    ),
+  ];
+
+  static ProPaymentMethodOption? tryParse(Map<String, dynamic> map) {
+    final code = (map['code'] ?? '').toString().trim().toUpperCase();
+    final name = (map['name'] ?? '').toString().trim();
+    if (code.isEmpty || name.isEmpty) return null;
+    final category = (map['category'] ?? '').toString().trim();
+    final flow = (map['payment_flow'] ?? map['paymentFlow'] ?? 'redirect')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final rawFee = map['fee'];
+    int? fee;
+    if (rawFee is num && rawFee >= 0) {
+      fee = rawFee.round();
+    } else if (rawFee is String) {
+      final parsed = num.tryParse(rawFee);
+      if (parsed != null && parsed >= 0) fee = parsed.round();
+    }
+    return ProPaymentMethodOption(
+      code: code,
+      name: name,
+      category: category,
+      paymentFlow: flow.isEmpty ? 'redirect' : flow,
+      fee: fee,
+    );
+  }
+}
+
 /// Bukti lisensi Pro yang tersimpan lokal agar status Pro tetap aktif 100% offline.
 class ProLicenseRecord {
   const ProLicenseRecord({
@@ -239,20 +315,43 @@ class ProLicenseRecord {
   }
 }
 
+/// Hasil inisiasi checkout dari `POST /api/public/fimo/pro-checkout`.
+/// Mendukung mode penuh Lynk.id Open API (`qrString` QRIS, `vaNumber`, `payment_url` / `checkoutUrl`,
+/// `orderId`, `total`, `grandTotal`, `expiresAt`) maupun fallback mode `link`.
 class ProCheckoutResult {
   const ProCheckoutResult({
     required this.ok,
     required this.checkoutUrl,
+    this.mode = 'link',
     this.orderRef,
+    this.orderId,
+    this.qrString,
+    this.vaNumber,
+    this.paymentMethod,
+    this.total,
+    this.grandTotal,
+    this.expiresAt,
     this.message,
     this.usedFallback = false,
   });
 
   final bool ok;
   final String checkoutUrl;
+  final String mode; // 'api' | 'link'
   final String? orderRef;
+  final String? orderId;
+  final String? qrString;
+  final String? vaNumber;
+  final String? paymentMethod;
+  final int? total;
+  final int? grandTotal;
+  final DateTime? expiresAt;
   final String? message;
   final bool usedFallback;
+
+  bool get hasInAppQr => qrString != null && qrString!.trim().isNotEmpty;
+  bool get hasInAppVa => vaNumber != null && vaNumber!.trim().isNotEmpty;
+  bool get hasInAppPayment => hasInAppQr || hasInAppVa;
 }
 
 class ProVerifyResult {
@@ -306,9 +405,7 @@ class ProLicenseService {
           isFromServer: false,
         );
       }
-    } catch (_) {
-      // Abaikan cache korup
-    }
+    } catch (_) {}
     return null;
   }
 
@@ -320,7 +417,6 @@ class ProLicenseService {
   }
 
   /// Mengambil harga & konfigurasi paket Pro terbaru dari `wms.daysheet.id`.
-  /// Jika offline atau server belum dikonfigurasi, mengembalikan cache terakhir atau fallback aman.
   static Future<ProPricingConfig> fetchProConfig({
     http.Client? client,
     bool? forceOnline,
@@ -364,24 +460,93 @@ class ProLicenseService {
           return parsed;
         }
       }
-    } catch (_) {
-      // Gagal diam-diam agar bottom sheet tetap lancar terbuka
-    } finally {
+    } catch (_) {} finally {
       if (shouldClose) httpClient.close();
     }
 
     return cached ?? ProPricingConfig.fallback();
   }
 
-  /// Meminta sesi checkout Lynk.id melalui backend `wms.daysheet.id`.
-  /// Jika endpoint checkout WMS belum aktif, otomatis fallback ke `config.checkoutUrl`
-  /// agar pengguna tetap langsung diarahkan ke halaman pembayaran Lynk.id.
+  /// Mengambil daftar metode bayar aktif dari Lynk.id Open API via `wms.daysheet.id`.
+  static Future<List<ProPaymentMethodOption>> fetchPaymentMethods({
+    int? amountIdr,
+    http.Client? client,
+    bool? forceOnline,
+  }) async {
+    final online = forceOnline ?? await _isOnline();
+    if (!online) return ProPaymentMethodOption.defaults;
+
+    final baseUri = Uri.tryParse(AppConfig.proPaymentMethodsUrl.trim());
+    if (baseUri == null || baseUri.scheme != 'https' || baseUri.host.isEmpty) {
+      return ProPaymentMethodOption.defaults;
+    }
+
+    final uri = (amountIdr != null && amountIdr > 0)
+        ? baseUri.replace(
+            queryParameters: {
+              ...baseUri.queryParameters,
+              'amount': amountIdr.toString(),
+            },
+          )
+        : baseUri;
+
+    final httpClient = client ?? http.Client();
+    final shouldClose = client == null;
+    try {
+      final res = await httpClient
+          .get(
+            uri,
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 5));
+
+      if (res.statusCode == 200 && res.bodyBytes.length <= _maxPayloadBytes) {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        List<dynamic> rawItems = const [];
+        if (decoded is List) {
+          rawItems = decoded;
+        } else if (decoded is Map) {
+          final data = decoded['data'];
+          if (data is Map && data['items'] is List) {
+            rawItems = data['items'] as List;
+          } else if (decoded['items'] is List) {
+            rawItems = decoded['items'] as List;
+          }
+        }
+
+        final parsed = rawItems
+            .whereType<Map>()
+            .map((m) => ProPaymentMethodOption.tryParse(
+                Map<String, dynamic>.from(m)))
+            .whereType<ProPaymentMethodOption>()
+            // Sesuai spec api.lynk.id, kartu kredit (VC/MC) tidak bisa diproses via /v1/checkouts
+            .where((m) => m.code != 'VC' && m.code != 'MC')
+            .toList();
+        if (parsed.isNotEmpty) {
+          // Prioritaskan QRIS (payment_flow == 'qr') di urutan paling depan
+          parsed.sort((a, b) {
+            final aQr = a.paymentFlow == 'qr' ? 0 : 1;
+            final bQr = b.paymentFlow == 'qr' ? 0 : 1;
+            return aQr.compareTo(bQr);
+          });
+          return List<ProPaymentMethodOption>.unmodifiable(parsed);
+        }
+      }
+    } catch (_) {} finally {
+      if (shouldClose) httpClient.close();
+    }
+
+    return ProPaymentMethodOption.defaults;
+  }
+
+  /// Meminta sesi checkout Lynk.id (QRIS / VA / E-Wallet / Link) melalui backend `wms.daysheet.id`.
   static Future<ProCheckoutResult> createCheckoutSession({
     required String installId,
     required ProPricingConfig config,
     String? email,
     int? amountIdr,
     String? displayName,
+    String paymentMethod = 'SQ',
     http.Client? client,
     bool? forceOnline,
   }) async {
@@ -393,7 +558,7 @@ class ProLicenseService {
       return ProCheckoutResult(
         ok: false,
         checkoutUrl: fallbackUrl,
-        message: 'Tidak ada koneksi internet untuk membuka pembayaran.',
+        message: 'Tidak ada koneksi internet untuk membuat pembayaran.',
         usedFallback: true,
       );
     }
@@ -410,8 +575,10 @@ class ProLicenseService {
     final httpClient = client ?? http.Client();
     final shouldClose = client == null;
     try {
+      final cleanMethod = paymentMethod.trim().toUpperCase();
       final body = <String, dynamic>{
         'install_id': installId.trim(),
+        'payment_method': cleanMethod.isEmpty ? 'SQ' : cleanMethod,
         if (cleanEmail != null && cleanEmail.isNotEmpty) 'email': cleanEmail,
         if (amountIdr != null && amountIdr > 0) 'amount_idr': amountIdr,
         if (displayName != null && displayName.trim().isNotEmpty)
@@ -427,7 +594,7 @@ class ProLicenseService {
             },
             body: jsonEncode(body),
           )
-          .timeout(const Duration(seconds: 8));
+          .timeout(const Duration(seconds: 12));
 
       if (res.statusCode >= 200 &&
           res.statusCode < 300 &&
@@ -436,20 +603,74 @@ class ProLicenseService {
         if (decoded is Map) {
           final map = Map<String, dynamic>.from(decoded);
           final serverUrl = ProPricingConfig._safeHttps(
-            map['checkout_url'] ?? map['checkoutUrl'] ?? map['url'],
+            map['checkout_url'] ??
+                map['checkoutUrl'] ??
+                map['payment_url'] ??
+                map['paymentUrl'] ??
+                map['url'],
           );
+          final qrRaw = (map['qr_string'] ?? map['qrString'] ?? '')
+              .toString()
+              .trim();
+          final vaRaw = (map['va_number'] ?? map['vaNumber'] ?? '')
+              .toString()
+              .trim();
           final orderRef =
               (map['order_ref'] ?? map['orderRef'] ?? '').toString().trim();
+          final orderId =
+              (map['order_id'] ?? map['orderId'] ?? '').toString().trim();
+          final mode = (map['mode'] ??
+                  (qrRaw.isNotEmpty || vaRaw.isNotEmpty ? 'api' : 'link'))
+              .toString()
+              .trim()
+              .toLowerCase();
+          final total = ProPricingConfig._asNullablePositiveInt(map['total']);
+          final grandTotal = ProPricingConfig._asNullablePositiveInt(
+            map['grand_total'] ?? map['grandTotal'],
+          );
+          final expRaw =
+              (map['expires_at'] ?? map['expiresAt'] ?? '').toString().trim();
+          final expiresAt =
+              expRaw.isNotEmpty ? DateTime.tryParse(expRaw)?.toLocal() : null;
           final msg = (map['message'] ?? '').toString().trim();
-          if (serverUrl != null) {
+
+          if (serverUrl != null || qrRaw.isNotEmpty || vaRaw.isNotEmpty) {
             return ProCheckoutResult(
               ok: true,
-              checkoutUrl: serverUrl,
+              mode: mode,
+              checkoutUrl: serverUrl ?? fallbackUrl,
               orderRef: orderRef.isEmpty ? null : orderRef,
+              orderId: orderId.isEmpty ? null : orderId,
+              qrString: qrRaw.isEmpty ? null : qrRaw,
+              vaNumber: vaRaw.isEmpty ? null : vaRaw,
+              paymentMethod:
+                  (map['payment_method'] ?? cleanMethod).toString().trim(),
+              total: total,
+              grandTotal: grandTotal,
+              expiresAt: expiresAt,
               message: msg.isEmpty ? null : msg,
             );
           }
         }
+      } else if (res.bodyBytes.length <= _maxPayloadBytes) {
+        // Jika server WMS mengembalikan pesan validasi eksplisit (mis. nominal di bawah minimal)
+        try {
+          final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+          if (decoded is Map) {
+            final errMsg =
+                (decoded['message'] ?? decoded['error'] ?? '').toString().trim();
+            if (res.statusCode == 400 || res.statusCode == 422) {
+              if (errMsg.isNotEmpty) {
+                return ProCheckoutResult(
+                  ok: false,
+                  checkoutUrl: fallbackUrl,
+                  message: errMsg,
+                  usedFallback: true,
+                );
+              }
+            }
+          }
+        } catch (_) {}
       }
     } catch (_) {
       // Fallback aman ke link checkout dari config WMS

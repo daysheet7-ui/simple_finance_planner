@@ -163,4 +163,65 @@ Gunakan 3 tabel berikut (sudah tersedia/buatkan migrasi SQL-nya):
    npx wrangler secret put LYNK_MERCHANT_KEY
    ```
 4. Buka halaman admin **`https://wms.daysheet.id/fimo-pro`**, tempel link produk Lynk.id kamu (`https://lynk.id/...`) ke kolom **Checkout URL**, atur **Minimal Bayar** & **Harga Saran**, lalu klik **Simpan**.
-5. Selesai! APK akan otomatis menarik harga terbaru dari WMS dan mengaktifkan Pro seketika begitu pembeli selesai bayar di Lynk.id.
+---
+
+## 5. Update Integrasi Resmi **Lynk.id Open API (`https://api.lynk.id`)** — Auto-Checkout dari `LYNK_API_KEY` + `LYNK_POOL_BLOCK_ID` + Harga WMS
+
+Berdasarkan OpenAPI resmi `https://api.lynk.id/openapi.yaml`:
+- `POST https://api.lynk.id/v1/checkouts` menerima **`block_id`** (`LYNK_POOL_BLOCK_ID`) + **`bid_price`** (nominal dari **Harga Pro** di WMS untuk produk *Pay What You Want* min Rp 1) + **`payment_method`** (mis. `SP` untuk QRIS) + **`buyer.email`**, dengan header `Authorization: Bearer <LYNK_API_KEY>` & `Idempotency-Key`.
+- Lynk.id otomatis mengembalikan `data.order_id` (= `refId` di webhook), `data.payment_url`, `data.qr_string` (QRIS), `data.va_number`, `data.total`, `data.grand_total`, dan `data.expires_at`.
+- Jika API Key masih bertipe `link` (`403 CHECKOUT_NOT_ENABLED`), server otomatis fallback ke `GET https://api.lynk.id/v1/blocks/{LYNK_POOL_BLOCK_ID}` untuk mengambil `data.checkout_url` secara otomatis — **admin WMS tidak perlu mengisi Checkout URL manual lagi**.
+
+### Prompt Update Siap Tempel untuk `wms.daysheet.id` (`System_Daysheet`)
+
+```text
+Upgrade endpoint fimo Pro di cloudflare-worker/index.ts dan halaman FimoProPage.tsx agar terhubung langsung ke Lynk.id Open API resmi (https://api.lynk.id) menggunakan LYNK_API_KEY + LYNK_POOL_BLOCK_ID + Harga Pro dari WMS (tanpa perlu isi Checkout URL manual):
+
+1. UPDATE `POST /api/public/fimo/pro-checkout`:
+   - Ambil konfigurasi dari `fimo_pro_config` (`price_idr`, `min_price_idr`, `is_pay_what_you_want`, `suggested_price_idr`).
+   - Tentukan nominal `bidPrice`:
+     - Jika mode Fixed Price (`!is_pay_what_you_want`): wajib pakai `config.price_idr`.
+     - Jika mode PWYW (`is_pay_what_you_want`): pakai `body.amount_idr` bila valid (`>= min_price_idr`), selain itu pakai `config.suggested_price_idr || config.price_idr`.
+   - Buat `order_ref` unik (`FIMO-ORD-...`) sebagai `Idempotency-Key`.
+   - Jika `env.LYNK_API_KEY` dan `env.LYNK_POOL_BLOCK_ID` tersedia:
+     a) Jika `body.email` valid (format email): panggil `POST https://api.lynk.id/v1/checkouts`
+        Headers:
+        - `Authorization: Bearer ${env.LYNK_API_KEY}`
+        - `Content-Type: application/json`
+        - `Idempotency-Key: ${order_ref}`
+        Body:
+        ```json
+        {
+          "block_id": "<env.LYNK_POOL_BLOCK_ID>",
+          "quantity": 1,
+          "bid_price": <bidPrice>,
+          "payment_method": "<body.payment_method || 'SP'>",
+          "buyer": {
+            "email": "<buyerEmail>",
+            "name": "<body.display_name || 'Pengguna fimo'>"
+          }
+        }
+        ```
+        - Jika status 201/200 (`data.payment_url` / `data.order_id`): simpan `lynk_order_id = data.order_id` ke `fimo_pro_orders`, lalu kembalikan:
+          `{ ok: true, mode: "api", checkout_url: data.payment_url, order_ref, order_id: data.order_id, qr_string: data.qr_string || null, va_number: data.va_number || null, total: data.total, grand_total: data.grand_total, expires_at: data.expires_at }`.
+        - Jika status 202 (`CHECKOUT_PENDING`): polling `GET https://api.lynk.id/v1/checkouts/${data.checkout_id}` 1-2x singkat (delay 1.5s) sebelum fallback.
+     b) Jika `body.email` kosong ATAU Lynk mengembalikan `403 CHECKOUT_NOT_ENABLED` (API key bertipe `link`):
+        Panggil `GET https://api.lynk.id/v1/blocks/${env.LYNK_POOL_BLOCK_ID}` dengan `Authorization: Bearer ${env.LYNK_API_KEY}` untuk mengambil `data.checkout_url` otomatis, lalu tambahkan query `?utm_source=fimo&utm_content=${order_ref}` (dan `&email=...` bila ada) agar webhook bisa mencocokkan order lewat `items[].utm_params.utm_content`.
+   - Tambahkan juga endpoint publik `GET /api/public/fimo/payment-methods?amount=<idr>` yang mem-proxy `GET https://api.lynk.id/v1/payment-methods?amount=<idr>` agar APK dapat menampilkan pilihan metode bayar resmi (QRIS `SP`, VA, e-wallet) jika dibutuhkan.
+
+2. UPDATE `POST /api/webhooks/lynk` sesuai spec resmi `https://api.lynk.id/openapi.yaml`:
+   - Jika `payload.event === "test_event"` (tombol "Test URL" di dashboard Lynk.id yang dikirim tanpa signature): langsung balas HTTP 200 `{ ok: true, test: true }`.
+   - Untuk `payment.received`:
+     - Verifikasi `X-Lynk-Signature` dengan formula resmi: `sha256_hex(String(grandTotal) + String(refId) + String(message_id) + env.LYNK_MERCHANT_KEY)` (angka bulat tanpa `.0`, perbandingan constant-time).
+     - Gunakan `totals.totalPrice` atau `totals.customerPay` (bukan hanya `grandTotal`, karena `grandTotal` bisa lebih kecil jika seller menanggung `convenienceFee`) saat membandingkan dengan `fimo_pro_config.min_price_idr`!
+     - Cocokkan order secara berurutan:
+       1) `fimo_pro_orders.lynk_order_id = data.message_data.refId`, ATAU
+       2) `fimo_pro_orders.order_ref = items[0].utm_params.utm_content`, ATAU
+       3) order pending terbaru dengan `lower(email) = lower(customer.email)`.
+     - Ambil `install_id` dari order yang cocok, tandai order `paid`, dan terbitkan lisensi aktif di `fimo_pro_licenses` (idempotent by `lynk_ref_id = refId`).
+
+3. UPDATE SQL & PANEL ADMIN `/fimo-pro`:
+   - Tambah kolom opsional `lynk_order_id text null` (+ index) di tabel `fimo_pro_orders`.
+   - Di tab Pengaturan Harga `/fimo-pro`, jadikan field **Checkout URL** bersifat opsional / otomatis dari `LYNK_POOL_BLOCK_ID` (tampilkan info badge `Otomatis via Lynk Open API (Block: ooqwjdz4jp53)` + status `LYNK_API_KEY Aktif`), sehingga admin cukup atur **Harga Pro (IDR)** saja!
+```
+

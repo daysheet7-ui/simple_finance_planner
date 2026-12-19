@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/app_providers.dart';
@@ -7,11 +8,13 @@ import '../../services/pro_license_service.dart';
 import '../config/app_plan.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import 'qr_matrix_view.dart';
 
 /// Menampilkan bottom sheet Upgrade ke Pro beserta:
-/// - Harga & promo dinamis dari panel admin `wms.daysheet.id` (mendukung Pay What You Want / Lynk.id),
+/// - Harga & promo dinamis dari panel admin `wms.daysheet.id` (mendukung Pay What You Want & Fixed Price),
+/// - Checkout langsung via Lynk.id Open API (tampil QRIS / Virtual Account langsung di dalam APK!),
 /// - Tabel perbandingan lengkap fitur Free vs Pro,
-/// - Tombol pembayaran via Lynk.id & verifikasi otomatis status Pro (email / kode lisensi / install_id).
+/// - Verifikasi otomatis status Pro (email / kode lisensi / install_id).
 Future<void> showProUpgradeSheet(
   BuildContext context,
   WidgetRef ref, {
@@ -38,55 +41,157 @@ class _ProUpgradeSheetContent extends ConsumerStatefulWidget {
 
 class _ProUpgradeSheetContentState
     extends ConsumerState<_ProUpgradeSheetContent> {
+  final _checkoutEmailCtrl = TextEditingController();
+  final _amountCtrl = TextEditingController();
   final _activationController = TextEditingController();
+
+  String _selectedMethodCode = 'SQ'; // Default QRIS (otomatis ikut paymentFlow=='qr' dari WMS)
+  bool _userPickedMethod = false;
+  bool _amountInitialized = false;
+  bool _amountSyncedFromServer = false;
+  bool _userEditedAmount = false;
   bool _startingCheckout = false;
   bool _verifying = false;
   bool _showActivationPanel = false;
   bool _checkoutOpened = false;
+  ProCheckoutResult? _activeInvoice;
   String? _statusMessage;
   bool _statusIsError = false;
 
+  static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   @override
   void dispose() {
+    _checkoutEmailCtrl.dispose();
+    _amountCtrl.dispose();
     _activationController.dispose();
     super.dispose();
   }
 
+  void _syncInitialAmount(ProPricingConfig config) {
+    if (_userEditedAmount) return;
+    if (_amountInitialized && (!config.isFromServer || _amountSyncedFromServer)) {
+      return;
+    }
+    _amountInitialized = true;
+    if (config.isFromServer) {
+      _amountSyncedFromServer = true;
+    }
+    final defaultAmt = config.isPayWhatYouWant
+        ? (config.suggestedPriceIdr > 0
+            ? config.suggestedPriceIdr
+            : config.minPriceIdr)
+        : config.priceIdr;
+    if (defaultAmt > 0) {
+      _amountCtrl.text = Formatters.plainNumber(defaultAmt);
+    }
+  }
+
+  int _parseAmountInput(ProPricingConfig config) {
+    if (!config.isPayWhatYouWant) return config.priceIdr;
+    final digits = _amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
+    final parsed = int.tryParse(digits);
+    if (parsed != null && parsed > 0) return parsed;
+    return config.suggestedPriceIdr > 0
+        ? config.suggestedPriceIdr
+        : config.minPriceIdr;
+  }
+
   Future<void> _startCheckout(ProPricingConfig config) async {
     if (_startingCheckout) return;
+    final s = ref.read(appStringsProvider);
+
+    final emailText = _checkoutEmailCtrl.text.trim().toLowerCase();
+    if (emailText.isNotEmpty && !_emailRegex.hasMatch(emailText)) {
+      setState(() {
+        _statusIsError = true;
+        _statusMessage = s.tr(
+          'Format email tidak valid. Contoh: nama@email.com',
+          'Invalid email format. Example: name@email.com',
+        );
+      });
+      return;
+    }
+
+    final amountIdr = _parseAmountInput(config);
+    if (config.isPayWhatYouWant && amountIdr < config.minPriceIdr) {
+      setState(() {
+        _statusIsError = true;
+        _statusMessage = s.tr(
+          'Nominal minimal adalah ${Formatters.rupiah(config.minPriceIdr)}.',
+          'Minimum amount is ${Formatters.rupiah(config.minPriceIdr)}.',
+        );
+      });
+      return;
+    }
+
     setState(() {
       _startingCheckout = true;
       _statusMessage = null;
       _statusIsError = false;
     });
 
-    final s = ref.read(appStringsProvider);
     try {
       final installId = await DeviceTrackerService.getOrCreateInstallId();
       final profile = ref.read(userProfileProvider);
-      final rawInput = _activationController.text.trim();
-      final email = rawInput.contains('@') ? rawInput : null;
+      if (emailText.isNotEmpty && _activationController.text.trim().isEmpty) {
+        _activationController.text = emailText;
+      }
 
       final checkoutFn = ref.read(proCheckoutActionProvider);
       final result = await checkoutFn(
         installId: installId,
         config: config,
-        email: email,
-        amountIdr: config.isPayWhatYouWant
-            ? config.suggestedPriceIdr
-            : config.priceIdr,
+        email: emailText.isEmpty ? null : emailText,
+        amountIdr: amountIdr,
         displayName: profile.displayName,
-      );
-
-      final launched = await ProLicenseService.openCheckoutUrl(
-        result.checkoutUrl,
+        paymentMethod: _selectedMethodCode,
       );
 
       if (!mounted) return;
+
+      if (!result.ok) {
+        setState(() {
+          _statusIsError = true;
+          _statusMessage = result.message ??
+              s.tr(
+                'Gagal membuat tagihan pembayaran. Coba lagi.',
+                'Failed to create payment invoice. Please try again.',
+              );
+        });
+        return;
+      }
+
+      // Jika Lynk.id Open API mengembalikan QRIS (`qrString`) atau VA (`vaNumber`),
+      // tampilkan langsung di dalam aplikasi tanpa harus keluar ke browser!
+      if (result.hasInAppPayment) {
+        setState(() {
+          _activeInvoice = result;
+          _checkoutOpened = true;
+          _statusIsError = false;
+          _statusMessage = result.hasInAppQr
+              ? s.tr(
+                  'Scan QRIS di atas untuk membayar. Setelah bayar, klik "Cek Status Bayar" agar Pro langsung aktif.',
+                  'Scan the QRIS above to pay. Once paid, tap "Check Payment Status" to activate Pro instantly.',
+                )
+              : s.tr(
+                  'Transfer sesuai nominal ke nomor Virtual Account di atas, lalu klik "Cek Status Bayar".',
+                  'Transfer the exact amount to the Virtual Account above, then tap "Check Payment Status".',
+                );
+        });
+        return;
+      }
+
+      // Mode redirect / link -> buka halaman checkout Lynk.id
+      final launched = await ProLicenseService.openCheckoutUrl(
+        result.checkoutUrl,
+      );
+      if (!mounted) return;
       setState(() {
+        _activeInvoice = result;
         _checkoutOpened = true;
         _showActivationPanel = true;
-        _statusIsError = !launched && !result.ok;
+        _statusIsError = !launched;
         _statusMessage = launched
             ? s.tr(
                 'Halaman pembayaran Lynk.id dibuka. Setelah bayar, masukkan email pembelianmu lalu klik "Cek Status & Aktifkan Pro".',
@@ -105,7 +210,7 @@ class _ProUpgradeSheetContentState
     }
   }
 
-  Future<void> _verifyAndActivate() async {
+  Future<void> _verifyAndActivate({String? overrideInput}) async {
     if (_verifying) return;
     setState(() {
       _verifying = true;
@@ -116,10 +221,16 @@ class _ProUpgradeSheetContentState
     final s = ref.read(appStringsProvider);
     try {
       final installId = await DeviceTrackerService.getOrCreateInstallId();
+      final queryInput = (overrideInput ??
+              (_activationController.text.trim().isNotEmpty
+                  ? _activationController.text.trim()
+                  : _checkoutEmailCtrl.text.trim()))
+          .trim();
+
       final verifyFn = ref.read(proVerifyActionProvider);
       final result = await verifyFn(
         installId: installId,
-        emailOrCode: _activationController.text.trim(),
+        emailOrCode: queryInput,
       );
 
       if (!mounted) return;
@@ -137,6 +248,7 @@ class _ProUpgradeSheetContentState
         );
         if (!mounted) return;
         setState(() {
+          _activeInvoice = null;
           _statusIsError = false;
           _statusMessage = result.message;
         });
@@ -162,6 +274,19 @@ class _ProUpgradeSheetContentState
     final s = ref.watch(appStringsProvider);
     final configAsync = ref.watch(proPricingConfigProvider);
     final config = configAsync.valueOrNull ?? ProPricingConfig.fallback();
+    final methodsAsync = ref.watch(proPaymentMethodsProvider);
+    final methods = methodsAsync.valueOrNull ?? ProPaymentMethodOption.defaults;
+
+    _syncInitialAmount(config);
+    if (methods.isNotEmpty &&
+        (!_userPickedMethod ||
+            !methods.any((m) => m.code == _selectedMethodCode))) {
+      final qrMethod = methods.where((m) => m.paymentFlow == 'qr').firstOrNull;
+      _selectedMethodCode = (qrMethod ?? methods.first).code;
+    }
+    final activeMethod = methods
+        .where((m) => m.code == _selectedMethodCode)
+        .firstOrNull;
 
     final features = <({
       IconData icon,
@@ -443,6 +568,266 @@ class _ProUpgradeSheetContentState
               ),
             ],
 
+            // Kartu QRIS / Virtual Account In-App (langsung muncul setelah klik Bayar!)
+            if (!isPro &&
+                _activeInvoice != null &&
+                _activeInvoice!.hasInAppPayment) ...[
+              const SizedBox(height: 14),
+              _InAppPaymentCard(
+                key: const Key('pro_inapp_payment_card'),
+                invoice: _activeInvoice!,
+                verifying: _verifying,
+                onCheckStatus: () => _verifyAndActivate(),
+                onChangeMethod: () {
+                  setState(() {
+                    _activeInvoice = null;
+                    _statusMessage = null;
+                  });
+                },
+              ),
+            ],
+
+            // Form Checkout Instan (Email + Nominal PWYW + Pilih Metode Bayar QRIS/VA)
+            if (!isPro &&
+                (_activeInvoice == null || !_activeInvoice!.hasInAppPayment)) ...[
+              const SizedBox(height: 14),
+              Container(
+                key: const Key('pro_checkout_form_card'),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.darkSurfaceElevated
+                      : AppColors.skySoftCard,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      s.tr(
+                        'Pembayaran Instan (QRIS / Virtual Account)',
+                        'Instant Checkout (QRIS / Virtual Account)',
+                      ),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      s.tr(
+                        'Masukkan email aktif agar QRIS / VA muncul langsung di sini & lisensi otomatis terhubung ke HP kamu.',
+                        'Enter your active email so QRIS / VA renders right here & your license binds automatically.',
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
+                        color: theme.colorScheme.onSurfaceVariant,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      key: const Key('pro_checkout_email_input'),
+                      controller: _checkoutEmailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: config.isPayWhatYouWant
+                          ? TextInputAction.next
+                          : TextInputAction.done,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: s.tr(
+                          'Email Pembeli (untuk aktivasi otomatis)',
+                          'Buyer Email (for instant activation)',
+                        ),
+                        hintText: 'nama@email.com',
+                        prefixIcon: const Icon(Icons.mail_outline_rounded, size: 18),
+                      ),
+                    ),
+                    if (config.isPayWhatYouWant) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: const Key('pro_checkout_amount_input'),
+                        controller: _amountCtrl,
+                        onChanged: (_) => _userEditedAmount = true,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          ThousandsSeparatorInputFormatter(),
+                        ],
+                        decoration: InputDecoration(
+                          isDense: true,
+                          prefixText: 'Rp ',
+                          labelText: s.tr(
+                            'Nominal Bayar Seikhlasnya (Min. ${Formatters.rupiah(config.minPriceIdr)})',
+                            'Pay What You Want Amount (Min. ${Formatters.rupiah(config.minPriceIdr)})',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final preset in <int>{
+                            if (config.minPriceIdr <= 15000) 15000,
+                            if (config.minPriceIdr <= 25000) 25000,
+                            if (config.suggestedPriceIdr > 0)
+                              config.suggestedPriceIdr,
+                            if (config.suggestedPriceIdr != 99000) 99000,
+                          })
+                            ActionChip(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              label: Text(
+                                Formatters.rupiah(preset),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  _userEditedAmount = true;
+                                  _amountCtrl.text =
+                                      Formatters.plainNumber(preset);
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Text(
+                      s.tr('Metode Pembayaran', 'Payment Method'),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: methods.take(8).map((m) {
+                        final selected = m.code == _selectedMethodCode;
+                        final icon = m.paymentFlow == 'qr'
+                            ? Icons.qr_code_2_rounded
+                            : (m.paymentFlow == 'va_number'
+                                ? Icons.account_balance_rounded
+                                : Icons.account_balance_wallet_outlined);
+                        return ChoiceChip(
+                          key: Key('pro_method_chip_${m.code}'),
+                          selected: selected,
+                          visualDensity: VisualDensity.compact,
+                          avatar: Icon(
+                            icon,
+                            size: 15,
+                            color: selected
+                                ? Colors.white
+                                : theme.colorScheme.primary,
+                          ),
+                          label: Text(
+                            m.name,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: selected ? Colors.white : null,
+                            ),
+                          ),
+                          selectedColor: AppColors.primary,
+                          onSelected: (_) {
+                            setState(() {
+                              _userPickedMethod = true;
+                              _selectedMethodCode = m.code;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      key: const Key('pro_upgrade_cta_btn'),
+                      onPressed: _startingCheckout
+                          ? null
+                          : () => _startCheckout(config),
+                      icon: _startingCheckout
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(
+                              (activeMethod?.paymentFlow == 'qr')
+                                  ? Icons.qr_code_2_rounded
+                                  : Icons.workspace_premium_rounded,
+                              size: 19,
+                            ),
+                      label: Text(
+                        _startingCheckout
+                            ? s.tr('Membuat Pembayaran...', 'Creating Payment...')
+                            : (config.isPayWhatYouWant
+                                ? s.tr(
+                                    'Bayar Sekarang via Lynk.id',
+                                    'Pay Now via Lynk.id',
+                                  )
+                                : s.tr(
+                                    'Upgrade ke Pro (${Formatters.rupiah(config.priceIdr)})',
+                                    'Upgrade to Pro (${Formatters.rupiah(config.priceIdr)})',
+                                  )),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            if (_statusMessage != null && _statusMessage!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                key: const Key('pro_status_feedback_box'),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: (_statusIsError ? AppColors.wants : AppColors.income)
+                      .withValues(alpha: isDark ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: (_statusIsError ? AppColors.wants : AppColors.income)
+                        .withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      _statusIsError
+                          ? Icons.info_outline_rounded
+                          : Icons.check_circle_rounded,
+                      size: 16,
+                      color:
+                          _statusIsError ? AppColors.wants : AppColors.income,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _statusMessage!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
             const SizedBox(height: 14),
             // Tabel perbandingan Free vs Pro
             Container(
@@ -576,40 +961,9 @@ class _ProUpgradeSheetContentState
               ),
             ),
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
             if (!isPro) ...[
-              // Tombol utama pembayaran via Lynk.id
-              FilledButton.icon(
-                key: const Key('pro_upgrade_cta_btn'),
-                onPressed: _startingCheckout
-                    ? null
-                    : () => _startCheckout(config),
-                icon: _startingCheckout
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.workspace_premium_rounded, size: 19),
-                label: Text(
-                  config.isPayWhatYouWant
-                      ? s.tr(
-                          'Bayar Seikhlasnya via Lynk.id',
-                          'Pay What You Want via Lynk.id',
-                        )
-                      : s.tr(
-                          'Upgrade ke Pro (${Formatters.rupiah(config.priceIdr)})',
-                          'Upgrade to Pro (${Formatters.rupiah(config.priceIdr)})',
-                        ),
-                ),
-              ),
-              const SizedBox(height: 8),
-
-              // Tombol toggle panel aktivasi Pro (sudah bayar / punya kode lisensi)
               OutlinedButton.icon(
                 key: const Key('pro_activation_toggle_btn'),
                 onPressed: () {
@@ -630,7 +984,6 @@ class _ProUpgradeSheetContentState
                   ),
                 ),
               ),
-
               if (_showActivationPanel || _checkoutOpened) ...[
                 const SizedBox(height: 10),
                 Container(
@@ -698,7 +1051,8 @@ class _ProUpgradeSheetContentState
                             ? const SizedBox(
                                 width: 15,
                                 height: 15,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.check_circle_outline_rounded,
                                 size: 18),
@@ -715,81 +1069,211 @@ class _ProUpgradeSheetContentState
                   ),
                 ),
               ],
-
-              if (_statusMessage != null && _statusMessage!.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Container(
-                  key: const Key('pro_status_feedback_box'),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: (_statusIsError ? AppColors.wants : AppColors.income)
-                        .withValues(alpha: isDark ? 0.18 : 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color:
-                          (_statusIsError ? AppColors.wants : AppColors.income)
-                              .withValues(alpha: 0.45),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        _statusIsError
-                            ? Icons.info_outline_rounded
-                            : Icons.check_circle_rounded,
-                        size: 16,
-                        color: _statusIsError
-                            ? AppColors.wants
-                            : AppColors.income,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _statusMessage!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            height: 1.35,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-
               const SizedBox(height: 6),
               TextButton(
                 onPressed: () => Navigator.pop(context),
                 child: Text(s.tr('Nanti Saja', 'Maybe Later')),
               ),
-            ] else ...[
-              if (_statusMessage != null && _statusMessage!.isNotEmpty) ...[
-                Container(
-                  key: const Key('pro_status_feedback_box'),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.income.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _statusMessage!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.income,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
+            ] else
               FilledButton(
                 onPressed: () => Navigator.pop(context),
                 child: Text(s.tr('Tutup', 'Close')),
               ),
-            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _InAppPaymentCard extends ConsumerWidget {
+  const _InAppPaymentCard({
+    super.key,
+    required this.invoice,
+    required this.verifying,
+    required this.onCheckStatus,
+    required this.onChangeMethod,
+  });
+
+  final ProCheckoutResult invoice;
+  final bool verifying;
+  final VoidCallback onCheckStatus;
+  final VoidCallback onChangeMethod;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final s = ref.watch(appStringsProvider);
+    final billAmount = invoice.grandTotal ?? invoice.total;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceElevated : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.45),
+          width: 1.3,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                invoice.hasInAppQr
+                    ? Icons.qr_code_scanner_rounded
+                    : Icons.account_balance_rounded,
+                size: 18,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  invoice.hasInAppQr
+                      ? s.tr('Scan QRIS untuk Bayar', 'Scan QRIS to Pay')
+                      : s.tr('Transfer Virtual Account', 'Virtual Account Transfer'),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: onChangeMethod,
+                child: Text(s.tr('Ubah', 'Change')),
+              ),
+            ],
+          ),
+          if (billAmount != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              '${s.tr('Total Bayar', 'Total Due')}: ${Formatters.rupiah(billAmount)}',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w900,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+          if (invoice.expiresAt != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              '${s.tr('Berlaku s/d', 'Valid until')}: '
+              '${Formatters.dateFull(invoice.expiresAt!)} '
+              '${invoice.expiresAt!.hour.toString().padLeft(2, '0')}:'
+              '${invoice.expiresAt!.minute.toString().padLeft(2, '0')}',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (invoice.hasInAppQr)
+            Center(
+              child: QrMatrixView(
+                key: const Key('pro_qris_matrix'),
+                data: invoice.qrString!,
+                size: 210,
+              ),
+            ),
+          if (invoice.hasInAppVa) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.darkSurface : AppColors.skySoftCard,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.tr('Nomor Virtual Account', 'Virtual Account Number'),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        SelectableText(
+                          invoice.vaNumber!,
+                          key: const Key('pro_va_number_text'),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    key: const Key('pro_copy_va_btn'),
+                    tooltip: s.tr('Salin Nomor VA', 'Copy VA Number'),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: invoice.vaNumber!),
+                      );
+                      if (context.mounted) {
+                        showActionFeedback(
+                          ref,
+                          s.tr(
+                            'Nomor Virtual Account disalin.',
+                            'Virtual Account number copied.',
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            key: const Key('pro_inapp_check_status_btn'),
+            onPressed: verifying ? null : onCheckStatus,
+            icon: verifying
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.verified_rounded, size: 18),
+            label: Text(
+              verifying
+                  ? s.tr('Memeriksa Pembayaran...', 'Checking Payment...')
+                  : s.tr(
+                      'Sudah Bayar? Cek Status & Aktifkan Pro',
+                      'Paid? Check Status & Activate Pro',
+                    ),
+            ),
+          ),
+          if (invoice.checkoutUrl.startsWith('https://')) ...[
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: () =>
+                  ProLicenseService.openCheckoutUrl(invoice.checkoutUrl),
+              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+              label: Text(
+                s.tr('Buka Halaman Bayar Lynk.id', 'Open Lynk.id Payment Page'),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

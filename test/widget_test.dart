@@ -1738,6 +1738,33 @@ void main() {
             (ref) => OnboardingCompletedNotifier(initialCompleted: true),
           ),
           proPricingConfigProvider.overrideWith((ref) async => wmsConfig),
+          proPaymentMethodsProvider.overrideWith(
+            (ref) async => ProPaymentMethodOption.defaults,
+          ),
+          proCheckoutActionProvider.overrideWithValue(
+            ({
+              required String installId,
+              required ProPricingConfig config,
+              String? email,
+              int? amountIdr,
+              String? displayName,
+              String paymentMethod = 'SP',
+            }) async {
+              return ProCheckoutResult(
+                ok: true,
+                mode: 'api',
+                checkoutUrl: 'https://lynk.id/checkout/payme?token=mock',
+                orderRef: 'FIMO-ORD-TEST1',
+                orderId: 'lynk-order-123',
+                qrString:
+                    '00020101021226610014ID.LINKAJA.WWW01189360091100210304',
+                paymentMethod: paymentMethod,
+                total: amountIdr ?? 35000,
+                grandTotal: (amountIdr ?? 35000) + 350,
+                expiresAt: DateTime(2026, 12, 20, 12, 0),
+              );
+            },
+          ),
           proVerifyActionProvider.overrideWithValue(
             ({required String installId, String? emailOrCode}) async {
               receivedInput = emailOrCode;
@@ -1771,26 +1798,33 @@ void main() {
     // Cek harga & badge dinamis dari WMS tampil rapi
     expect(find.byKey(const Key('pro_pricing_highlight_box')), findsOneWidget);
     expect(find.text('Bayar Seikhlasnya'), findsOneWidget);
-    expect(find.text('Rp 35.000'), findsOneWidget);
-    expect(find.textContaining('Min. Rp 1'), findsOneWidget);
+    expect(find.text('Rp 35.000'), findsWidgets);
+    expect(find.textContaining('Min. Rp 1'), findsWidgets);
 
-    // Buka panel aktivasi "Sudah Bayar? Aktifkan Pro", masukkan email, lalu verifikasi
+    // Masukkan email pembeli & klik Bayar Sekarang -> QRIS langsung muncul di dalam APK!
     await tester.ensureVisible(
-      find.byKey(const Key('pro_activation_toggle_btn')),
+      find.byKey(const Key('pro_checkout_email_input')),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('pro_activation_toggle_btn')));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.byKey(const Key('pro_activation_input')));
     await tester.enterText(
-      find.byKey(const Key('pro_activation_input')),
+      find.byKey(const Key('pro_checkout_email_input')),
       'dandi@daysheet.id',
     );
     await tester.pump();
-    await tester.ensureVisible(find.byKey(const Key('pro_verify_btn')));
+    await tester.ensureVisible(find.byKey(const Key('pro_upgrade_cta_btn')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('pro_verify_btn')));
+    await tester.tap(find.byKey(const Key('pro_upgrade_cta_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('pro_inapp_payment_card')), findsOneWidget);
+    expect(find.byKey(const Key('pro_qris_matrix')), findsOneWidget);
+    expect(find.textContaining('Rp 35.350'), findsOneWidget);
+
+    // Klik Cek Status Bayar langsung dari kartu QRIS -> langsung aktif fimo Pro!
+    await tester.ensureVisible(
+      find.byKey(const Key('pro_inapp_check_status_btn')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pro_inapp_check_status_btn')));
     await tester.pumpAndSettle();
 
     expect(receivedInput, 'dandi@daysheet.id');

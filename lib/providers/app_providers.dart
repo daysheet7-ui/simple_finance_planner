@@ -419,12 +419,23 @@ final proPricingConfigProvider = FutureProvider<ProPricingConfig>((ref) async {
   return ProLicenseService.fetchProConfig();
 });
 
+/// Daftar metode pembayaran aktif dari Lynk.id Open API via `wms.daysheet.id`.
+final proPaymentMethodsProvider =
+    FutureProvider<List<ProPaymentMethodOption>>((ref) async {
+  final cfg = await ref.watch(proPricingConfigProvider.future);
+  final amount = cfg.isPayWhatYouWant
+      ? (cfg.suggestedPriceIdr > 0 ? cfg.suggestedPriceIdr : cfg.minPriceIdr)
+      : cfg.priceIdr;
+  return ProLicenseService.fetchPaymentMethods(amountIdr: amount);
+});
+
 typedef ProCheckoutFn = Future<ProCheckoutResult> Function({
   required String installId,
   required ProPricingConfig config,
   String? email,
   int? amountIdr,
   String? displayName,
+  String paymentMethod,
 });
 
 typedef ProVerifyFn = Future<ProVerifyResult> Function({
@@ -439,6 +450,7 @@ final proCheckoutActionProvider = Provider<ProCheckoutFn>((ref) {
     String? email,
     int? amountIdr,
     String? displayName,
+    String paymentMethod = 'SQ',
   }) =>
       ProLicenseService.createCheckoutSession(
         installId: installId,
@@ -446,6 +458,7 @@ final proCheckoutActionProvider = Provider<ProCheckoutFn>((ref) {
         email: email,
         amountIdr: amountIdr,
         displayName: displayName,
+        paymentMethod: paymentMethod,
       );
 });
 

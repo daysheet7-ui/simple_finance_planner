@@ -134,6 +134,81 @@ void main() {
     );
   });
 
+  test('ProLicenseService parses Lynk Open API QRIS/VA checkout & payment methods',
+      () async {
+    final config = ProPricingConfig.fallback();
+
+    final methodsClient = MockClient((req) async {
+      expect(req.url.queryParameters['amount'], '49000');
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'items': [
+              {
+                'code': 'SP',
+                'name': 'QRIS',
+                'category': 'Instant Payment',
+                'payment_flow': 'qr',
+                'fee': 350,
+              },
+              {
+                'code': 'BC',
+                'name': 'BCA Virtual Account',
+                'category': 'Virtual Account',
+                'payment_flow': 'va_number',
+                'fee': 4400,
+              },
+            ],
+          },
+        }),
+        200,
+      );
+    });
+    final methods = await ProLicenseService.fetchPaymentMethods(
+      amountIdr: 49000,
+      client: methodsClient,
+      forceOnline: true,
+    );
+    expect(methods.length, 2);
+    expect(methods.first.code, 'SP');
+    expect(methods.first.paymentFlow, 'qr');
+    expect(methods.first.fee, 350);
+
+    final qrisClient = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      expect(body['payment_method'], 'SP');
+      expect(body['amount_idr'], 49000);
+      return http.Response(
+        jsonEncode({
+          'ok': true,
+          'mode': 'api',
+          'order_ref': 'FIMO-ORD-001',
+          'order_id': '04688b2e1dc0b15ea3ce239cb9132df5',
+          'checkout_url': 'https://lynk.id/checkout/payme?token=abc',
+          'qr_string': '00020101021226610014ID.LINKAJA.WWW01189360091100210304',
+          'total': 49000,
+          'grand_total': 49350,
+          'expires_at': '2026-12-20T10:00:00Z',
+        }),
+        200,
+      );
+    });
+    final qrisRes = await ProLicenseService.createCheckoutSession(
+      installId: 'inst-qris',
+      config: config,
+      email: 'pembeli@daysheet.id',
+      amountIdr: 49000,
+      paymentMethod: 'SP',
+      client: qrisClient,
+      forceOnline: true,
+    );
+    expect(qrisRes.ok, isTrue);
+    expect(qrisRes.mode, 'api');
+    expect(qrisRes.hasInAppQr, isTrue);
+    expect(qrisRes.orderId, '04688b2e1dc0b15ea3ce239cb9132df5');
+    expect(qrisRes.grandTotal, 49350);
+  });
+
   test('ProLicenseService.verifyLicense handles active Pro, not-found, and offline',
       () async {
     final activeClient = MockClient((req) async {

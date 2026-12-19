@@ -115,12 +115,18 @@ class AppConfig {
     defaultValue: 'https://wms.daysheet.id/api/public/fimo/pro-config',
   );
 
-  /// URL inisiasi checkout Pro lewat backend `wms.daysheet.id` (server-side Lynk.id API).
+  /// URL inisiasi checkout Pro lewat backend `wms.daysheet.id` (server-side Lynk.id Open API).
   /// CATATAN KEAMANAN: `LYNK_API_KEY` & `LYNK_MERCHANT_KEY` HANYA disimpan di secret server WMS,
   /// tidak pernah dimasukkan ke kode aplikasi Flutter / APK.
   static const String proCheckoutUrl = String.fromEnvironment(
     'PRO_CHECKOUT_URL',
     defaultValue: 'https://wms.daysheet.id/api/public/fimo/pro-checkout',
+  );
+
+  /// URL daftar metode bayar aktif dari Lynk.id Open API via `wms.daysheet.id` (QRIS, VA, E-Wallet).
+  static const String proPaymentMethodsUrl = String.fromEnvironment(
+    'PRO_PAYMENT_METHODS_URL',
+    defaultValue: 'https://wms.daysheet.id/api/public/fimo/payment-methods',
   );
 
   /// URL verifikasi status pembayaran & aktivasi lisensi fimo Pro (email / kode lisensi / install_id).

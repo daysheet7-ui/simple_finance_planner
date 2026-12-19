@@ -1,14 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5034,
-  "latest_sub_version": "0005",
+  "latest_build_number": 5035,
+  "latest_sub_version": "0006",
   "release_date": "2026-12-19",
   "force_update": false,
   "changelog": [
-    "Baru! Menu Pindah Saldo antar dompet (tidak masuk Pengeluaran/Pemasukan & otomatis tercatat di Rekening Koran)",
-    "Baru! Sistem Paket Free & Upgrade fimo Pro terhubung langsung ke wms.daysheet.id & Lynk.id (Bayar Seikhlasnya / aktivasi instan)",
-    "Baru! Multiple Input Pemasukan & Pengeluaran sekaligus, tutup keyboard otomatis saat tap luar, & konfirmasi perubahan belum disimpan",
-    "Perbaikan scroll Beranda saat ganti bulan/tahun, semua slider (Bahasa, Tema, Performa, Periode) berpindah saat jari diangkat, & keselarasan font Profil"
+    "Baru! Pembayaran Upgrade fimo Pro langsung di dalam aplikasi (QRIS, Virtual Account, & E-Wallet) terhubung langsung ke Lynk.id Open API via wms.daysheet.id",
+    "Scan QRIS atau salin Nomor Virtual Account langsung dari layar Upgrade Pro tanpa keluar aplikasi, plus tombol Cek Status Bayar & Aktivasi Instan",
+    "Dukungan nominal fleksibel (Bayar Seikhlasnya / Harga Tetap) yang selalu mengikuti pengaturan harga terbaru dari panel wms.daysheet.id"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {
