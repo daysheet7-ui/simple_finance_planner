@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5038,
-  "latest_sub_version": "0009",
+  "latest_build_number": 5039,
+  "latest_sub_version": "0010",
   "release_date": "2026-12-19",
   "force_update": false,
   "changelog": [
-    "Baru! Notifikasi Android di atas layar HP setiap selesai mengunduh Rekening Koran (PDF / Excel), Cadangan Data, & Kode Lisensi — ketuk notifikasi untuk langsung membuka file!",
-    "Baru! Kode Lisensi fimo Pro otomatis disalin rapi ke folder Download/fimo by daysheet/Kode Lisensi/Kode_Lisensi_fimo_Pro.txt saat Pro aktif & setelah update APK",
-    "Pemulihan / aktivasi fimo Pro saat install ulang, pindah HP baru, atau kode gratis dari admin kini khusus memakai Kode Lisensi (FIMO-XXXX-XXXX) + tombol Lupa Kode Hubungi Admin"
+    "ID perangkat anonim kini persisten berbasis SHA-256 ANDROID_ID — 1 HP tetap terhitung 1 perangkat meskipun aplikasi di-uninstall lalu install ulang atau hapus data",
+    "Auto-sinkron status lisensi Pro saat online: bila kode lisensi dicabut (Revoke) oleh admin di wms.daysheet.id, perangkat otomatis kembali ke paket Free (tetap 100% aman saat offline)",
+    "Notifikasi unduhan selesai Android + auto-simpan Kode Lisensi ke Download/fimo by daysheet/Kode Lisensi/"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

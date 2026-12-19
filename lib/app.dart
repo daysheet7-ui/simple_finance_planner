@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/config/app_config.dart';
+import 'core/config/app_plan.dart';
 import 'core/l10n/app_strings.dart';
 import 'core/preview/preview_wrapper.dart';
 import 'core/responsive/responsive_layout.dart';
@@ -120,12 +123,14 @@ class MainNavigationShell extends ConsumerStatefulWidget {
 }
 
 class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _dismissedUpdateBanner = false;
   late bool _showSplash = widget.showSplash;
   final Set<int> _activatedTabs = {0};
   late final AnimationController _syncPulseCtrl;
   bool _precachedAssets = false;
+  DateTime? _lastProRevalidateAt;
+  bool _revalidatingPro = false;
 
   static const _screens = [
     DashboardScreen(),
@@ -137,6 +142,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _syncPulseCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
@@ -145,6 +151,8 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     DeviceTrackerService.syncDeviceIfOnline();
     // Jika user Pro & baru install/update APK, otomatis salin Kode Lisensi ke Download/fimo by daysheet/Kode Lisensi/
     ProLicenseService.syncSavedLicenseFileIfNeeded();
+    // Cek ulang status lisensi Pro saat online agar bila di-Revoke di WMS otomatis kembali ke Free
+    unawaited(_revalidateProLicenseInBackground());
     // Bersihkan alokasi budget lama 1x agar Budget Needs & Wants mulai 100% kosong sesuai permintaan
     _clearLegacyBudgetMemoryOnce();
     // Daftarkan handler aksi cepat Android Home Screen Widget (+ Masuk / - Keluar / Tabungan)
@@ -238,7 +246,73 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_revalidateProLicenseInBackground());
+    }
+  }
+
+  Future<void> _revalidateProLicenseInBackground() async {
+    if (_revalidatingPro || !mounted) return;
+    final now = DateTime.now();
+    if (_lastProRevalidateAt != null &&
+        now.difference(_lastProRevalidateAt!) < const Duration(seconds: 15)) {
+      return;
+    }
+    _revalidatingPro = true;
+    _lastProRevalidateAt = now;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(AppPlanNotifier.prefKey) != AppPlanTier.pro.name) {
+        return;
+      }
+      final stored = await ProLicenseService.loadLocalLicense();
+      if (stored == null || (stored.licenseCode?.trim().isEmpty ?? true)) {
+        return;
+      }
+      final installId = await DeviceTrackerService.getOrCreateInstallId();
+      final result = await ProLicenseService.revalidateStoredProLicenseIfOnline(
+        installId: installId,
+        storedLicense: stored,
+      );
+      if (!mounted) return;
+      if (result.outcome == ProRevalidationOutcome.revoked) {
+        await ref.read(proLicenseRecordProvider.notifier).setRecord(null);
+        await ref.read(appPlanProvider.notifier).setPlanTier(AppPlanTier.free);
+        unawaited(
+          DeviceTrackerService.syncDeviceIfOnline(
+            force: true,
+            planTierOverride: 'free',
+          ),
+        );
+        if (mounted) {
+          final s = ref.read(appStringsProvider);
+          showActionFeedback(
+            ref,
+            s.tr(
+              'Lisensi fimo Pro telah dinonaktifkan oleh admin. Akun kembali ke paket Free.',
+              'Your fimo Pro license has been revoked by admin. Account reverted to Free plan.',
+            ),
+            type: ActionFeedbackType.info,
+          );
+        }
+      } else if (result.outcome == ProRevalidationOutcome.stillPro &&
+          result.license != null) {
+        await ref
+            .read(proLicenseRecordProvider.notifier)
+            .setRecord(result.license);
+      }
+    } catch (_) {
+      // Aman diabaikan saat offline / error jaringan
+    } finally {
+      _revalidatingPro = false;
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     HomeWidgetService.setActionHandler(null);
     _syncPulseCtrl.dispose();
     super.dispose();

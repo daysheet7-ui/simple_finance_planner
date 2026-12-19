@@ -469,6 +469,20 @@ class ProVerifyResult {
   final bool isNetworkError;
 }
 
+enum ProRevalidationOutcome { skipped, stillPro, revoked }
+
+class ProRevalidationResult {
+  const ProRevalidationResult({
+    required this.outcome,
+    this.license,
+    this.message,
+  });
+
+  final ProRevalidationOutcome outcome;
+  final ProLicenseRecord? license;
+  final String? message;
+}
+
 /// Service klien fimo Pro yang terhubung aman ke backend `wms.daysheet.id`.
 ///
 /// Seluruh kredensial sensitif Lynk.id (`LYNK_API_KEY`, `LYNK_MERCHANT_KEY`,
@@ -989,6 +1003,49 @@ class ProLicenseService {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Mengecek ulang status lisensi Pro lokal ke `wms.daysheet.id` HANYA saat online.
+  ///
+  /// - Offline / timeout / server error -> `skipped` (tetap Pro 100% ramah offline!).
+  /// - Server WMS menjawab HTTP 200 `{ active: false }` (mis. admin klik `Revoke`) -> `revoked`,
+  ///   sehingga APK otomatis menurunkan paket ke Free.
+  static Future<ProRevalidationResult> revalidateStoredProLicenseIfOnline({
+    required String installId,
+    ProLicenseRecord? storedLicense,
+    http.Client? client,
+    bool? forceOnline,
+  }) async {
+    final record = storedLicense ?? await loadLocalLicense();
+    final code = record?.licenseCode?.trim() ?? '';
+    if (code.isEmpty) {
+      return const ProRevalidationResult(
+        outcome: ProRevalidationOutcome.skipped,
+      );
+    }
+
+    final res = await verifyLicense(
+      installId: installId,
+      licenseCode: code,
+      client: client,
+      forceOnline: forceOnline,
+    );
+    if (res.isNetworkError) {
+      return const ProRevalidationResult(
+        outcome: ProRevalidationOutcome.skipped,
+      );
+    }
+    if (res.active) {
+      return ProRevalidationResult(
+        outcome: ProRevalidationOutcome.stillPro,
+        license: res.license ?? record,
+        message: res.message,
+      );
+    }
+    return ProRevalidationResult(
+      outcome: ProRevalidationOutcome.revoked,
+      message: res.message,
+    );
   }
 
   /// Dipanggil saat startup aplikasi: jika perangkat sudah berstatus Pro dan memiliki

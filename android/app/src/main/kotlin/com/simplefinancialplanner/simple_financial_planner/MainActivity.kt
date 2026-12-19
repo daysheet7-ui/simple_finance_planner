@@ -26,6 +26,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -222,6 +223,10 @@ class MainActivity : FlutterActivity() {
             STORAGE_CHANNEL
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "getStableDeviceId" -> {
+                    result.success(getStableHashedDeviceId())
+                }
+
                 "requestNotificationPermission" -> {
                     requestNotificationPermissionIfNeeded()
                     result.success(true)
@@ -408,6 +413,29 @@ class MainActivity : FlutterActivity() {
                 "uri" to targetFile.absolutePath,
                 "savedToPublicFolder" to true
             )
+        }
+    }
+
+    /**
+     * Menghasilkan ID perangkat anonim deterministik (format UUID v4-like 36 karakter) dari
+     * SHA-256(`ANDROID_ID`) yang tetap identik di 1 HP fisik walaupun aplikasi di-uninstall
+     * lalu di-install ulang atau dihapus datanya, sehingga 1 HP selalu terhitung 1 perangkat.
+     */
+    private fun getStableHashedDeviceId(): String? {
+        return try {
+            val androidId = Settings.Secure.getString(
+                applicationContext.contentResolver,
+                Settings.Secure.ANDROID_ID
+            )?.trim().orEmpty()
+            if (androidId.isEmpty() || androidId.equals("9774d56d682e549c", ignoreCase = true)) {
+                return null
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest("fimo_by_daysheet_device_v1:$androidId".toByteArray(Charsets.UTF_8))
+            val hex = digest.joinToString("") { "%02x".format(it) }
+            "${hex.substring(0, 8)}-${hex.substring(8, 12)}-4${hex.substring(13, 16)}-a${hex.substring(17, 20)}-${hex.substring(20, 32)}"
+        } catch (_: Throwable) {
+            null
         }
     }
 

@@ -296,4 +296,65 @@ void main() {
     expect(text, contains('PRO AKTIF'));
     expect(text, contains('Sudah Pernah Beli / Punya Kode Lisensi?'));
   });
+
+  test('ProLicenseService.revalidateStoredProLicenseIfOnline skips offline & downgrades on explicit revoke',
+      () async {
+    final stored = ProLicenseRecord(
+      licenseCode: 'FIMO-TEST-REVK',
+      email: 'user@daysheet.id',
+      activatedAt: DateTime(2026, 12, 19),
+    );
+
+    // 1. Offline -> skipped (tetap Pro, aman offline-first)
+    final offline = await ProLicenseService.revalidateStoredProLicenseIfOnline(
+      installId: 'stable-dev-1',
+      storedLicense: stored,
+      forceOnline: false,
+    );
+    expect(offline.outcome, ProRevalidationOutcome.skipped);
+
+    // 2. Server 500 -> skipped (jangan turunkan user karena error server sementara)
+    final errClient = MockClient((_) async => http.Response('err', 500));
+    final serverErr = await ProLicenseService.revalidateStoredProLicenseIfOnline(
+      installId: 'stable-dev-1',
+      storedLicense: stored,
+      client: errClient,
+      forceOnline: true,
+    );
+    expect(serverErr.outcome, ProRevalidationOutcome.skipped);
+
+    // 3. Server 200 active=true -> stillPro
+    final activeClient = MockClient((_) async => http.Response(
+          jsonEncode({
+            'active': true,
+            'plan': 'pro',
+            'license_code': 'FIMO-TEST-REVK',
+          }),
+          200,
+        ));
+    final stillPro = await ProLicenseService.revalidateStoredProLicenseIfOnline(
+      installId: 'stable-dev-1',
+      storedLicense: stored,
+      client: activeClient,
+      forceOnline: true,
+    );
+    expect(stillPro.outcome, ProRevalidationOutcome.stillPro);
+
+    // 4. Server 200 active=false (admin klik Revoke) -> revoked (otomatis turun ke Free)
+    final revokedClient = MockClient((_) async => http.Response(
+          jsonEncode({
+            'active': false,
+            'plan': 'free',
+            'message': 'Kode lisensi tidak ditemukan atau tidak aktif.',
+          }),
+          200,
+        ));
+    final revoked = await ProLicenseService.revalidateStoredProLicenseIfOnline(
+      installId: 'stable-dev-1',
+      storedLicense: stored,
+      client: revokedClient,
+      forceOnline: true,
+    );
+    expect(revoked.outcome, ProRevalidationOutcome.revoked);
+  });
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,9 +24,39 @@ class DeviceTrackerService {
   static const _lastSyncedSignatureKey = 'sfp_device_last_synced_version';
   static const _lastSyncedAtKey = 'sfp_device_last_synced_at_ms';
   static const _planPrefKey = 'fimo_app_plan_tier_v1';
+  static const _storageChannel =
+      MethodChannel('com.simplefinancialplanner.app/local_storage');
+  static String? _cachedStableId;
+  static bool _checkedNativeStableId = false;
 
+  /// Mengembalikan ID perangkat unik yang persisten di Android (berbasis hash SHA-256 `ANDROID_ID`
+  /// sehingga 1 HP fisik tetap terhitung 1 perangkat meskipun aplikasi di-uninstall lalu install ulang),
+  /// dengan fallback aman ke UUID tersimpan di SharedPreferences pada Web/iOS/Test.
   static Future<String> getOrCreateInstallId() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      if (!_checkedNativeStableId) {
+        _checkedNativeStableId = true;
+        try {
+          final stableId =
+              (await _storageChannel.invokeMethod<String>('getStableDeviceId'))
+                  ?.trim();
+          if (stableId != null && stableId.isNotEmpty) {
+            _cachedStableId = stableId;
+          }
+        } catch (_) {
+          // Fallback aman di environment test / perangkat tanpa channel
+        }
+      }
+      final stable = _cachedStableId;
+      if (stable != null && stable.isNotEmpty) {
+        if (prefs.getString(_installIdKey) != stable) {
+          await prefs.setString(_installIdKey, stable);
+        }
+        return stable;
+      }
+    }
+
     var id = prefs.getString(_installIdKey);
     if (id == null || id.isEmpty) {
       id = const Uuid().v4();
