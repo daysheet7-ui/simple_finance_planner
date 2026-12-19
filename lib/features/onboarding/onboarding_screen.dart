@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_plan.dart';
 import '../../core/l10n/app_strings.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../providers/app_providers.dart';
 
@@ -29,6 +28,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     with SingleTickerProviderStateMixin {
   static const int _slideCount = 3;
   static const Duration _storyDuration = Duration(milliseconds: 5200);
+
+  // Palet Ocean Mint resmi (solid & selalu konsisten saat Onboarding / Reset Awal)
+  static const Color _oceanPrimary = Color(0xFF0FA378);
+  static const Color _oceanDeep = Color(0xFF0A7D5C);
+  static const Color _oceanTint = Color(0xFFE3F7F0);
+  static const Color _oceanSoftBg = Color(0xFFEAF8F3);
+  static const Color _oceanBorder = Color(0xFFD5EDE4);
 
   late final PageController _pageCtrl;
   late final AnimationController _storyCtrl;
@@ -245,24 +251,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     ),
                     child: Row(
                       children: [
-                        // Brand wordmark fimo by daysheet berwarna teal-mint
-                        ShaderMask(
-                          blendMode: BlendMode.srcIn,
-                          shaderCallback: (bounds) => const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Color(0xFF14B8A6),
-                              Color(0xFF0D9488),
-                              Color(0xFF0F766E),
-                            ],
-                          ).createShader(bounds),
-                          child: Image.asset(
-                            'assets/images/fimo_logotype.png',
-                            height: isCompact ? 30 : 35,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.high,
-                          ),
+                        // Brand wordmark fimo by daysheet solid hijau Ocean Mint (tanpa gradasi)
+                        Image.asset(
+                          'assets/images/fimo_logotype.png',
+                          key: const Key('onboarding_brand_logo'),
+                          height: isCompact ? 30 : 35,
+                          fit: BoxFit.contain,
+                          color: _oceanPrimary,
+                          colorBlendMode: BlendMode.srcIn,
+                          filterQuality: FilterQuality.high,
                         ),
                         const Spacer(),
                         // Toggle Bahasa Pill ID / EN
@@ -311,13 +308,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                     borderRadius: BorderRadius.circular(99),
                                     child: Container(
                                       height: 4.5,
-                                      color: const Color(0xFFDDF5F0),
+                                      color: _oceanTint,
                                       alignment: Alignment.centerLeft,
                                       child: FractionallySizedBox(
                                         widthFactor: progress,
                                         child: Container(
                                           decoration: BoxDecoration(
-                                            color: const Color(0xFF169E8E),
+                                            color: _oceanPrimary,
                                             borderRadius:
                                                 BorderRadius.circular(99),
                                           ),
@@ -381,7 +378,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                           aspectRatio: 4 / 3,
                                           child: Container(
                                             decoration: BoxDecoration(
-                                              color: const Color(0xFFE4F8F4),
+                                              color: _oceanSoftBg,
                                               borderRadius:
                                                   BorderRadius.circular(24),
                                             ),
@@ -404,7 +401,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     ),
                   ),
 
-                  // Bottom CTA: Slide 1 = "Mulai" + "Lewati", Slide Terakhir = "Mulai Sekarang" saja
+                  // Bottom CTA: Slide 1 = "Mulai" + "Lewati", Slide Terakhir = "Coba Gratis"
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       24,
@@ -421,8 +418,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                           child: FilledButton(
                             key: const Key('onboarding_start_btn'),
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF6FE0CC),
-                              foregroundColor: const Color(0xFF0A2422),
+                              backgroundColor: _oceanPrimary,
+                              foregroundColor: Colors.white,
                               elevation: 0,
                               shape: const StadiumBorder(),
                               textStyle: const TextStyle(
@@ -464,7 +461,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                 style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF0D9488),
+                                  color: _oceanPrimary,
                                 ),
                               ),
                             ),
@@ -503,7 +500,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                       style: const TextStyle(
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.w800,
-                                        color: Color(0xFF0D9488),
+                                        color: _oceanPrimary,
                                       ),
                                     ),
                                   ),
@@ -563,8 +560,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                               IconButton(
                                 tooltip: s.tr('Kembali', 'Back'),
                                 style: IconButton.styleFrom(
-                                  backgroundColor: const Color(0xFFEAF8F3),
-                                  foregroundColor: AppColors.primaryDeep,
+                                  backgroundColor: _oceanSoftBg,
+                                  foregroundColor: _oceanDeep,
                                 ),
                                 onPressed: _backToSlides,
                                 icon: const Icon(
@@ -576,8 +573,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                               TextButton(
                                 key: const Key('onboarding_name_skip_btn'),
                                 style: TextButton.styleFrom(
-                                  foregroundColor: AppColors.primaryDeep,
-                                  backgroundColor: const Color(0xFFEAF8F3),
+                                  foregroundColor: _oceanDeep,
+                                  backgroundColor: _oceanSoftBg,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 16,
                                     vertical: 8,
@@ -600,24 +597,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
 
                           SizedBox(height: isCompact ? 18 : 28),
 
-                          // Logo fimo by daysheet teal-emerald selaras dengan Tahap 1
-                          ShaderMask(
-                            blendMode: BlendMode.srcIn,
-                            shaderCallback: (bounds) => const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Color(0xFF14B8A6),
-                                Color(0xFF0FA378),
-                                Color(0xFF0A7D5C),
-                              ],
-                            ).createShader(bounds),
-                            child: Image.asset(
-                              'assets/images/fimo_logotype.png',
-                              height: isCompact ? 34 : 42,
-                              fit: BoxFit.contain,
-                              filterQuality: FilterQuality.high,
-                            ),
+                          // Logo fimo by daysheet solid hijau Ocean Mint (tanpa gradasi)
+                          Image.asset(
+                            'assets/images/fimo_logotype.png',
+                            key: const Key('onboarding_name_brand_logo'),
+                            height: isCompact ? 34 : 42,
+                            fit: BoxFit.contain,
+                            color: _oceanPrimary,
+                            colorBlendMode: BlendMode.srcIn,
+                            filterQuality: FilterQuality.high,
                           ),
 
                           SizedBox(height: isCompact ? 14 : 20),
@@ -667,7 +655,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.3,
                             ),
-                            cursorColor: AppColors.primary,
+                            cursorColor: _oceanPrimary,
                             decoration: InputDecoration(
                               counterText: '',
                               hintText: s.tr('Nama kamu', 'Your name'),
@@ -677,7 +665,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                 fontWeight: FontWeight.w600,
                               ),
                               filled: true,
-                              fillColor: const Color(0xFFF2FAF7),
+                              fillColor: _oceanSoftBg,
                               contentPadding: EdgeInsets.symmetric(
                                 horizontal: 22,
                                 vertical: isCompact ? 16 : 20,
@@ -685,14 +673,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(24),
                                 borderSide: const BorderSide(
-                                  color: Color(0xFFBBE6D8),
+                                  color: _oceanBorder,
                                   width: 1.5,
                                 ),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(24),
                                 borderSide: const BorderSide(
-                                  color: AppColors.primary,
+                                  color: _oceanPrimary,
                                   width: 2.0,
                                 ),
                               ),
@@ -727,15 +715,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                               key: const Key('onboarding_continue_btn'),
                               style: FilledButton.styleFrom(
                                 backgroundColor: hasTypedName
-                                    ? AppColors.primary
-                                    : const Color(0xFFEAF8F3),
+                                    ? _oceanPrimary
+                                    : _oceanSoftBg,
                                 foregroundColor: hasTypedName
                                     ? Colors.white
-                                    : AppColors.primaryDeep,
+                                    : _oceanDeep,
                                 side: hasTypedName
                                     ? null
                                     : const BorderSide(
-                                        color: Color(0xFFB6E5D6),
+                                        color: _oceanBorder,
                                         width: 1.2,
                                       ),
                                 elevation: 0,
@@ -780,14 +768,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
         key: const Key('onboarding_plan_cards'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Kartu Paket Gratis Selamanya
+          // Kartu Paket Gratis (Ocean Mint)
           Container(
             padding: EdgeInsets.all(isCompact ? 12 : 14),
             decoration: BoxDecoration(
-              color: const Color(0xFFF0FBF8),
+              color: _oceanSoftBg,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: const Color(0xFF99E2D0),
+                color: _oceanBorder,
                 width: 1.2,
               ),
             ),
@@ -802,7 +790,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0D9488),
+                        color: _oceanPrimary,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
@@ -822,7 +810,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF0F766E),
+                          color: _oceanDeep,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -974,7 +962,7 @@ class _LanguagePillToggle extends StatelessWidget {
           height: 34,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: const Color(0xFF72DFCE),
+            color: const Color(0xFF0FA378),
             borderRadius: BorderRadius.circular(99),
           ),
           child: Stack(
@@ -988,7 +976,7 @@ class _LanguagePillToggle extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF0A2422),
+                    color: Colors.white,
                     letterSpacing: 0.3,
                   ),
                 ),

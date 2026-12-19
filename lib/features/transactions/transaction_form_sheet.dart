@@ -5,6 +5,8 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/fimo_app_tour.dart';
+import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
 import '../../core/widgets/sliding_pill_control.dart';
 import '../../core/widgets/unsaved_changes_guard.dart';
@@ -455,6 +457,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
 
               // Nominal
               TextFormField(
+                key: FimoTourKeys.txAmountField,
                 controller: _amountCtrl,
                 keyboardType: TextInputType.number,
                 inputFormatters: [ThousandsSeparatorInputFormatter()],
@@ -486,39 +489,44 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               const SizedBox(height: 12),
 
               // Kategori
-              DropdownButtonFormField<int>(
-                initialValue: activeCats.any((c) => c.id == _selectedCategoryId)
-                    ? _selectedCategoryId
-                    : null,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: _type == 'income'
-                      ? s.tr('Kategori Pemasukan', 'Income Category')
-                      : (_expenseSubType == 'needs'
-                          ? s.tr('Kategori Kebutuhan', 'Needs Category')
-                          : s.tr('Kategori Keinginan', 'Wants Category')),
-                  prefixIcon: const Icon(Icons.category_rounded),
-                ),
-                items: activeCats
-                    .map(
-                      (c) => DropdownMenuItem<int>(
-                        value: c.id,
-                        child: Text(
-                          c.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+              KeyedSubtree(
+                key: FimoTourKeys.txCategoryField,
+                child: FimoDropdownField<int>(
+                  initialValue:
+                      activeCats.any((c) => c.id == _selectedCategoryId)
+                          ? _selectedCategoryId
+                          : null,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: _type == 'income'
+                        ? s.tr('Kategori Pemasukan', 'Income Category')
+                        : (_expenseSubType == 'needs'
+                            ? s.tr('Kategori Kebutuhan', 'Needs Category')
+                            : s.tr('Kategori Keinginan', 'Wants Category')),
+                    prefixIcon: const Icon(Icons.category_rounded),
+                  ),
+                  items: activeCats
+                      .map(
+                        (c) => DropdownMenuItem<int>(
+                          value: c.id,
+                          child: Text(
+                            c.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (val) => setState(() => _selectedCategoryId = val),
-                validator: (val) =>
-                    val == null ? 'Pilih kategori terlebih dahulu' : null,
+                      )
+                      .toList(),
+                  onChanged: (val) => setState(() => _selectedCategoryId = val),
+                  validator: (val) =>
+                      val == null ? 'Pilih kategori terlebih dahulu' : null,
+                ),
               ),
               const SizedBox(height: 12),
 
               // Deskripsi
               TextFormField(
+                key: FimoTourKeys.txDescField,
                 controller: _descCtrl,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
@@ -536,42 +544,45 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               const SizedBox(height: 12),
 
               // Payment Method
-              DropdownButtonFormField<int>(
-                key: ValueKey('pm_dropdown_$_selectedPaymentMethodId'),
-                initialValue: balances
-                        .any((b) => b.paymentMethod.id == _selectedPaymentMethodId)
-                    ? _selectedPaymentMethodId
-                    : null,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Dompet Keuangan',
-                  prefixIcon: Icon(Icons.account_balance_wallet_rounded),
-                ),
-                items: balances
-                    .map(
-                      (b) => DropdownMenuItem<int>(
-                        value: b.paymentMethod.id,
-                        child: Text(
-                          b.totalSavingAllocated > 0 && _type == 'expense'
-                              ? '${b.paymentMethod.name} (Bebas: ${Formatters.rupiah(b.freeBalance)} • Total: ${Formatters.rupiah(b.realBalance)})'
-                              : '${b.paymentMethod.name} (Saldo: ${Formatters.rupiah(b.realBalance)})',
-                          overflow: TextOverflow.ellipsis,
+              KeyedSubtree(
+                key: FimoTourKeys.txWalletField,
+                child: FimoDropdownField<int>(
+                  key: ValueKey('pm_dropdown_$_selectedPaymentMethodId'),
+                  initialValue: balances.any(
+                          (b) => b.paymentMethod.id == _selectedPaymentMethodId)
+                      ? _selectedPaymentMethodId
+                      : null,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Dompet Keuangan',
+                    prefixIcon: Icon(Icons.account_balance_wallet_rounded),
+                  ),
+                  items: balances
+                      .map(
+                        (b) => DropdownMenuItem<int>(
+                          value: b.paymentMethod.id,
+                          child: Text(
+                            b.totalSavingAllocated > 0 && _type == 'expense'
+                                ? '${b.paymentMethod.name} (Bebas: ${Formatters.rupiah(b.freeBalance)} • Total: ${Formatters.rupiah(b.realBalance)})'
+                                : '${b.paymentMethod.name} (Saldo: ${Formatters.rupiah(b.realBalance)})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (val) {
-                  setState(() {
-                    _selectedPaymentMethodId = val;
-                    _selectedSavingGoalId = null;
-                  });
-                  if (val != null) {
-                    _loadAvailableSavings(val);
-                  }
-                },
-                validator: (val) => val == null
-                    ? 'Pilih dompet keuangan terlebih dahulu'
-                    : null,
+                      )
+                      .toList(),
+                  onChanged: (val) {
+                    setState(() {
+                      _selectedPaymentMethodId = val;
+                      _selectedSavingGoalId = null;
+                    });
+                    if (val != null) {
+                      _loadAvailableSavings(val);
+                    }
+                  },
+                  validator: (val) => val == null
+                      ? 'Pilih dompet keuangan terlebih dahulu'
+                      : null,
+                ),
               ),
 
               // Live warning box jika nominal pengeluaran melebihi saldo yang bisa dipakai
@@ -734,7 +745,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                                       horizontal: 10, vertical: 8),
                                   child: Row(
                                     children: [
-                                      const Icon(
+                                      Icon(
                                         Icons.location_on_outlined,
                                         size: 16,
                                         color: AppColors.saving,
@@ -922,7 +933,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                             ),
                           )
                         else
-                          DropdownButtonFormField<int>(
+                          FimoDropdownField<int>(
                             key: ValueKey(
                                 'saving_goal_${_selectedPaymentMethodId}_$_selectedSavingGoalId'),
                             initialValue: _availableSavings.any(
@@ -1051,17 +1062,21 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                                 'Simpan Semua ($totalToSave Data)',
                                 'Save All ($totalToSave Entries)',
                               );
-                        return FilledButton.icon(
-                          key: const Key('tx_submit_btn'),
-                          onPressed: _submitting ? null : _submit,
-                          icon: _submitting
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.check_rounded),
-                          label: Text(submitLabel),
+                        return KeyedSubtree(
+                          key: FimoTourKeys.txSaveBtn,
+                          child: FilledButton.icon(
+                            key: const Key('tx_submit_btn'),
+                            onPressed: _submitting ? null : _submit,
+                            icon: _submitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.check_rounded),
+                            label: Text(submitLabel),
+                          ),
                         );
                       },
                     ),
@@ -1586,6 +1601,8 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               );
       }
       notifyDataChanged(ref, message: feedbackMsg);
+      final tourNotifier = ref.read(appTourProvider.notifier);
+      tourNotifier.notifyActionAfterPop(FimoTourEvents.savedTransaction);
       if (mounted) Navigator.pop(context);
     } on FinanceValidationException catch (e) {
       if (mounted) {

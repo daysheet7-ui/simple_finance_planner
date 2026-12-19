@@ -387,65 +387,57 @@ class _ProUpgradeSheetContentState
     final flashRemaining = config.flashSaleRemainingAt(_now);
 
     final features = <({
-      IconData icon,
       String title,
       String freeVal,
       String proVal,
     })>[
       (
-        icon: Icons.account_balance_wallet_rounded,
         title: s.tr('Dompet Keuangan', 'Financial Wallets'),
         freeVal: s.tr(
-          'Maks. ${AppPlanLimits.freeMaxWallets} dompet',
-          'Max ${AppPlanLimits.freeMaxWallets} wallets',
+          'Maks. ${AppPlanLimits.freeMaxWallets}',
+          'Max ${AppPlanLimits.freeMaxWallets}',
         ),
         proVal: s.tr('Tak Terbatas', 'Unlimited'),
       ),
       (
-        icon: Icons.savings_rounded,
         title: s.tr('Target Tabungan', 'Saving Goals'),
         freeVal: s.tr(
-          'Maks. ${AppPlanLimits.freeMaxSavingGoals} target',
-          'Max ${AppPlanLimits.freeMaxSavingGoals} goals',
+          'Maks. ${AppPlanLimits.freeMaxSavingGoals}',
+          'Max ${AppPlanLimits.freeMaxSavingGoals}',
         ),
         proVal: s.tr('Tak Terbatas', 'Unlimited'),
       ),
       (
-        icon: Icons.style_rounded,
         title: s.tr('Desain Kartu', 'Card Designs'),
         freeVal: s.tr(
-          'Maks. ${AppPlanLimits.freeMaxCardDesigns} desain',
-          'Max ${AppPlanLimits.freeMaxCardDesigns} designs',
+          'Maks. ${AppPlanLimits.freeMaxCardDesigns}',
+          'Max ${AppPlanLimits.freeMaxCardDesigns}',
         ),
-        proVal: s.tr('Semua Desain + Galeri', 'All Designs + Gallery'),
+        proVal: s.tr('Semua + Galeri', 'All + Gallery'),
       ),
       (
-        icon: Icons.account_circle_rounded,
         title: s.tr('Foto Profil', 'Profile Photo'),
-        freeVal: s.tr('Avatar bawaan', 'Built-in avatars'),
-        proVal: s.tr('Upload Foto Sendiri', 'Upload Custom Photo'),
+        freeVal: s.tr('Avatar bawaan', 'Built-in avatar'),
+        proVal: s.tr('Upload Sendiri', 'Custom Upload'),
       ),
       (
-        icon: Icons.bar_chart_rounded,
-        title: s.tr('Grafik Terboros & Terbesar', 'Top Expense & Income Charts'),
-        freeVal: s.tr('Tidak tersedia', 'Not included'),
+        title: s.tr('Grafik Terboros & Terbesar', 'Top Expense & Income'),
+        freeVal: s.tr('Tidak ada', 'Not included'),
         proVal: s.tr('Tersedia Penuh', 'Full Access'),
       ),
       (
-        icon: Icons.shopping_bag_rounded,
-        title: s.tr('Kategori Kebutuhan (Needs)', 'Needs Categories'),
+        title: s.tr('Kategori Kebutuhan', 'Needs Categories'),
         freeVal: s.tr(
-          'Maks. ${AppPlanLimits.freeMaxNeedsCategories} kategori',
-          'Max ${AppPlanLimits.freeMaxNeedsCategories} categories',
+          'Maks. ${AppPlanLimits.freeMaxNeedsCategories}',
+          'Max ${AppPlanLimits.freeMaxNeedsCategories}',
         ),
         proVal: s.tr('Tak Terbatas', 'Unlimited'),
       ),
       (
-        icon: Icons.auto_awesome_rounded,
-        title: s.tr('Kategori Keinginan (Wants)', 'Wants Categories'),
+        title: s.tr('Kategori Keinginan', 'Wants Categories'),
         freeVal: s.tr(
-          'Maks. ${AppPlanLimits.freeMaxWantsCategories} kategori',
-          'Max ${AppPlanLimits.freeMaxWantsCategories} categories',
+          'Maks. ${AppPlanLimits.freeMaxWantsCategories}',
+          'Max ${AppPlanLimits.freeMaxWantsCategories}',
         ),
         proVal: s.tr('Tak Terbatas', 'Unlimited'),
       ),
@@ -471,14 +463,7 @@ class _ProUpgradeSheetContentState
               key: const Key('pro_upgrade_sheet_header'),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF0A4F3B),
-                    Color(0xFF0F9D75),
-                  ],
-                ),
+                gradient: AppColors.proHeaderGradient(context),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Column(
@@ -998,12 +983,11 @@ class _ProUpgradeSheetContentState
             ],
 
             const SizedBox(height: 14),
-            // Tabel perbandingan Free vs Pro
+            // Tabel perbandingan Free vs Pro (bersih tanpa ikon berlebih, warna kolom kontras)
             Container(
+              key: const Key('pro_comparison_table'),
               decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.darkSurfaceElevated
-                    : AppColors.skySoftCard,
+                color: isDark ? AppColors.darkSurface : Colors.white,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
@@ -1012,42 +996,80 @@ class _ProUpgradeSheetContentState
               clipBehavior: Clip.antiAlias,
               child: Column(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 9,
-                    ),
-                    color: isDark ? AppColors.darkSurface : AppColors.skyTint,
+                  IntrinsicHeight(
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
-                          flex: 42,
-                          child: Text(
-                            s.tr('Fitur', 'Feature'),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+                          flex: 44,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            color: isDark
+                                ? AppColors.darkSurfaceElevated
+                                : const Color(0xFFF4F7F6),
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              s.tr('Fitur', 'Feature'),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 11.5,
+                                color: theme.colorScheme.onSurface,
+                              ),
                             ),
                           ),
                         ),
                         Expanded(
-                          flex: 28,
-                          child: Text(
-                            'Free',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: theme.colorScheme.onSurfaceVariant,
+                          flex: 26,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkSurface
+                                  : Colors.white,
+                              border: Border(
+                                left: BorderSide(
+                                  color: theme.dividerColor
+                                      .withValues(alpha: 0.45),
+                                  width: 0.8,
+                                ),
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              'Free',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 11.5,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ),
                         Expanded(
                           flex: 30,
-                          child: Text(
-                            'Pro',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 10,
+                            ),
+                            color: AppColors.primary,
+                            alignment: Alignment.center,
+                            child: const Text(
+                              'Pro',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 11.5,
+                                color: Colors.white,
+                                letterSpacing: 0.3,
+                              ),
                             ),
                           ),
                         ),
@@ -1057,72 +1079,101 @@ class _ProUpgradeSheetContentState
                   ...features.asMap().entries.map((entry) {
                     final i = entry.key;
                     final f = entry.value;
+                    final dividerSide = BorderSide(
+                      color: theme.dividerColor.withValues(alpha: 0.45),
+                      width: 0.7,
+                    );
                     return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
-                      ),
                       decoration: BoxDecoration(
-                        border: i == features.length - 1
-                            ? null
-                            : Border(
-                                bottom: BorderSide(
-                                  color: theme.dividerColor
-                                      .withValues(alpha: 0.45),
-                                  width: 0.7,
-                                ),
-                              ),
+                        border: Border(
+                          top: dividerSide,
+                        ),
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            flex: 42,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  f.icon,
-                                  size: 15,
-                                  color: theme.colorScheme.primary,
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              flex: 44,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
                                 ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    f.title,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 11.5,
-                                    ),
+                                color: isDark
+                                    ? AppColors.darkSurfaceElevated
+                                        .withValues(alpha: i.isEven ? 0.55 : 0.35)
+                                    : (i.isEven
+                                        ? const Color(0xFFF9FBFA)
+                                        : const Color(0xFFF4F7F6)),
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  f.title,
+                                  textAlign: TextAlign.left,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11.5,
+                                    height: 1.25,
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            flex: 28,
-                            child: Text(
-                              f.freeVal,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                                fontSize: 10.5,
                               ),
                             ),
-                          ),
-                          Expanded(
-                            flex: 30,
-                            child: Text(
-                              f.proVal,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: isDark
-                                    ? AppColors.primaryLight
-                                    : AppColors.primary,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 10.5,
+                            Expanded(
+                              flex: 26,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? AppColors.darkSurface
+                                      : Colors.white,
+                                  border: Border(left: dividerSide),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  f.freeVal,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 11,
+                                    height: 1.25,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                            Expanded(
+                              flex: 30,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? AppColors.primary.withValues(alpha: 0.18)
+                                      : AppColors.skyTint,
+                                  border: Border(left: dividerSide),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  f.proVal,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: isDark
+                                        ? AppColors.primaryLight
+                                        : AppColors.primaryDeep,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   }),

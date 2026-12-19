@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5039,
-  "latest_sub_version": "0010",
-  "release_date": "2026-12-19",
+  "latest_build_number": 5040,
+  "latest_sub_version": "0011",
+  "release_date": "2026-12-20",
   "force_update": false,
   "changelog": [
-    "ID perangkat anonim kini persisten berbasis SHA-256 ANDROID_ID — 1 HP tetap terhitung 1 perangkat meskipun aplikasi di-uninstall lalu install ulang atau hapus data",
-    "Auto-sinkron status lisensi Pro saat online: bila kode lisensi dicabut (Revoke) oleh admin di wms.daysheet.id, perangkat otomatis kembali ke paket Free (tetap 100% aman saat offline)",
-    "Notifikasi unduhan selesai Android + auto-simpan Kode Lisensi ke Download/fimo by daysheet/Kode Lisensi/"
+    "Baru! Tour Aplikasi interaktif 29 langkah (Dompet, Pemasukan, Anggaran, Tabungan, Pengeluaran -> Progres Budget realtime) + animasi Selamat Datang & mini-tour fitur tambahan",
+    "Tema Aplikasi baru Ocean Mint & Neon Wave (masing-masing mode Terang & Gelap) dengan ikon & warna dinamis",
+    "Dropdown modern menempel rapi di bawah kolom (scrollable), tabel perbandingan Free vs Pro lebih bersih, tombol mata hanya menyembunyikan saldo dompet, serta tautan Grup Komunitas WhatsApp di Profil"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

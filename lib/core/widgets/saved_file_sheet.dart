@@ -88,7 +88,7 @@ Future<void> showSavedFileResultSheet(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.folder_rounded,
                     size: 18,
                     color: AppColors.primary,

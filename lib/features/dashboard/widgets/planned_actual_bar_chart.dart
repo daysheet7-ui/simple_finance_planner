@@ -31,9 +31,9 @@ class PlannedActualBarChart extends ConsumerWidget {
   final bool hideBalances;
   final VoidCallback? onManageBudgetTap;
 
-  // Warna persis dari gradasi biru-hijau "Semua Dompet Keuangan" (AppColors.brandRight & brandMid)
-  static const Color _plannedColor = AppColors.brandRight; // #0EA5E9 Biru Cerah
-  static const Color _actualColor = AppColors.brandMid; // #10B981 Hijau Emerald
+  // Warna adaptif sesuai palet tema aktif (Ocean Mint / Neon Wave)
+  static Color get _plannedColor => AppColors.brandRight;
+  static Color get _actualColor => AppColors.brandMid;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -82,7 +82,7 @@ class PlannedActualBarChart extends ConsumerWidget {
                   color: _plannedColor.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.align_horizontal_left_rounded,
                   size: 17,
                   color: _plannedColor,

@@ -6,6 +6,8 @@ import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/fimo_app_tour.dart';
+import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../core/widgets/unsaved_changes_guard.dart';
@@ -549,6 +551,7 @@ class BudgetScreen extends ConsumerWidget {
         .toList();
 
     return Card(
+      key: subType == 'needs' ? FimoTourKeys.budgetSummaryCard : null,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -614,6 +617,9 @@ class BudgetScreen extends ConsumerWidget {
                   const SizedBox(width: 4),
                 ],
                 Material(
+                  key: subType == 'needs'
+                      ? FimoTourKeys.budgetAddNeedsBtn
+                      : null,
                   color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(18),
                   child: InkWell(
@@ -807,25 +813,7 @@ class BudgetScreen extends ConsumerWidget {
     );
   }
 
-  static const _needsPresets = [
-    ('Transportasi', 'transport', 0xFF0EA5E9),
-    ('Kostan', 'home', 0xFF10B981),
-    ('Personal', 'favorite', 0xFF8B5CF6),
-    ('Kuota', 'bolt', 0xFFF59E0B),
-    ('Listrik', 'bolt', 0xFF06B6D4),
-    ('Makan & Minum', 'food', 0xFF0D9488),
-    ('Kesehatan', 'health', 0xFFEF4444),
-  ];
-
-  static const _wantsPresets = [
-    ('Nongkrong & Kopi', 'coffee', 0xFFF59E0B),
-    ('Hiburan', 'movie', 0xFFEC4899),
-    ('Belanja Pribadi', 'shopping', 0xFFD97706),
-    ('Hobi & Game', 'game', 0xFFEF4444),
-    ('Travel', 'flight', 0xFF8B5CF6),
-  ];
-
-  /// Modal tambah/ubah 1 budget kategori cepat (dengan chip preset Transportasi, Kostan, Personal, Kuota, Listrik)
+  /// Modal tambah/ubah 1 budget kategori cepat dengan dropdown kategori asli dari database
   Future<void> _openQuickAddCategoryBudget(
     BuildContext context,
     WidgetRef ref, {
@@ -847,7 +835,6 @@ class BudgetScreen extends ConsumerWidget {
     var selectedColor = editingItem?.category.colorHex ??
         (subType == 'needs' ? 0xFF0EA5E9 : 0xFFF59E0B);
 
-    final presets = subType == 'needs' ? _needsPresets : _wantsPresets;
     final accent = subType == 'needs' ? AppColors.needs : AppColors.wants;
     final initialName = (editingItem?.category.name ?? '').trim();
     final initialAmount = editingItem?.allocatedAmount ?? 0;
@@ -858,7 +845,7 @@ class BudgetScreen extends ConsumerWidget {
       showDragHandle: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final s = ref.read(appStringsProvider);
           bool hasQuickBudgetChanges() {
             final curName = nameCtrl.text.trim();
             final curAmt = Formatters.parseRupiah(amountCtrl.text);
@@ -961,6 +948,8 @@ class BudgetScreen extends ConsumerWidget {
                     'Budget "$catName" (${Formatters.rupiah(nominal)}) saved',
                   ),
             );
+            final tourNotifier = ref.read(appTourProvider.notifier);
+            tourNotifier.notifyActionAfterPop(FimoTourEvents.savedBudget);
             if (ctx.mounted) Navigator.pop(ctx);
           }
 
@@ -992,63 +981,75 @@ class BudgetScreen extends ConsumerWidget {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  if (editingItem == null) ...[
+                  if (editingItem == null && allGroupItems.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      'Pilihan cepat:',
-                      style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 7,
-                      runSpacing: 7,
-                      children: presets.map((preset) {
-                        final isSelected = nameCtrl.text.trim().toLowerCase() ==
-                            preset.$1.toLowerCase();
-                        final chipColor = Color(preset.$3);
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onTap: () {
-                            setSheetState(() {
-                              nameCtrl.text = preset.$1;
-                              selectedIcon = preset.$2;
-                              selectedColor = preset.$3;
-                            });
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? chipColor
-                                  : chipColor.withValues(
-                                      alpha: isDark ? 0.22 : 0.13,
+                    FimoDropdownField<int>(
+                      key: const Key('budget_quick_category_dropdown'),
+                      value: allGroupItems
+                          .where(
+                            (item) =>
+                                item.category.name.trim().toLowerCase() ==
+                                nameCtrl.text.trim().toLowerCase(),
+                          )
+                          .firstOrNull
+                          ?.category
+                          .id,
+                      hint: Text(
+                        s.tr(
+                          'Pilih dari kategori yang tersedia...',
+                          'Pick from existing categories...',
+                        ),
+                      ),
+                      decoration: InputDecoration(
+                        labelText: s.tr(
+                          'Pilihan Cepat Kategori',
+                          'Quick Pick Category',
+                        ),
+                        prefixIcon: const Icon(Icons.category_outlined),
+                      ),
+                      items: allGroupItems
+                          .map(
+                            (item) => DropdownMenuItem<int>(
+                              value: item.category.id,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconCatalog.buildIcon(
+                                    item.category.iconName,
+                                    size: 17,
+                                    color: Color(item.category.colorHex),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      item.category.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: chipColor.withValues(
-                                  alpha: isSelected ? 1.0 : 0.35,
-                                ),
+                                  ),
+                                ],
                               ),
                             ),
-                            child: Text(
-                              preset.$1,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: isSelected
-                                    ? Colors.white
-                                    : (isDark ? Colors.white : chipColor),
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
+                          )
+                          .toList(),
+                      onChanged: (catId) {
+                        if (catId == null) return;
+                        final picked = allGroupItems
+                            .where((i) => i.category.id == catId)
+                            .firstOrNull;
+                        if (picked == null) return;
+                        setSheetState(() {
+                          nameCtrl.text = picked.category.name;
+                          selectedIcon = picked.category.iconName;
+                          selectedColor = picked.category.colorHex;
+                          if (picked.allocatedAmount > 0 &&
+                              amountCtrl.text.trim().isEmpty) {
+                            amountCtrl.text = Formatters.plainNumber(
+                              picked.allocatedAmount,
+                            );
+                          }
+                        });
+                      },
                     ),
                   ],
                   const SizedBox(height: 14),

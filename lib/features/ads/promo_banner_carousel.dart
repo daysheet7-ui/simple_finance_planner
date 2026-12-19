@@ -453,7 +453,7 @@ Future<void> showPromoAdDetailSheet(
                     ),
                     child: Text(
                       ad.badge!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.primary,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,

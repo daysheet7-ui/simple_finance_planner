@@ -568,7 +568,7 @@ Future<void> showEditProfileSheet(
                                   Container(
                                     width: 18,
                                     height: 18,
-                                    decoration: const BoxDecoration(
+                                    decoration: BoxDecoration(
                                       color: AppColors.primary,
                                       shape: BoxShape.circle,
                                     ),

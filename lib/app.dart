@@ -12,6 +12,7 @@ import 'core/l10n/app_strings.dart';
 import 'core/preview/preview_wrapper.dart';
 import 'core/responsive/responsive_layout.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/fimo_app_tour.dart';
 import 'core/widgets/fimo_logo_loader.dart';
 import 'core/widgets/fimo_splash_overlay.dart';
 import 'core/widgets/modern_bottom_nav_bar.dart';
@@ -43,12 +44,16 @@ class SimpleFinancialPlannerApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final themePalette = ref.watch(appThemePaletteProvider);
+    AppColors.setPalette(themePalette);
     final appStrings = ref.watch(appStringsProvider);
     return MaterialApp(
+      navigatorKey: fimoRootNavigatorKey,
+      navigatorObservers: [fimoTourNavigatorObserver],
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(palette: themePalette),
+      darkTheme: AppTheme.dark(palette: themePalette),
       themeMode: themeMode,
       themeAnimationDuration: Duration.zero,
       locale: appStrings.locale,
@@ -90,7 +95,15 @@ class SimpleFinancialPlannerApp extends ConsumerWidget {
           },
           child: MediaQuery(
             data: mq.copyWith(textScaler: clampedScaler),
-            child: child ?? const SizedBox.shrink(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                child ?? const SizedBox.shrink(),
+                const Positioned.fill(
+                  child: FimoAppTourOverlay(),
+                ),
+              ],
+            ),
           ),
         );
         return applyWebPreviewAppBuilder(context, wrapped);
@@ -431,7 +444,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
                         subtitle: ref
                             .read(appStringsProvider)
                             .tr('Setor / Tarik / Pindah', 'Deposit / Withdraw / Move'),
-                        iconWidget: const RoosterBankIcon(
+                        iconWidget: RoosterBankIcon(
                           color: AppColors.saving,
                           size: 22,
                         ),
@@ -485,7 +498,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
                   subtitle: ref
                       .read(appStringsProvider)
                       .tr('Unduh PDF / Excel', 'Download PDF / Excel'),
-                  iconWidget: const Icon(
+                  iconWidget: Icon(
                     Icons.receipt_long_rounded,
                     color: AppColors.primary,
                     size: 22,
@@ -693,7 +706,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
                       ),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Catat',
                       style: TextStyle(
                         fontSize: 10.5,
@@ -760,7 +773,13 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
               : OnboardingScreen(
                   key: const ValueKey<String>('first_launch_onboarding'),
                   isActive: !_showSplash,
-                  onCompleted: () {},
+                  onCompleted: () {
+                    unawaited(
+                      ref
+                          .read(appTourProvider.notifier)
+                          .offerAfterOnboarding(),
+                    );
+                  },
                 ),
         ),
         if (onboardingDone)

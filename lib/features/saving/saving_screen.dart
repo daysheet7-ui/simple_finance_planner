@@ -6,6 +6,8 @@ import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/fimo_app_tour.dart';
+import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
@@ -70,8 +72,10 @@ class SavingScreen extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(right: 10),
-            child: FilledButton.tonalIcon(
-              key: const Key('saving_add_goal_appbar_btn'),
+            child: KeyedSubtree(
+              key: FimoTourKeys.savingNewGoalBtn,
+              child: FilledButton.tonalIcon(
+                key: const Key('saving_add_goal_appbar_btn'),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary.withValues(alpha: 0.12),
                 foregroundColor: AppColors.primary,
@@ -88,6 +92,7 @@ class SavingScreen extends ConsumerWidget {
                 style:
                     const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
               ),
+              ),
             ),
           ),
         ],
@@ -96,22 +101,25 @@ class SavingScreen extends ConsumerWidget {
         padding: EdgeInsets.only(
           bottom: ResponsiveLayout.isTabletOrLarger(context) ? 0 : 4,
         ),
-        child: _ExpandableMiniActionFab(
-          actions: [
-            _MiniFabAction(
-              label: s.tr('Tarik Dana', 'Withdraw'),
-              icon: Icons.output_rounded,
-              color: AppColors.warning,
-              onTap: () => _openWithdrawForm(context, ref),
-            ),
-            _MiniFabAction(
-              label: s.tr('Setor Tabungan', 'Deposit Savings'),
-              icon: Icons.savings_rounded,
-              iconWidget: const RoosterBankIcon(color: Colors.white, size: 18),
-              color: AppColors.primary,
-              onTap: () => _openSavingEntryForm(context, ref),
-            ),
-          ],
+        child: KeyedSubtree(
+          key: FimoTourKeys.savingAddFab,
+          child: _ExpandableMiniActionFab(
+            actions: [
+              _MiniFabAction(
+                label: s.tr('Tarik Dana', 'Withdraw'),
+                icon: Icons.output_rounded,
+                color: AppColors.warning,
+                onTap: () => _openWithdrawForm(context, ref),
+              ),
+              _MiniFabAction(
+                label: s.tr('Setor Tabungan', 'Deposit Savings'),
+                icon: Icons.savings_rounded,
+                iconWidget: const RoosterBankIcon(color: Colors.white, size: 18),
+                color: AppColors.primary,
+                onTap: () => _openSavingEntryForm(context, ref),
+              ),
+            ],
+          ),
         ),
       ),
       body: RefreshIndicator(
@@ -698,6 +706,8 @@ class SavingScreen extends ConsumerWidget {
                         : 'Savings goal updated',
                   ),
             );
+            final tourNotifier = ref.read(appTourProvider.notifier);
+            tourNotifier.notifyActionAfterPop(FimoTourEvents.savedSavingGoal);
             if (ctx.mounted) Navigator.pop(ctx);
           }
 
@@ -928,6 +938,9 @@ class SavingScreen extends ConsumerWidget {
                           : 'Savings record updated',
                     ),
               );
+              final tourNotifier = ref.read(appTourProvider.notifier);
+              tourNotifier
+                  .notifyActionAfterPop(FimoTourEvents.savedSavingDeposit);
               if (ctx.mounted) Navigator.pop(ctx);
             } on FinanceValidationException catch (e) {
               if (ctx.mounted) {
@@ -1002,7 +1015,7 @@ class SavingScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
+                    FimoDropdownField<int>(
                       initialValue: goals.any((g) => g.id == selectedGoalId)
                           ? selectedGoalId
                           : goals.first.id,
@@ -1051,7 +1064,7 @@ class SavingScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
+                    FimoDropdownField<int>(
                       initialValue: balances
                               .any((b) => b.paymentMethod.id == selectedPmId)
                           ? selectedPmId
@@ -1360,7 +1373,7 @@ class SavingScreen extends ConsumerWidget {
                       children: [
                         // Tujuan Saldo Bebas (khusus Mode 2: Ke Saldo Bebas)
                         if (!deductsRealBalance) ...[
-                          DropdownButtonFormField<int?>(
+                          FimoDropdownField<int?>(
                             initialValue: destinationPaymentMethodId,
                             isExpanded: true,
                             decoration: const InputDecoration(
@@ -1417,7 +1430,7 @@ class SavingScreen extends ConsumerWidget {
                         const SizedBox(height: 12),
 
                         // Pilih Target Saving
-                        DropdownButtonFormField<int>(
+                        FimoDropdownField<int>(
                           initialValue: selectedGoalId,
                           isExpanded: true,
                           decoration: const InputDecoration(
@@ -1553,7 +1566,7 @@ class SavingScreen extends ConsumerWidget {
                                     ),
                                     subtitle: Text(
                                       'Tersedia: ${Formatters.rupiah(split.amount)}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         color: AppColors.saving,
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -1857,7 +1870,7 @@ class SavingScreen extends ConsumerWidget {
                     const SizedBox(height: 12),
 
                     // Pilih Target Saving
-                    DropdownButtonFormField<int>(
+                    FimoDropdownField<int>(
                       initialValue: selectedGoalId,
                       isExpanded: true,
                       decoration: const InputDecoration(
@@ -1890,7 +1903,7 @@ class SavingScreen extends ConsumerWidget {
                     const SizedBox(height: 12),
 
                     // Dari Payment Method
-                    DropdownButtonFormField<int>(
+                    FimoDropdownField<int>(
                       key: ValueKey('from_${selectedGoalId}_$fromMethodId'),
                       initialValue: fromMethodId,
                       isExpanded: true,
@@ -1916,7 +1929,7 @@ class SavingScreen extends ConsumerWidget {
                     const SizedBox(height: 12),
 
                     // Ke Payment Method Tujuan
-                    DropdownButtonFormField<int>(
+                    FimoDropdownField<int>(
                       key: ValueKey('to_${fromMethodId}_$toMethodId'),
                       initialValue: toMethodId,
                       isExpanded: true,
@@ -2566,14 +2579,14 @@ class _ExpandableMiniActionFabState extends State<_ExpandableMiniActionFab> {
                     border: Border.all(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.22)
-                          : const Color(0xFFB0E4D2),
+                          : AppColors.lightBorder,
                       width: 1.5,
                     ),
                     boxShadow: [
                       BoxShadow(
                         color: isDark
                             ? Colors.black.withValues(alpha: 0.42)
-                            : const Color(0xFF064E3B).withValues(alpha: 0.22),
+                            : AppColors.primaryDeep.withValues(alpha: 0.22),
                         blurRadius: 14,
                         offset: const Offset(0, 5),
                       ),
@@ -2585,7 +2598,7 @@ class _ExpandableMiniActionFabState extends State<_ExpandableMiniActionFab> {
                     child: Icon(
                       Icons.add_rounded,
                       color: isDark
-                          ? const Color(0xFF052019)
+                          ? Theme.of(ctx).colorScheme.onPrimary
                           : AppColors.primaryDeep,
                       size: 27,
                     ),

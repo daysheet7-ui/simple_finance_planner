@@ -221,7 +221,7 @@ class FimoActionPulseToast extends StatelessWidget {
     ]).animate(controller);
 
     final (IconData icon, Color accentColor) = switch (type) {
-      ActionFeedbackType.success => (Icons.check_rounded, AppColors.income),
+      ActionFeedbackType.success => (Icons.check_rounded, AppColors.primary),
       ActionFeedbackType.deleted => (
           Icons.delete_outline_rounded,
           AppColors.expense
@@ -230,12 +230,10 @@ class FimoActionPulseToast extends StatelessWidget {
       ActionFeedbackType.error => (Icons.error_outline_rounded, AppColors.expense),
     };
 
-    final pillBg = isDark
-        ? const Color(0xFF0E2930)
-        : Colors.white;
+    final pillBg = isDark ? AppColors.darkSurface : Colors.white;
     final textColor = isDark
         ? Colors.white
-        : const Color(0xFF0E2A24);
+        : Theme.of(context).colorScheme.onSurface;
     final borderColor = accentColor.withValues(alpha: isDark ? 0.45 : 0.30);
 
     return IgnorePointer(

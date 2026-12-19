@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config/app_plan.dart';
@@ -16,6 +17,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
+import '../../core/widgets/fimo_app_tour.dart';
+import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/payment_bank_card.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
@@ -43,6 +46,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
   late DateTime _exportStart;
   late DateTime _exportEnd;
   bool _busyExport = false;
@@ -51,6 +55,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _pkgVersion = '1.1.0';
   int _pkgBuildNumber = 5030;
   String _installId = '-';
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
 
   String _formattedVersionLabel(AppStrings s) => AppConfig.formatFullVersion(
         _pkgVersion,
@@ -82,8 +92,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final themeMode = ref.watch(themeModeProvider);
+    final themePalette = ref.watch(appThemePaletteProvider);
     final appLang = ref.watch(appLanguageProvider);
     final s = ref.watch(appStringsProvider);
+    FimoTourActions.openManageWallets = () {
+      if (!mounted) return;
+      ref
+          .read(appTourProvider.notifier)
+          .notifyAction(FimoTourEvents.openedManageWallets);
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => const _PaymentMethodsManagerPage(),
+        ),
+      );
+    };
     final performanceMode = ref.watch(performanceModeProvider);
     final effectiveLowEnd = ref.watch(effectiveLowEndModeProvider);
     final userProfile = ref.watch(userProfileProvider);
@@ -116,6 +139,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: ListView(
+        controller: _scrollCtrl,
         key: const PageStorageKey<String>('settings_list_scroll'),
         physics: const ClampingScrollPhysics(),
         cacheExtent: 650,
@@ -280,13 +304,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               key: const Key('settings_plan_card'),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                gradient: isPro
-                    ? const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFF0A4F3B), Color(0xFF0D7C5F)],
-                      )
-                    : null,
+                gradient: isPro ? AppColors.proHeaderGradient(context) : null,
                 color: isPro
                     ? null
                     : (isDark ? AppColors.darkSurface : Colors.white),
@@ -304,26 +322,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          gradient: isPro
-                              ? const LinearGradient(
-                                  colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
-                                )
-                              : AppColors.brandGradient(context),
-                          borderRadius: BorderRadius.circular(13),
+                      if (isPro) ...[
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                            ),
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: const Icon(
+                            Icons.workspace_premium_rounded,
+                            color: Colors.white,
+                            size: 21,
+                          ),
                         ),
-                        child: Icon(
-                          isPro
-                              ? Icons.workspace_premium_rounded
-                              : Icons.auto_awesome_rounded,
-                          color: Colors.white,
-                          size: 21,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
+                        const SizedBox(width: 12),
+                      ],
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -542,13 +558,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ),
                                 Expanded(
                                   child: InkWell(
-                                    onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const _PaymentMethodsManagerPage(),
-                                      ),
-                                    ),
+                                    key: FimoTourKeys.manageWalletsTile,
+                                    onTap: () {
+                                      ref
+                                          .read(appTourProvider.notifier)
+                                          .notifyAction(
+                                            FimoTourEvents.openedManageWallets,
+                                          );
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const _PaymentMethodsManagerPage(),
+                                        ),
+                                      );
+                                    },
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 10,
@@ -696,6 +720,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         child: Column(
                           children: [
                             ListTile(
+                              key: FimoTourKeys.manageWalletsTile,
                               leading: _SettingsIconBadge(
                                 icon: Icons.account_balance_wallet_rounded,
                                 color: AppColors.primary,
@@ -712,13 +737,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 style: itemSubtitleStyle,
                               ),
                               trailing: const Icon(Icons.chevron_right_rounded),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      const _PaymentMethodsManagerPage(),
-                                ),
-                              ),
+                              onTap: () {
+                                ref
+                                    .read(appTourProvider.notifier)
+                                    .notifyAction(
+                                      FimoTourEvents.openedManageWallets,
+                                    );
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        const _PaymentMethodsManagerPage(),
+                                  ),
+                                );
+                              },
                             ),
                             const Divider(),
                             ListTile(
@@ -883,7 +915,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ListTile(
                         leading: _SettingsIconBadge(
                           icon: Icons.backup_rounded,
-                          color: AppColors.income,
+                          color: AppColors.brandMid,
                         ),
                         title: Text(
                           s.tr(
@@ -1007,7 +1039,72 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               style: itemTitleStyle,
                             ),
                             const SizedBox(height: 8),
+                            FimoDropdownField<AppThemePalette>(
+                              key: const Key('settings_theme_palette_dropdown'),
+                              value: themePalette,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                prefixIcon: Icon(
+                                  Icons.palette_rounded,
+                                  size: 19,
+                                  color: isDark
+                                      ? AppColors.primaryLight
+                                      : AppColors.primary,
+                                ),
+                              ),
+                              items: const [
+                                DropdownMenuItem<AppThemePalette>(
+                                  value: AppThemePalette.oceanMint,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _ThemeSwatchDot(
+                                        colors: [
+                                          Color(0xFF34D399),
+                                          Color(0xFF0EA5E9),
+                                        ],
+                                      ),
+                                      SizedBox(width: 9),
+                                      Text('Ocean Mint'),
+                                    ],
+                                  ),
+                                ),
+                                DropdownMenuItem<AppThemePalette>(
+                                  value: AppThemePalette.neonWave,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _ThemeSwatchDot(
+                                        colors: [
+                                          Color(0xFF3B82F6),
+                                          Color(0xFF8B5CF6),
+                                        ],
+                                      ),
+                                      SizedBox(width: 9),
+                                      Text('Neon Wave'),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              onChanged: (palette) {
+                                if (palette == null) return;
+                                ref
+                                    .read(appThemePaletteProvider.notifier)
+                                    .setPalette(palette);
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              s.tr('Mode Tema', 'Theme Mode'),
+                              style: itemTitleStyle,
+                            ),
+                            const SizedBox(height: 8),
                             SlidingPillControl<ThemeMode>(
+                              key: const Key('settings_theme_mode_control'),
                               selectedValue: themeMode == ThemeMode.dark
                                   ? ThemeMode.dark
                                   : ThemeMode.light,
@@ -1083,7 +1180,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       const Divider(),
                       ListTile(
-                        leading: const Icon(Icons.system_update_rounded,
+                        leading: Icon(Icons.system_update_rounded,
                             color: AppColors.primary),
                         title: Text(
                           s.tr('Cek Pembaruan Versi', 'Check App Update'),
@@ -1108,7 +1205,73 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       const Divider(),
                       ListTile(
-                        leading: const Icon(Icons.shield_outlined),
+                        key: const Key('settings_start_tour_tile'),
+                        leading: Icon(
+                          Icons.explore_rounded,
+                          color: isDark
+                              ? AppColors.primaryLight
+                              : AppColors.primary,
+                        ),
+                        title: Text(
+                          s.tr(
+                            'Tour & Panduan Aplikasi',
+                            'App Tour & Guide',
+                          ),
+                          style: itemTitleStyle,
+                        ),
+                        subtitle: Text(
+                          s.tr(
+                            'Lihat panduan interaktif fitur fimo langkah demi langkah',
+                            'View interactive step-by-step guide of fimo features',
+                          ),
+                          style: itemSubtitleStyle,
+                        ),
+                        trailing: const Icon(
+                          Icons.play_arrow_rounded,
+                          size: 20,
+                        ),
+                        onTap: () {
+                          if (_scrollCtrl.hasClients) {
+                            _scrollCtrl.jumpTo(0);
+                          }
+                          ref.read(appTourProvider.notifier).startTour();
+                        },
+                      ),
+                      const Divider(),
+                      ListTile(
+                        key: const Key('settings_whatsapp_group_tile'),
+                        leading: Icon(
+                          Icons.groups_rounded,
+                          color: AppColors.primary,
+                        ),
+                        title: Text(
+                          s.tr(
+                            'Gabung Grup Komunitas',
+                            'Join Community Group',
+                          ),
+                          style: itemTitleStyle,
+                        ),
+                        subtitle: Text(
+                          s.tr(
+                            'Diskusi, saran fitur & info update terbaru di WhatsApp',
+                            'Discussions, feature requests & latest updates on WhatsApp',
+                          ),
+                          style: itemSubtitleStyle,
+                        ),
+                        trailing: const Icon(
+                          Icons.open_in_new_rounded,
+                          size: 18,
+                        ),
+                        onTap: _openCommunityGroup,
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: Icon(
+                          Icons.shield_outlined,
+                          color: isDark
+                              ? AppColors.primaryLight
+                              : AppColors.primary,
+                        ),
                         title: Text(
                           s.tr(
                             'Privasi & Penyimpanan Lokal',
@@ -1135,6 +1298,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _openCommunityGroup() async {
+    final s = ref.read(appStringsProvider);
+    final uri = Uri.parse(
+      'https://chat.whatsapp.com/I13e8CczIdE1hHWrjjcVnY',
+    );
+    final launched = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!launched && mounted) {
+      showActionFeedback(
+        ref,
+        s.tr(
+          'Tidak dapat membuka tautan grup WhatsApp',
+          'Could not open WhatsApp group link',
+        ),
+        type: ActionFeedbackType.error,
+      );
+    }
   }
 
   Future<void> _exportExcel() async {
@@ -1379,12 +1563,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
       await ref.read(pinnedHomeAccountIdsProvider.notifier).setPinnedIds(null);
       await ref.read(appPlanProvider.notifier).setPlanTier(AppPlanTier.free);
+      // Kembalikan tema, mode, bahasa, dan tab aktif ke default awal (Ocean Mint Terang)
+      await ref
+          .read(appThemePaletteProvider.notifier)
+          .setPalette(AppThemePalette.oceanMint);
+      await ref.read(themeModeProvider.notifier).setThemeMode(ThemeMode.light);
+      await ref.read(appLanguageProvider.notifier).setLanguage(AppLanguage.id);
+      ref.read(selectedNavIndexProvider.notifier).state = 0;
       ref.read(hideBalancesProvider.notifier).state = false;
       ref.read(dashboardFilterProvider.notifier).state =
           DashboardFilter.initial();
       notifyDataChanged(ref, silent: true);
 
-      // Kembalikan ke Welcome Splash + Onboarding secara langsung!
+      // Kembalikan ke Welcome Splash + Onboarding & tawarkan Tour lagi saat selesai!
+      await ref.read(appTourProvider.notifier).resetForFreshStart();
       await ref.read(onboardingCompletedProvider.notifier).resetForFreshStart();
     } catch (e) {
       if (mounted) {
@@ -1584,7 +1776,7 @@ class _InAppUpdateDialogState extends ConsumerState<_InAppUpdateDialog> {
                 color: AppColors.primary.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(11),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.system_update_rounded,
                 color: AppColors.primary,
                 size: 20,
@@ -1876,17 +2068,39 @@ class _SectionHeader extends StatelessWidget {
                   ? Colors.white
                   : (isDark
                       ? AppColors.primaryLight
-                      : const Color(0xFF0A5C44)),
+                      : AppColors.primaryDeep),
               shadows: onDarkBackdrop
-                  ? const [
+                  ? [
                       Shadow(
-                        color: Color(0x30064E3B),
+                        color: AppColors.primaryDeep.withValues(alpha: 0.25),
                         blurRadius: 4,
-                        offset: Offset(0, 1),
+                        offset: const Offset(0, 1),
                       ),
                     ]
                   : null,
             ),
+      ),
+    );
+  }
+}
+
+class _ThemeSwatchDot extends StatelessWidget {
+  const _ThemeSwatchDot({required this.colors});
+
+  final List<Color> colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 14,
+      height: 14,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colors,
+        ),
       ),
     );
   }
@@ -1926,30 +2140,40 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('wallets_add_fab'),
-        onPressed: () {
-          if (!AppPlanLimits.canAddWallet(activeWalletCount, isPro: isPro)) {
-            showProUpgradeSheet(
-              context,
-              ref,
-              reason: s.tr(
-                'Paket Free maksimal ${AppPlanLimits.freeMaxWallets} dompet keuangan (bebas mix tipe). Upgrade ke fimo Pro untuk menambah dompet tanpa batas.',
-                'Free plan allows up to ${AppPlanLimits.freeMaxWallets} wallets of any type. Upgrade to fimo Pro for unlimited wallets.',
+      floatingActionButton: KeyedSubtree(
+        key: FimoTourKeys.addWalletBtn,
+        child: Builder(
+          builder: (fabCtx) {
+            void triggerAddWallet() {
+              if (!AppPlanLimits.canAddWallet(activeWalletCount, isPro: isPro)) {
+                showProUpgradeSheet(
+                  fabCtx,
+                  ref,
+                  reason: s.tr(
+                    'Paket Free maksimal ${AppPlanLimits.freeMaxWallets} dompet keuangan (bebas mix tipe). Upgrade ke fimo Pro untuk menambah dompet tanpa batas.',
+                    'Free plan allows up to ${AppPlanLimits.freeMaxWallets} wallets of any type. Upgrade to fimo Pro for unlimited wallets.',
+                  ),
+                );
+                return;
+              }
+              _openPaymentMethodForm(fabCtx, ref);
+            }
+
+            FimoTourActions.openAddWalletForm = triggerAddWallet;
+            return FloatingActionButton.extended(
+              key: const Key('wallets_add_fab'),
+              onPressed: triggerAddWallet,
+              icon: const Icon(Icons.add_card_rounded),
+              label: Text(
+                !isPro && activeWalletCount >= AppPlanLimits.freeMaxWallets
+                    ? s.tr(
+                        'Dompet Penuh (${AppPlanLimits.freeMaxWallets}/${AppPlanLimits.freeMaxWallets})',
+                        'Limit Reached (${AppPlanLimits.freeMaxWallets}/${AppPlanLimits.freeMaxWallets})',
+                      )
+                    : s.tr('Tambah Kartu', 'Add Wallet'),
               ),
             );
-            return;
-          }
-          _openPaymentMethodForm(context, ref);
-        },
-        icon: const Icon(Icons.add_card_rounded),
-        label: Text(
-          !isPro && activeWalletCount >= AppPlanLimits.freeMaxWallets
-              ? s.tr(
-                  'Dompet Penuh (${AppPlanLimits.freeMaxWallets}/${AppPlanLimits.freeMaxWallets})',
-                  'Limit Reached (${AppPlanLimits.freeMaxWallets}/${AppPlanLimits.freeMaxWallets})',
-                )
-              : s.tr('Tambah Kartu', 'Add Wallet'),
+          },
         ),
       ),
       body: balancesAsync.when(
@@ -2096,6 +2320,9 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
     WidgetRef ref, {
     PaymentMethod? existing,
   }) async {
+    ref
+        .read(appTourProvider.notifier)
+        .notifyAction(FimoTourEvents.openedWalletForm);
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final initBalCtrl = TextEditingController(
@@ -2418,6 +2645,8 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                             : 'Wallet changes saved',
                       ),
                 );
+                final tourNotifier = ref.read(appTourProvider.notifier);
+                tourNotifier.notifyActionAfterPop(FimoTourEvents.savedWallet);
                 if (ctx.mounted) Navigator.pop(ctx);
               }
 
@@ -2484,181 +2713,199 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                         Expanded(
                           child: ListView(
                             controller: scrollCtrl,
+                            cacheExtent: 1600,
                             children: [
                               // 1. Pilih Desain Template Kartu + Desain Custom Galeri
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              Column(
+                                key: FimoTourKeys.walletDesignSection,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Expanded(
-                                    child: Text(
-                                      s.tr(
-                                        'Pilih Desain Kartu',
-                                        'Select Card Design',
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  TextButton.icon(
-                                    key: const Key('wallet_card_gallery_btn'),
-                                    style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 4,
-                                      ),
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
-                                    ),
-                                    onPressed: pickingGallery
-                                        ? null
-                                        : pickCustomGalleryImage,
-                                    icon: pickingGallery
-                                        ? const SizedBox(
-                                            width: 15,
-                                            height: 15,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          )
-                                        : const Icon(
-                                            Icons.add_photo_alternate_outlined,
-                                            size: 16,
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          s.tr(
+                                            'Pilih Desain Kartu',
+                                            'Select Card Design',
                                           ),
-                                    label: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          pickingGallery
-                                              ? s.tr('Memuat...', 'Loading...')
-                                              : s.tr('Galeri', 'Gallery'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
-                                        if (!isPro) ...[
-                                          const SizedBox(width: 5),
-                                          const ProLockBadge(compact: true),
-                                        ],
-                                      ],
+                                      ),
+                                      const SizedBox(width: 6),
+                                      TextButton.icon(
+                                        key: const Key('wallet_card_gallery_btn'),
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 4,
+                                          ),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        onPressed: pickingGallery
+                                            ? null
+                                            : pickCustomGalleryImage,
+                                        icon: pickingGallery
+                                            ? const SizedBox(
+                                                width: 15,
+                                                height: 15,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              )
+                                            : const Icon(
+                                                Icons
+                                                    .add_photo_alternate_outlined,
+                                                size: 16,
+                                              ),
+                                        label: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              pickingGallery
+                                                  ? s.tr(
+                                                      'Memuat...', 'Loading...')
+                                                  : s.tr('Galeri', 'Gallery'),
+                                            ),
+                                            if (!isPro) ...[
+                                              const SizedBox(width: 5),
+                                              const ProLockBadge(compact: true),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  SizedBox(
+                                    height: 92,
+                                    child: ListView.separated(
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: carouselCustomDesigns.length +
+                                          CardStyleCatalog.presets.length,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(width: 8),
+                                      itemBuilder: (_, i) {
+                                        if (i < carouselCustomDesigns.length) {
+                                          final cd = carouselCustomDesigns[i];
+                                          final isSel =
+                                              customImagePath == cd.imagePath;
+                                          final isCustomLocked =
+                                              !isPro && !isSel;
+                                          return CustomCardStyleThumbnail(
+                                            name: cd.name,
+                                            imagePath: cd.imagePath,
+                                            selected: isSel,
+                                            locked: isCustomLocked,
+                                            onTap: () {
+                                              if (isCustomLocked) {
+                                                showProUpgradeSheet(
+                                                  ctx,
+                                                  sheetRef,
+                                                  reason: s.tr(
+                                                    'Desain kartu custom khusus pengguna fimo Pro. Paket Free menyediakan ${AppPlanLimits.freeMaxCardDesigns} desain kartu bawaan.',
+                                                    'Custom card designs are exclusive to fimo Pro. Free plan includes ${AppPlanLimits.freeMaxCardDesigns} built-in card designs.',
+                                                  ),
+                                                );
+                                                return;
+                                              }
+                                              setSheetState(() {
+                                                customImagePath = cd.imagePath;
+                                                selectedStyle = 'custom';
+                                                customDesignNameCtrl.text =
+                                                    cd.name;
+                                                clearedCustomImage = false;
+                                                if (cd.defaultTopLabel !=
+                                                        null &&
+                                                    cd.defaultTopLabel!
+                                                        .isNotEmpty) {
+                                                  topLabelCtrl.text =
+                                                      cd.defaultTopLabel!;
+                                                }
+                                                if (cd.defaultBadgeLabel !=
+                                                        null &&
+                                                    cd.defaultBadgeLabel!
+                                                        .isNotEmpty) {
+                                                  badgeLabelCtrl.text =
+                                                      cd.defaultBadgeLabel!;
+                                                }
+                                              });
+                                            },
+                                            onDelete: cd.id == 'active_unsaved'
+                                                ? null
+                                                : () async {
+                                                    await sheetRef
+                                                        .read(
+                                                          customCardDesignsProvider
+                                                              .notifier,
+                                                        )
+                                                        .removeDesign(cd.id);
+                                                    if (customImagePath ==
+                                                        cd.imagePath) {
+                                                      setSheetState(() {
+                                                        customImagePath = null;
+                                                        clearedCustomImage =
+                                                            true;
+                                                        selectedStyle =
+                                                            CardStyleCatalog
+                                                                .presets
+                                                                .first
+                                                                .id;
+                                                      });
+                                                    }
+                                                  },
+                                          );
+                                        }
+                                        final p = CardStyleCatalog.presets[
+                                            i - carouselCustomDesigns.length];
+                                        final isSelectedPreset =
+                                            customImagePath == null &&
+                                                selectedStyle == p.id;
+                                        final isPresetLocked =
+                                            !AppPlanLimits.isCardDesignUnlocked(
+                                          p.id,
+                                          isPro: isPro,
+                                        );
+                                        return CardStyleThumbnail(
+                                          key: Key('card_style_thumb_${p.id}'),
+                                          preset: p,
+                                          selected: isSelectedPreset,
+                                          locked: isPresetLocked,
+                                          onTap: () {
+                                            if (isPresetLocked) {
+                                              showProUpgradeSheet(
+                                                ctx,
+                                                sheetRef,
+                                                reason: s.tr(
+                                                  'Paket Free menyediakan ${AppPlanLimits.freeMaxCardDesigns} desain kartu pilihan. Upgrade ke fimo Pro untuk membuka semua 12 desain kartu & gambar galeri.',
+                                                  'Free plan includes ${AppPlanLimits.freeMaxCardDesigns} selected card designs. Upgrade to fimo Pro to unlock all 12 card designs & gallery photos.',
+                                                ),
+                                              );
+                                              return;
+                                            }
+                                            setSheetState(() {
+                                              selectedStyle = p.id;
+                                              customImagePath = null;
+                                              customDesignNameCtrl.clear();
+                                              clearedCustomImage = true;
+                                              if (existing == null) {
+                                                selectedType = p.defaultType;
+                                              }
+                                            });
+                                          },
+                                        );
+                                      },
                                     ),
                                   ),
                                 ],
-                              ),
-                              const SizedBox(height: 4),
-                              SizedBox(
-                                height: 92,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: carouselCustomDesigns.length +
-                                      CardStyleCatalog.presets.length,
-                                  separatorBuilder: (_, _) =>
-                                      const SizedBox(width: 8),
-                                  itemBuilder: (_, i) {
-                                    if (i < carouselCustomDesigns.length) {
-                                      final cd = carouselCustomDesigns[i];
-                                      final isSel =
-                                          customImagePath == cd.imagePath;
-                                      final isCustomLocked = !isPro && !isSel;
-                                      return CustomCardStyleThumbnail(
-                                        name: cd.name,
-                                        imagePath: cd.imagePath,
-                                        selected: isSel,
-                                        locked: isCustomLocked,
-                                        onTap: () {
-                                          if (isCustomLocked) {
-                                            showProUpgradeSheet(
-                                              ctx,
-                                              sheetRef,
-                                              reason: s.tr(
-                                                'Desain kartu custom khusus pengguna fimo Pro. Paket Free menyediakan ${AppPlanLimits.freeMaxCardDesigns} desain kartu bawaan.',
-                                                'Custom card designs are exclusive to fimo Pro. Free plan includes ${AppPlanLimits.freeMaxCardDesigns} built-in card designs.',
-                                              ),
-                                            );
-                                            return;
-                                          }
-                                          setSheetState(() {
-                                            customImagePath = cd.imagePath;
-                                            selectedStyle = 'custom';
-                                            customDesignNameCtrl.text = cd.name;
-                                            clearedCustomImage = false;
-                                            if (cd.defaultTopLabel != null &&
-                                                cd.defaultTopLabel!.isNotEmpty) {
-                                              topLabelCtrl.text =
-                                                  cd.defaultTopLabel!;
-                                            }
-                                            if (cd.defaultBadgeLabel != null &&
-                                                cd.defaultBadgeLabel!
-                                                    .isNotEmpty) {
-                                              badgeLabelCtrl.text =
-                                                  cd.defaultBadgeLabel!;
-                                            }
-                                          });
-                                        },
-                                        onDelete: cd.id == 'active_unsaved'
-                                            ? null
-                                            : () async {
-                                                await sheetRef
-                                                    .read(
-                                                      customCardDesignsProvider
-                                                          .notifier,
-                                                    )
-                                                    .removeDesign(cd.id);
-                                                if (customImagePath ==
-                                                    cd.imagePath) {
-                                                  setSheetState(() {
-                                                    customImagePath = null;
-                                                    clearedCustomImage = true;
-                                                    selectedStyle =
-                                                        CardStyleCatalog
-                                                            .presets.first.id;
-                                                  });
-                                                }
-                                              },
-                                      );
-                                    }
-                                    final p = CardStyleCatalog.presets[
-                                        i - carouselCustomDesigns.length];
-                                    final isSelectedPreset =
-                                        customImagePath == null &&
-                                            selectedStyle == p.id;
-                                    final isPresetLocked =
-                                        !AppPlanLimits.isCardDesignUnlocked(
-                                      p.id,
-                                      isPro: isPro,
-                                    );
-                                    return CardStyleThumbnail(
-                                      key: Key('card_style_thumb_${p.id}'),
-                                      preset: p,
-                                      selected: isSelectedPreset,
-                                      locked: isPresetLocked,
-                                      onTap: () {
-                                        if (isPresetLocked) {
-                                          showProUpgradeSheet(
-                                            ctx,
-                                            sheetRef,
-                                            reason: s.tr(
-                                              'Paket Free menyediakan ${AppPlanLimits.freeMaxCardDesigns} desain kartu pilihan. Upgrade ke fimo Pro untuk membuka semua 12 desain kartu & gambar galeri.',
-                                              'Free plan includes ${AppPlanLimits.freeMaxCardDesigns} selected card designs. Upgrade to fimo Pro to unlock all 12 card designs & gallery photos.',
-                                            ),
-                                          );
-                                          return;
-                                        }
-                                        setSheetState(() {
-                                          selectedStyle = p.id;
-                                          customImagePath = null;
-                                          customDesignNameCtrl.clear();
-                                          clearedCustomImage = true;
-                                          if (existing == null) {
-                                            selectedType = p.defaultType;
-                                          }
-                                        });
-                                      },
-                                    );
-                                  },
-                                ),
                               ),
                               if (customImagePath != null) ...[
                                 const SizedBox(height: 10),
@@ -2824,6 +3071,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
 
                               // 4. Nama, Saldo Awal, Tanggal Saldo Awal
                               TextFormField(
+                                key: FimoTourKeys.walletNameField,
                                 controller: nameCtrl,
                                 textCapitalization: TextCapitalization.words,
                                 decoration: InputDecoration(
@@ -2843,6 +3091,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                               ),
                               const SizedBox(height: 12),
                               TextFormField(
+                                key: FimoTourKeys.walletBalanceField,
                                 controller: initBalCtrl,
                                 keyboardType: TextInputType.number,
                                 inputFormatters: [
@@ -2857,6 +3106,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                               ),
                               const SizedBox(height: 12),
                               InkWell(
+                                key: FimoTourKeys.walletDateField,
                                 borderRadius: BorderRadius.circular(14),
                                 onTap: () async {
                                   final picked = await showDatePicker(
@@ -2947,13 +3197,17 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                               const SizedBox(width: 10),
                             ],
                             Expanded(
-                              child: FilledButton.icon(
-                                onPressed: saveWallet,
-                                icon: const Icon(Icons.check_rounded),
-                                label: Text(
-                                  existing == null
-                                      ? s.tr('Simpan Kartu', 'Save Wallet')
-                                      : s.tr('Simpan Perubahan', 'Save Changes'),
+                              child: KeyedSubtree(
+                                key: FimoTourKeys.walletSaveBtn,
+                                child: FilledButton.icon(
+                                  onPressed: saveWallet,
+                                  icon: const Icon(Icons.check_rounded),
+                                  label: Text(
+                                    existing == null
+                                        ? s.tr('Simpan Kartu', 'Save Wallet')
+                                        : s.tr(
+                                            'Simpan Perubahan', 'Save Changes'),
+                                  ),
                                 ),
                               ),
                             ),
@@ -3074,6 +3328,12 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
     _tabController = TabController(length: 3, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(appTourProvider.notifier)
+          .triggerContextualTourIfNeeded(FimoMiniTourIds.categories);
     });
   }
 

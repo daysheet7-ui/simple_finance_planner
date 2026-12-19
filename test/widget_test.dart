@@ -8,7 +8,10 @@ import 'package:simple_financial_planner/app.dart';
 import 'package:simple_financial_planner/core/config/app_config.dart';
 import 'package:simple_financial_planner/core/config/app_plan.dart';
 import 'package:simple_financial_planner/core/l10n/app_strings.dart';
+import 'package:simple_financial_planner/core/theme/app_theme.dart';
 import 'package:simple_financial_planner/core/utils/formatters.dart';
+import 'package:simple_financial_planner/core/widgets/fimo_app_tour.dart';
+import 'package:simple_financial_planner/core/widgets/fimo_dropdown_field.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_logo_loader.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_splash_overlay.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
@@ -1981,5 +1984,646 @@ void main() {
     await tester.tap(find.byKey(const Key('pro_verify_btn')));
     await tester.pumpAndSettle();
     expect(find.textContaining('FIMO-XXXX-XXXX'), findsWidgets);
+  });
+
+  testWidgets(
+      'UI/UX upgrades: anchored dropdown, Ocean Mint/Neon Wave themes, eye toggle wallet-only, Activity FAB auto-close, clean Pro table & WhatsApp group',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    AppColors.setPalette(AppThemePalette.oceanMint);
+    addTearDown(() => AppColors.setPalette(AppThemePalette.oceanMint));
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+          proPricingConfigProvider.overrideWith(
+            (ref) async => ProPricingConfig.fallback(),
+          ),
+          proPaymentMethodsProvider.overrideWith(
+            (ref) async => ProPaymentMethodOption.defaults,
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Eye toggle hides ONLY wallet card balances; Uang Masuk / Uang Keluar remain visible
+    await tester.tap(find.text('Saldo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rp ••••••'), findsNothing);
+    expect(find.text('Rp 0'), findsWidgets);
+    // Toggle back to visible
+    await tester.tap(find.text('Saldo'));
+    await tester.pumpAndSettle();
+
+    // 2. Activity (+) FAB opens and auto-closes when switching away to Beranda & returning
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Aktivitas'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tx_mini_fab_toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tx_fab_open')), findsOneWidget);
+
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Beranda'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Aktivitas'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tx_fab_open')), findsNothing);
+
+    // 3. Profile/Settings: No star icon, Ocean Mint & Neon Wave theme switching, WhatsApp community link
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.auto_awesome_rounded), findsNothing);
+
+    final settingsList = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_theme_palette_dropdown')),
+      260,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tema Aplikasi'), findsOneWidget);
+    expect(find.text('Mode Tema'), findsOneWidget);
+    expect(find.text('Ocean Mint'), findsOneWidget);
+    final oceanSavingColor = AppColors.saving;
+    final oceanPrimaryColor = AppColors.primary;
+
+    await tester.tap(find.byKey(const Key('settings_theme_palette_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Neon Wave').last);
+    await tester.pumpAndSettle();
+    expect(AppColors.isNeonWave, isTrue);
+    expect(AppColors.primary, isNot(oceanPrimaryColor));
+    expect(AppColors.saving, isNot(oceanSavingColor));
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_whatsapp_group_tile')),
+      260,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    final waTitle = tester.widget<Text>(find.text('Gabung Grup Komunitas'));
+    final updateTitle = tester.widget<Text>(find.text('Cek Pembaruan Versi'));
+    expect(waTitle.style?.fontSize, updateTitle.style?.fontSize);
+    expect(waTitle.style?.fontWeight, updateTitle.style?.fontWeight);
+
+    // 4. Pro comparison table has NO feature icons and shows Free vs Pro columns cleanly
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_upgrade_pro_btn')),
+      -300,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_upgrade_pro_btn')));
+    await tester.pumpAndSettle();
+    final proTable = find.byKey(const Key('pro_comparison_table'));
+    expect(proTable, findsOneWidget);
+    expect(
+      find.descendant(of: proTable, matching: find.byType(Icon)),
+      findsNothing,
+    );
+
+    // Tutup Pro sheet lalu uji Reset Awal dari tema Neon Wave -> harus kembali 100% ke Ocean Mint & Onboarding tanpa gradasi logo
+    await tester.ensureVisible(find.text('Nanti Saja'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nanti Saja'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_reset_all_data_btn')),
+      220,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_reset_all_data_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_reset_all_data_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(AppColors.isNeonWave, isFalse);
+    expect(find.byKey(const Key('onboarding_brand_logo')), findsOneWidget);
+    expect(find.byType(ShaderMask), findsNothing);
+    final brandLogo = tester.widget<Image>(
+      find.byKey(const Key('onboarding_brand_logo')),
+    );
+    expect(brandLogo.color, const Color(0xFF0FA378));
+
+    // 5. FimoDropdownField opens anchored matching its own width (not fullscreen)
+    String? selectedVal = 'A';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(palette: AppThemePalette.neonWave),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 240,
+              child: StatefulBuilder(
+                builder: (ctx, setLocal) => FimoDropdownField<String>(
+                  key: const Key('test_anchored_dropdown'),
+                  value: selectedVal,
+                  items: const [
+                    DropdownMenuItem(value: 'A', child: Text('Pilihan Alpha')),
+                    DropdownMenuItem(value: 'B', child: Text('Pilihan Beta')),
+                  ],
+                  onChanged: (v) => setLocal(() => selectedVal = v),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final fieldRect = tester.getRect(
+      find.byKey(const Key('test_anchored_dropdown')),
+    );
+    await tester.tap(find.byKey(const Key('test_anchored_dropdown')));
+    await tester.pumpAndSettle();
+    final optionFinder = find.text('Pilihan Beta');
+    expect(optionFinder, findsOneWidget);
+    final optionRect = tester.getRect(optionFinder);
+    expect(optionRect.top, greaterThanOrEqualTo(fieldRect.bottom));
+    expect(optionRect.width, lessThanOrEqualTo(fieldRect.width));
+    await tester.tap(optionFinder);
+    await tester.pumpAndSettle();
+    expect(selectedVal, 'B');
+  });
+
+  testWidgets(
+      'App Tour prompts after onboarding (can skip) and guides user hands-on through wallets, activity, income, saving & bank statement without dark scrim',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    AppColors.setPalette(AppThemePalette.oceanMint);
+    addTearDown(() => AppColors.setPalette(AppThemePalette.oceanMint));
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: false),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Lewati Onboarding -> ajakan Tour Aplikasi muncul & bisa di-skip
+    await tester.tap(find.byKey(const Key('onboarding_slides_skip_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('app_tour_prompt_card')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tour_prompt_skip_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('app_tour_prompt_card')), findsNothing);
+
+    // Buka Profil -> jalankan Tour Praktik Langsung dari Pengaturan
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    final settingsList = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_start_tour_tile')),
+      260,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_start_tour_tile')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Langkah 1: Arahkan tap tab Profil (layar terang & bisa langsung di-tap!)
+    expect(find.byKey(const Key('app_tour_step_card_open_profile')), findsOneWidget);
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Langkah 2: Otomatis lanjut -> arahkan tap Kelola Dompet Keuangan
+    expect(
+      find.byKey(const Key('app_tour_step_card_open_manage_wallets')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Kelola Dompet Keuangan'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Langkah 3: Masuk halaman Dompet -> arahkan tap Tambah Kartu
+    expect(find.byKey(const Key('app_tour_step_card_add_wallet')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('wallets_add_fab')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Langkah 4: Desain Kartu -> Uji tombol Kembali menutup Wallet Form & halaman Dompet dengan bersih!
+    expect(
+      find.byKey(const Key('app_tour_step_card_wallet_design')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_prev_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('app_tour_step_card_add_wallet')), findsOneWidget);
+    expect(find.byKey(FimoTourKeys.walletNameField), findsNothing);
+
+    await tester.tap(find.byKey(const Key('tour_step_prev_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.byKey(const Key('app_tour_step_card_open_manage_wallets')),
+      findsOneWidget,
+    );
+
+    // Masuk lagi ke Kelola Dompet -> Tambah Kartu -> Desain Kartu -> Nama Dompet
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byKey(FimoTourKeys.manageWalletsTile));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('app_tour_step_card_add_wallet')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('wallets_add_fab')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.byKey(const Key('app_tour_step_card_wallet_design')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(
+      find.byKey(const Key('app_tour_step_card_wallet_name')),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(FimoTourKeys.walletNameField),
+      'Dompet Tour BCA',
+    );
+    await tester.pump();
+    expect(find.text('Dompet Tour BCA'), findsWidgets);
+
+    // Langkah 6: Nominal Saldo Awal -> 7: Tanggal Awal -> Uji DatePicker otomatis menyembunyikan Tour!
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const Key('app_tour_step_card_wallet_balance')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const Key('app_tour_step_card_wallet_date')),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.byKey(FimoTourKeys.walletDateField));
+    await tester.pump();
+    await tester.tap(find.byKey(FimoTourKeys.walletDateField));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    // Saat DatePicker terbuka, overlay Tour WAJIB sembunyi agar tidak menimpa kalender!
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    expect(
+      find.byKey(const Key('app_tour_step_card_wallet_date')),
+      findsNothing,
+    );
+    // Tutup DatePicker -> Tour otomatis muncul lagi di Langkah 7!
+    fimoRootNavigatorKey.currentState?.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const Key('app_tour_step_card_wallet_date')),
+      findsOneWidget,
+    );
+
+    // Langkah 8: Klik tombol NYATA "Simpan Kartu" -> WAJIB TIDAK LAYAR HITAM & langsung ke Langkah 9 (Aktivitas)!
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const Key('app_tour_step_card_wallet_save')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(FimoTourKeys.walletSaveBtn));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(ModernBottomNavBar), findsOneWidget);
+
+    // Langkah 9: Arahkan tap tab Aktivitas -> tap tab Aktivitas langsung!
+    expect(
+      find.byKey(const Key('app_tour_step_card_open_activity_income')),
+      findsOneWidget,
+    );
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Aktivitas'),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Langkah 10: Arahkan tap tombol (+) di Aktivitas -> tap tombol (+) langsung!
+    expect(
+      find.byKey(const Key('app_tour_step_card_tap_activity_fab')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tx_mini_fab_toggle')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Langkah 11: Muncul Pemasukan / Pengeluaran / Pindah Saldo -> tap Pemasukan langsung!
+    expect(
+      find.byKey(const Key('app_tour_step_card_tap_income_pill')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(FimoTourKeys.activityIncomePill));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Uji Kembali dari Form Pemasukan -> menutup form & membuka kembali pill Pemasukan!
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_income_amount')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_prev_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.byKey(const Key('app_tour_step_card_tap_income_pill')),
+      findsOneWidget,
+    );
+    expect(find.byKey(FimoTourKeys.txAmountField), findsNothing);
+    // Buka lagi Form Pemasukan via tap pill Pemasukan
+    await tester.tap(find.byKey(FimoTourKeys.activityIncomePill));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Langkah 12–16: Form Pemasukan lengkap field-per-field: Nominal -> Kategori (cek dropdown) -> Deskripsi -> Dompet -> Simpan Transaksi NYATA!
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_income_amount')),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byKey(FimoTourKeys.txAmountField), '250000');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_income_category')),
+      findsOneWidget,
+    );
+    // Tap dropdown Kategori -> overlay Tour otomatis sembunyi sementara dropdown terbuka!
+    await tester.tap(find.byKey(FimoTourKeys.txCategoryField));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_income_category')),
+      findsNothing,
+    );
+    await tester.tap(find.text('Gaji').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_income_category')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_income_desc')),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byKey(FimoTourKeys.txDescField), 'Gaji Tour');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_income_wallet')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_income_save')),
+      findsOneWidget,
+    );
+    // Tap tombol NYATA Simpan Transaksi -> TIDAK LAYAR HITAM & langsung ke Langkah 17 (Anggaran)!
+    await tester.ensureVisible(find.byKey(FimoTourKeys.txSaveBtn));
+    await tester.pump();
+    await tester.tap(find.byKey(FimoTourKeys.txSaveBtn));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(ModernBottomNavBar), findsOneWidget);
+
+    // Langkah 11: Arahkan tap tab Anggaran -> tap Anggaran langsung!
+    expect(
+      find.byKey(const Key('app_tour_step_card_open_budget')),
+      findsOneWidget,
+    );
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Anggaran'),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Langkah 12: Sorot tombol + Tambah Anggaran Kebutuhan -> tap Lanjut ke Tabungan
+    expect(
+      find.byKey(const Key('app_tour_step_card_add_budget_needs')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Langkah 13: Arahkan tap Tabungan di Menu Cepat -> tap Tabungan langsung!
+    expect(find.byKey(const Key('app_tour_step_card_open_saving')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('dashboard_quick_saving_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Langkah 20: Masuk halaman Saving -> Buat Target Tabungan NYATA -> otomatis lanjut ke Langkah 21 (Setor Tabungan)!
+    expect(
+      find.byKey(const Key('app_tour_step_card_create_saving_goal')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('saving_add_goal_appbar_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    // Dialog Buat Target terbuka -> overlay Tour otomatis sembunyi!
+    expect(
+      find.byKey(const Key('app_tour_step_card_create_saving_goal')),
+      findsNothing,
+    );
+    await tester.enterText(find.byType(TextFormField).at(0), 'Dana Darurat');
+    await tester.enterText(find.byType(TextFormField).at(1), '1000000');
+    await tester.pump();
+    await tester.tap(find.text('Simpan'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    // Otomatis maju ke Langkah 21: Setor Tabungan!
+    expect(
+      find.byKey(const Key('app_tour_step_card_deposit_saving')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    // Langkah 22: Aktivitas -> sorot HANYA tombol (+) bulat -> tap (+)
+    expect(
+      find.byKey(const Key('app_tour_step_card_tap_activity_fab_expense')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tx_mini_fab_toggle')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Langkah 23: Sorot HANYA tombol merah Pengeluaran -> tap Pengeluaran!
+    expect(
+      find.byKey(const Key('app_tour_step_card_tap_expense_pill')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(FimoTourKeys.activityExpensePill));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Langkah 24–28: Form Pengeluaran lengkap field-per-field: Nominal -> Kategori -> Deskripsi -> Dompet -> Simpan Transaksi NYATA!
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_expense_amount')),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byKey(FimoTourKeys.txAmountField), '10000');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_expense_category')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_expense_desc')),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byKey(FimoTourKeys.txDescField), 'Kuota Tour');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_expense_wallet')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('app_tour_step_card_fill_expense_save')),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.byKey(FimoTourKeys.txSaveBtn));
+    await tester.pump();
+    await tester.tap(find.byKey(FimoTourKeys.txSaveBtn));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // Langkah 29 (TERAKHIR): Otomatis pindah ke tab Anggaran untuk melihat progres anggaran terpotong realtime -> tap Selesai!
+    expect(
+      find.byKey(const Key('app_tour_step_card_check_budget_result')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // Muncul layar animasi Selamat Datang terlebih dahulu sebelum masuk ke Beranda!
+    expect(find.byKey(const Key('app_tour_welcome_card')), findsOneWidget);
+    expect(find.textContaining('Selamat Datang'), findsOneWidget);
+    // Tunggu animasi selesai otomatis (atau bisa klik Masuk ke Beranda) -> otomatis masuk Beranda!
+    await tester.pump(const Duration(milliseconds: 2600));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('app_tour_welcome_card')), findsNothing);
+    expect(
+      find.byKey(const Key('app_tour_step_card_check_budget_result')),
+      findsNothing,
+    );
+    expect(find.text('Dompet'), findsOneWidget);
+
+    // Mini-Tour Kontekstual Otomatis: Pertama kali buka Rek. Koran setelah Tour Utama -> muncul panduan 1x!
+    await tester.tap(find.byKey(const Key('dashboard_quick_statement_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.byKey(const Key('app_tour_step_card_mini_statement_guide')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('tour_step_next_btn')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('app_tour_step_card_mini_statement_guide')),
+      findsNothing,
+    );
+
+    // Keluar & buka Rek. Koran lagi ke-2 kalinya -> TIDAK muncul lagi karena sudah dilihat!
+    fimoRootNavigatorKey.currentState?.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dashboard_quick_statement_btn')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('app_tour_step_card_mini_statement_guide')),
+      findsNothing,
+    );
   });
 }

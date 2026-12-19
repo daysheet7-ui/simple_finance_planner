@@ -126,8 +126,9 @@ class _SlidingPillControlState<T> extends State<SlidingPillControl<T>> {
     final isDragging = _dragAlignX != null;
     final activeIndex = _selectedIndex;
     final currentAlignX = _dragAlignX ?? _slotAlignX(activeIndex);
-    final inactiveTextColor =
-        isDark ? const Color(0xFFA7C6BE) : const Color(0xFF28594C);
+    final inactiveTextColor = isDark
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : AppColors.primaryDeep;
 
     return RepaintBoundary(
       child: Opacity(

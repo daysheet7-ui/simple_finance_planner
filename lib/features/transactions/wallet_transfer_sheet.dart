@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/fimo_app_tour.dart';
+import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/unsaved_changes_guard.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
@@ -63,6 +65,12 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
     _initialDesc = _descCtrl.text;
     _initialFromId = _fromMethodId;
     _initialToId = _toMethodId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(appTourProvider.notifier)
+          .triggerContextualTourIfNeeded(FimoMiniTourIds.transfer);
+    });
   }
 
   @override
@@ -166,6 +174,7 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
 
                 // Penjelasan tegas bahwa pindah saldo TIDAK dihitung sebagai pengeluaran/pemasukan
                 Container(
+                  key: FimoTourKeys.transferInfoBox,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 9,
@@ -237,7 +246,7 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                   )
                 else ...[
                   // Dompet Asal
-                  DropdownButtonFormField<int>(
+                  FimoDropdownField<int>(
                     key: ValueKey('transfer_from_$_fromMethodId'),
                     initialValue: _fromMethodId,
                     isExpanded: true,
@@ -291,7 +300,7 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                   ),
 
                   // Dompet Tujuan
-                  DropdownButtonFormField<int>(
+                  FimoDropdownField<int>(
                     key: ValueKey('transfer_to_$_toMethodId'),
                     initialValue: _toMethodId,
                     isExpanded: true,

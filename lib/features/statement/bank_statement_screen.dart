@@ -7,6 +7,8 @@ import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
+import '../../core/widgets/fimo_app_tour.dart';
+import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/payment_bank_card.dart';
 import '../../core/widgets/saved_file_sheet.dart';
@@ -44,6 +46,12 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
     _year = now.year;
     _month = now.month;
     _selectedPaymentMethodId = widget.initialPaymentMethodId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(appTourProvider.notifier)
+          .triggerContextualTourIfNeeded(FimoMiniTourIds.statement);
+    });
   }
 
   void _changeMonth(int delta) {
@@ -176,7 +184,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                                 ],
                               ),
                               const SizedBox(height: 12),
-                              DropdownButtonFormField<int?>(
+                              FimoDropdownField<int?>(
                                 key: ValueKey<String>(
                                   'stmt_pm_${methods.length}_${_selectedPaymentMethodId ?? "all"}',
                                 ),
@@ -219,6 +227,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                               ),
                               const SizedBox(height: 12),
                               Row(
+                                key: FimoTourKeys.statementExportRow,
                                 children: [
                                   Expanded(
                                     child: FilledButton.icon(
@@ -319,23 +328,23 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-        ),
         boxShadow: AppColors.floatingCardShadow(context),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header strip emerald selaras tema utama
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            decoration: BoxDecoration(
-              gradient: AppColors.emeraldHeaderGradient(context),
-            ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          color: isDark ? AppColors.darkSurface : Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header strip bertema selaras tanpa border bocor di sudut atas
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                decoration: BoxDecoration(
+                  gradient: AppColors.emeraldHeaderGradient(context),
+                ),
             child: Row(
               children: [
                 Container(
@@ -479,6 +488,8 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
             ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -494,22 +505,22 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-        ),
         boxShadow: AppColors.floatingCardShadow(context),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            decoration: BoxDecoration(
-              gradient: AppColors.emeraldHeaderGradient(context),
-            ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          color: isDark ? AppColors.darkSurface : Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                decoration: BoxDecoration(
+                  gradient: AppColors.emeraldHeaderGradient(context),
+                ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -753,6 +764,8 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
               ),
             ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -857,6 +870,9 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
           'Bank Statement PDF saved to Download/fimo by daysheet',
         ),
       );
+      ref
+          .read(appTourProvider.notifier)
+          .notifyAction(FimoTourEvents.exportedStatement);
       await showSavedFileResultSheet(
         context,
         ref,
@@ -914,6 +930,9 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
           'Bank Statement Excel saved to Download/fimo by daysheet',
         ),
       );
+      ref
+          .read(appTourProvider.notifier)
+          .notifyAction(FimoTourEvents.exportedStatement);
       await showSavedFileResultSheet(
         context,
         ref,

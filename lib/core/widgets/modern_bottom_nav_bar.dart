@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../providers/app_providers.dart';
 import '../theme/app_theme.dart';
+import 'fimo_app_tour.dart';
 import 'user_avatar_widget.dart';
 
 class ModernNavItem {
@@ -128,8 +129,12 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
     final isDark = theme.brightness == Brightness.dark;
     final activeColor = isDark ? AppColors.primaryLight : AppColors.primary;
     final inactiveColor = isDark
-        ? const Color(0xFFB4C8DB)
-        : const Color(0xFF47627A);
+        ? (AppColors.isNeonWave
+            ? const Color(0xFF94A3C8)
+            : const Color(0xFFB4C8DB))
+        : (AppColors.isNeonWave
+            ? const Color(0xFF525E7A)
+            : const Color(0xFF47627A));
     final count = widget.items.length;
     final isDragging = _dragPreviewIndex != null;
     final displayIndex = _dragPreviewIndex ?? widget.selectedIndex;
@@ -163,20 +168,20 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
                     padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
                       color: isDark
-                          ? const Color(0xFF0F262D).withValues(alpha: 0.96)
+                          ? AppColors.darkSurface.withValues(alpha: 0.96)
                           : Colors.white.withValues(alpha: 0.98),
                       borderRadius: BorderRadius.circular(29),
                       border: Border.all(
                         color: isDark
                             ? Colors.white.withValues(alpha: 0.11)
-                            : const Color(0xFFBFE6D8),
+                            : AppColors.lightBorder,
                         width: 1,
                       ),
                       boxShadow: [
                         BoxShadow(
                           color: isDark
                               ? Colors.black.withValues(alpha: 0.36)
-                              : const Color(0xFF0A6E51).withValues(alpha: 0.14),
+                              : AppColors.primaryDeep.withValues(alpha: 0.14),
                           blurRadius: 14,
                           spreadRadius: -2,
                           offset: const Offset(0, 4),
@@ -225,6 +230,7 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
 
                             return Expanded(
                               child: GestureDetector(
+                                key: FimoTourKeys.navKeyForIndex(i),
                                 behavior: HitTestBehavior.opaque,
                                 onTap: () {
                                   if (_dragPreviewIndex != null) return;

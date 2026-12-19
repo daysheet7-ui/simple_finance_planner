@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/config/app_plan.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/performance/device_performance.dart';
+import '../core/theme/app_theme.dart';
 import '../core/utils/formatters.dart';
 import '../data/database/app_database.dart';
 import '../data/models/finance_models.dart';
@@ -167,6 +168,39 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
 final themeModeProvider =
     StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) {
   return ThemeModeNotifier();
+});
+
+/// Palet Tema Warna Aplikasi (Ocean Mint / Neon Wave) tersimpan di SharedPreferences
+class AppThemePaletteNotifier extends StateNotifier<AppThemePalette> {
+  AppThemePaletteNotifier() : super(AppThemePalette.oceanMint) {
+    _load();
+  }
+
+  static const _prefKey = 'fimo_theme_palette_v1';
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getString(_prefKey);
+    if (value == AppThemePalette.neonWave.name) {
+      AppColors.setPalette(AppThemePalette.neonWave);
+      state = AppThemePalette.neonWave;
+    } else {
+      AppColors.setPalette(AppThemePalette.oceanMint);
+      state = AppThemePalette.oceanMint;
+    }
+  }
+
+  Future<void> setPalette(AppThemePalette palette) async {
+    AppColors.setPalette(palette);
+    state = palette;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefKey, palette.name);
+  }
+}
+
+final appThemePaletteProvider =
+    StateNotifierProvider<AppThemePaletteNotifier, AppThemePalette>((ref) {
+  return AppThemePaletteNotifier();
 });
 
 /// Pilihan Bahasa Aplikasi (Indonesia / English) tersimpan di SharedPreferences

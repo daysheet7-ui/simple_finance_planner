@@ -5,6 +5,7 @@ import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/fimo_app_tour.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
@@ -1097,6 +1098,43 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             _selectedTransferIds.intersection(visibleTrIdSet).length;
     final allSelected = totalVisible > 0 && selectedCount == totalVisible;
 
+    Widget buildFilterPill(_TxKindFilter kind, String label) {
+      final selected = _kindFilter == kind;
+      return Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (_kindFilter != kind) {
+              setState(() => _kindFilter = kind);
+            }
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected
+                  ? AppColors.primary
+                  : (isDark ? AppColors.darkSurface : Colors.white),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: selected
+                    ? Colors.white.withValues(alpha: 0.35)
+                    : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+              ),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                color: selected ? Colors.white : theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1104,39 +1142,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              ChoiceChip(
-                label: Text(s.tr('Semua', 'All')),
-                selected: _kindFilter == _TxKindFilter.all,
-                onSelected: (_) =>
-                    setState(() => _kindFilter = _TxKindFilter.all),
-              ),
-              const SizedBox(width: 6),
-              ChoiceChip(
-                label: Text(s.tr('Pemasukan', 'Income')),
-                selected: _kindFilter == _TxKindFilter.income,
-                onSelected: (_) =>
-                    setState(() => _kindFilter = _TxKindFilter.income),
-              ),
-              const SizedBox(width: 6),
-              ChoiceChip(
-                label: Text(s.tr('Kebutuhan', 'Needs')),
-                selected: _kindFilter == _TxKindFilter.needs,
-                onSelected: (_) =>
-                    setState(() => _kindFilter = _TxKindFilter.needs),
-              ),
-              const SizedBox(width: 6),
-              ChoiceChip(
-                label: Text(s.tr('Keinginan', 'Wants')),
-                selected: _kindFilter == _TxKindFilter.wants,
-                onSelected: (_) =>
-                    setState(() => _kindFilter = _TxKindFilter.wants),
-              ),
-              const SizedBox(width: 6),
-              ChoiceChip(
-                label: Text(s.tr('Pindah Saldo', 'Transfer')),
-                selected: _kindFilter == _TxKindFilter.transfer,
-                onSelected: (_) =>
-                    setState(() => _kindFilter = _TxKindFilter.transfer),
+              buildFilterPill(_TxKindFilter.all, s.tr('Semua', 'All')),
+              buildFilterPill(_TxKindFilter.income, s.tr('Pemasukan', 'Income')),
+              buildFilterPill(_TxKindFilter.needs, s.tr('Kebutuhan', 'Needs')),
+              buildFilterPill(_TxKindFilter.wants, s.tr('Keinginan', 'Wants')),
+              buildFilterPill(
+                _TxKindFilter.transfer,
+                s.tr('Pindah Saldo', 'Transfer'),
               ),
             ],
           ),
@@ -2605,8 +2617,9 @@ class _PillTag extends StatelessWidget {
 }
 
 /// Ikon kecil mengambang (+) pada halaman Aktivitas yang saat diklik memunculkan
-/// 2 tombol ringkas: Pemasukan & Pengeluaran sesuai tanggal terpilih.
-class _TxMiniSpeedDialFab extends StatefulWidget {
+/// tombol ringkas: Pemasukan, Pengeluaran, & Pindah Saldo sesuai tanggal terpilih.
+/// Otomatis menutup saat pengguna berpindah ke tab lain.
+class _TxMiniSpeedDialFab extends ConsumerStatefulWidget {
   const _TxMiniSpeedDialFab({
     required this.dateSuffix,
     required this.onAddIncome,
@@ -2620,10 +2633,11 @@ class _TxMiniSpeedDialFab extends StatefulWidget {
   final VoidCallback onAddTransfer;
 
   @override
-  State<_TxMiniSpeedDialFab> createState() => _TxMiniSpeedDialFabState();
+  ConsumerState<_TxMiniSpeedDialFab> createState() =>
+      _TxMiniSpeedDialFabState();
 }
 
-class _TxMiniSpeedDialFabState extends State<_TxMiniSpeedDialFab> {
+class _TxMiniSpeedDialFabState extends ConsumerState<_TxMiniSpeedDialFab> {
   bool _expanded = false;
 
   Widget _pill({
@@ -2667,6 +2681,40 @@ class _TxMiniSpeedDialFabState extends State<_TxMiniSpeedDialFab> {
 
   @override
   Widget build(BuildContext context) {
+    // Tutup otomatis menu (+) setiap kali pengguna berpindah keluar dari tab Aktivitas (index 1)
+    ref.listen<int>(selectedNavIndexProvider, (prev, next) {
+      if (next != 1 && _expanded && mounted) {
+        setState(() => _expanded = false);
+      }
+    });
+    FimoTourActions.expandActivityFab = () {
+      if (!mounted) return;
+      if (!_expanded) setState(() => _expanded = true);
+      ref
+          .read(appTourProvider.notifier)
+          .notifyAction(FimoTourEvents.expandedActivityFab);
+    };
+    FimoTourActions.setActivityFabExpanded = (bool expanded) {
+      if (!mounted) return;
+      if (_expanded != expanded) setState(() => _expanded = expanded);
+    };
+    FimoTourActions.openIncomeForm = () {
+      if (!mounted) return;
+      if (_expanded) setState(() => _expanded = false);
+      ref
+          .read(appTourProvider.notifier)
+          .notifyAction(FimoTourEvents.openedIncomeForm);
+      widget.onAddIncome();
+    };
+    FimoTourActions.openExpenseForm = () {
+      if (!mounted) return;
+      if (_expanded) setState(() => _expanded = false);
+      ref
+          .read(appTourProvider.notifier)
+          .notifyAction(FimoTourEvents.openedExpenseForm);
+      widget.onAddExpense();
+    };
+    final s = ref.watch(appStringsProvider);
     final suffix = widget.dateSuffix != null ? ' (${widget.dateSuffix})' : '';
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -2695,22 +2743,40 @@ class _TxMiniSpeedDialFabState extends State<_TxMiniSpeedDialFab> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      _pill(
-                        label: 'Pemasukan$suffix',
-                        icon: Icons.south_west_rounded,
-                        color: AppColors.income,
-                        onTap: widget.onAddIncome,
+                      KeyedSubtree(
+                        key: FimoTourKeys.activityIncomePill,
+                        child: _pill(
+                          label: '${s.tr('Pemasukan', 'Income')}$suffix',
+                          icon: Icons.south_west_rounded,
+                          color: AppColors.income,
+                          onTap: () {
+                            if (_expanded) setState(() => _expanded = false);
+                            ref
+                                .read(appTourProvider.notifier)
+                                .notifyAction(FimoTourEvents.openedIncomeForm);
+                            widget.onAddIncome();
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      KeyedSubtree(
+                        key: FimoTourKeys.activityExpensePill,
+                        child: _pill(
+                          label: '${s.tr('Pengeluaran', 'Expense')}$suffix',
+                          icon: Icons.north_east_rounded,
+                          color: AppColors.expense,
+                          onTap: () {
+                            if (_expanded) setState(() => _expanded = false);
+                            ref
+                                .read(appTourProvider.notifier)
+                                .notifyAction(FimoTourEvents.openedExpenseForm);
+                            widget.onAddExpense();
+                          },
+                        ),
                       ),
                       const SizedBox(height: 8),
                       _pill(
-                        label: 'Pengeluaran$suffix',
-                        icon: Icons.north_east_rounded,
-                        color: AppColors.expense,
-                        onTap: widget.onAddExpense,
-                      ),
-                      const SizedBox(height: 8),
-                      _pill(
-                        label: 'Pindah Saldo$suffix',
+                        label: '${s.tr('Pindah Saldo', 'Transfer')}$suffix',
                         icon: Icons.swap_horiz_rounded,
                         color: const Color(0xFF0284C7),
                         onTap: widget.onAddTransfer,
@@ -2723,12 +2789,23 @@ class _TxMiniSpeedDialFabState extends State<_TxMiniSpeedDialFab> {
         Builder(
           builder: (ctx) {
             final isDark = Theme.of(ctx).brightness == Brightness.dark;
-            return Material(
-              color: Colors.transparent,
-              shape: const CircleBorder(),
-              child: InkWell(
+            return KeyedSubtree(
+              key: FimoTourKeys.activityFab,
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  key: const Key('tx_mini_fab_toggle'),
                 customBorder: const CircleBorder(),
-                onTap: () => setState(() => _expanded = !_expanded),
+                onTap: () {
+                  final next = !_expanded;
+                  setState(() => _expanded = next);
+                  if (next) {
+                    ref
+                        .read(appTourProvider.notifier)
+                        .notifyAction(FimoTourEvents.expandedActivityFab);
+                  }
+                },
                 child: Container(
                   width: 52,
                   height: 52,
@@ -2738,14 +2815,14 @@ class _TxMiniSpeedDialFabState extends State<_TxMiniSpeedDialFab> {
                     border: Border.all(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.22)
-                          : const Color(0xFFB0E4D2),
+                          : AppColors.lightBorder,
                       width: 1.5,
                     ),
                     boxShadow: [
                       BoxShadow(
                         color: isDark
                             ? Colors.black.withValues(alpha: 0.42)
-                            : const Color(0xFF064E3B).withValues(alpha: 0.22),
+                            : AppColors.primaryDeep.withValues(alpha: 0.22),
                         blurRadius: 14,
                         offset: const Offset(0, 5),
                       ),
@@ -2757,14 +2834,15 @@ class _TxMiniSpeedDialFabState extends State<_TxMiniSpeedDialFab> {
                     child: Icon(
                       Icons.add_rounded,
                       color: isDark
-                          ? const Color(0xFF052019)
+                          ? Theme.of(ctx).colorScheme.onPrimary
                           : AppColors.primaryDeep,
                       size: 27,
                     ),
                   ),
                 ),
               ),
-            );
+            ),
+          );
           },
         ),
       ],

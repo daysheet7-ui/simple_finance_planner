@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
+import '../../core/widgets/fimo_app_tour.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/payment_bank_card.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
@@ -165,7 +166,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               child: _buildBentoKpis(
                 ctx,
                 summary: effectiveSummary,
-                hideBalances: hideBalances,
                 isWide: isWide,
               ),
             ),
@@ -175,7 +175,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 child: _buildSavingsInformationTable(
                   ctx,
                   rows: effectiveSavingsRows,
-                  hideBalances: hideBalances,
                 ),
               ),
         (ctx) => Padding(
@@ -189,7 +188,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 actualSavings: effectiveSummary.periodNetSaving > 0
                     ? effectiveSummary.periodNetSaving
                     : 0,
-                hideBalances: hideBalances,
+                hideBalances: false,
                 onManageBudgetTap: () =>
                     ref.read(selectedNavIndexProvider.notifier).state = 2,
               ),
@@ -464,6 +463,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         AppColors.income,
         () => _openQuickTransaction(context, 'income'),
         const Key('dashboard_quick_income_btn'),
+        null,
       ),
       (
         s.tr('Keluar', 'Expense'),
@@ -471,33 +471,66 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         AppColors.expense,
         () => _openQuickTransaction(context, 'expense'),
         const Key('dashboard_quick_expense_btn'),
+        null,
       ),
       (
         s.tr('Pindah', 'Transfer'),
-        const Icon(Icons.swap_horiz_rounded, color: Color(0xFF0284C7), size: 21),
-        const Color(0xFF0284C7),
+        Icon(Icons.swap_horiz_rounded, color: AppColors.transfer, size: 21),
+        AppColors.transfer,
         () => _openWalletTransfer(context),
         const Key('dashboard_quick_transfer_btn'),
+        null,
       ),
       (
         s.tr('Tabungan', 'Savings'),
-        const RoosterBankIcon(color: AppColors.saving, size: 21),
+        RoosterBankIcon(color: AppColors.saving, size: 21),
         AppColors.saving,
-        () => _openSavingScreen(context),
+        () {
+          ref
+              .read(appTourProvider.notifier)
+              .notifyAction(FimoTourEvents.openedSavingScreen);
+          _openSavingScreen(context);
+        },
         const Key('dashboard_quick_saving_btn'),
+        FimoTourKeys.quickSavingBtn,
       ),
       (
         s.tr('Rek. Koran', 'Statement'),
-        const Icon(Icons.receipt_long_rounded, color: AppColors.cyan, size: 20),
+        Icon(Icons.receipt_long_rounded, color: AppColors.cyan, size: 20),
         AppColors.cyan,
-        () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const BankStatementScreen(),
-          ),
-        ),
+        () {
+          ref
+              .read(appTourProvider.notifier)
+              .notifyAction(FimoTourEvents.openedStatementScreen);
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const BankStatementScreen(),
+            ),
+          );
+        },
         const Key('dashboard_quick_statement_btn'),
+        FimoTourKeys.quickStatementBtn,
       ),
     ];
+
+    FimoTourActions.openSavingScreen = () {
+      if (!mounted) return;
+      ref
+          .read(appTourProvider.notifier)
+          .notifyAction(FimoTourEvents.openedSavingScreen);
+      _openSavingScreen(context);
+    };
+    FimoTourActions.openStatementScreen = () {
+      if (!mounted) return;
+      ref
+          .read(appTourProvider.notifier)
+          .notifyAction(FimoTourEvents.openedStatementScreen);
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const BankStatementScreen(),
+        ),
+      );
+    };
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
@@ -550,41 +583,44 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
           Row(
             children: actions.map((item) {
-              return Expanded(
-                child: InkWell(
-                  key: item.$5,
-                  onTap: item.$4,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: item.$3.withValues(alpha: isDark ? 0.18 : 0.11),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(child: item.$2),
+              final tile = InkWell(
+                key: item.$5,
+                onTap: item.$4,
+                borderRadius: BorderRadius.circular(14),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color:
+                              item.$3.withValues(alpha: isDark ? 0.18 : 0.11),
+                          shape: BoxShape.circle,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          item.$1,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface,
-                                  ),
-                        ),
-                      ],
-                    ),
+                        child: Center(child: item.$2),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        item.$1,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
+                      ),
+                    ],
                   ),
                 ),
+              );
+              return Expanded(
+                child: item.$6 != null
+                    ? KeyedSubtree(key: item.$6, child: tile)
+                    : tile,
               );
             }).toList(),
           ),
@@ -617,6 +653,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             .toList();
 
     return Container(
+      key: FimoTourKeys.walletDeck,
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -717,7 +754,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
                 const SizedBox(height: 10),
 
-                // Pill Filter Kategori Kartu (ala Velora Week/Month/Year pills)
+                // Pill Filter Kategori Kartu (tenang tanpa kedip/splash saat ditekan)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -725,14 +762,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       final active = _selectedAccountTab == tab.$1;
                       return Padding(
                         padding: const EdgeInsets.only(right: 6),
-                        child: InkWell(
-                          onTap: () =>
-                              setState(() => _selectedAccountTab = tab.$1),
-                          borderRadius: BorderRadius.circular(20),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            if (_selectedAccountTab != tab.$1) {
+                              setState(() => _selectedAccountTab = tab.$1);
+                            }
+                          },
+                          child: Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
+                                horizontal: 13, vertical: 6),
                             decoration: BoxDecoration(
                               gradient: active
                                   ? AppColors.brandGradient(context)
@@ -744,40 +783,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                       : AppColors.skyTint),
                               borderRadius: BorderRadius.circular(20),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconCatalog.buildIcon(
-                                  tab.$2,
-                                  size: 14,
-                                  color: active
-                                      ? Colors.white
-                                      : Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  tab.$1 == 'Semua'
-                                      ? s.tr('Semua', 'All')
-                                      : (tab.$1 == 'Debit'
-                                          ? s.tr('Debit', 'Debit')
-                                          : (tab.$1 == 'Tabungan'
-                                              ? s.tr('Tabungan', 'Savings')
-                                              : (tab.$1 == 'E-Wallet'
-                                                  ? s.tr('Dompet Digital', 'E-Wallet')
-                                                  : s.tr('Tunai', 'Cash')))),
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: active
-                                        ? Colors.white
-                                        : Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
+                            child: Text(
+                              tab.$1 == 'Semua'
+                                  ? s.tr('Semua', 'All')
+                                  : (tab.$1 == 'Debit'
+                                      ? s.tr('Debit', 'Debit')
+                                      : (tab.$1 == 'Tabungan'
+                                          ? s.tr('Tabungan', 'Savings')
+                                          : (tab.$1 == 'E-Wallet'
+                                              ? s.tr('Dompet Digital', 'E-Wallet')
+                                              : s.tr('Tunai', 'Cash')))),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: active
+                                    ? Colors.white
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ),
@@ -1333,7 +1357,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildBentoKpis(
     BuildContext context, {
     required DashboardSummary summary,
-    required bool hideBalances,
     required bool isWide,
   }) {
     final s = ref.watch(appStringsProvider);
@@ -1343,9 +1366,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final cards = [
       _BentoKpiTile(
         title: s.tr('Uang Masuk', 'Income'),
-        value: hideBalances
-            ? 'Rp ••••••'
-            : Formatters.rupiah(summary.totalIncome),
+        value: Formatters.rupiah(summary.totalIncome),
         subtitle: s.tr(
           '${summary.incomeByCategoryDesc.length} sumber kategori',
           '${summary.incomeByCategoryDesc.length} categories',
@@ -1356,9 +1377,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       _BentoKpiTile(
         title: s.tr('Uang Keluar', 'Expenses'),
-        value: hideBalances
-            ? 'Rp ••••••'
-            : Formatters.rupiah(summary.totalExpense),
+        value: Formatters.rupiah(summary.totalExpense),
         subtitle: summary.totalSavingWithdrawExpense > 0
             ? '$needsLbl ${Formatters.compactRupiah(summary.totalNeedsExpense)} • $wantsLbl ${Formatters.compactRupiah(summary.totalWantsExpense)} • $wdLbl ${Formatters.compactRupiah(summary.totalSavingWithdrawExpense)}'
             : '$needsLbl ${Formatters.compactRupiah(summary.totalNeedsExpense)} • $wantsLbl ${Formatters.compactRupiah(summary.totalWantsExpense)}',
@@ -1368,9 +1387,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       _BentoKpiTile(
         title: s.tr('Selisih Arus Kas', 'Net Cashflow'),
-        value: hideBalances
-            ? 'Rp ••••••'
-            : Formatters.rupiah(summary.netCashflow, showSign: true),
+        value: Formatters.rupiah(summary.netCashflow, showSign: true),
         subtitle: summary.netCashflow >= 0
             ? s.tr('Surplus periode ini', 'Surplus this period')
             : s.tr('Defisit periode ini', 'Deficit this period'),
@@ -1381,9 +1398,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       _BentoKpiTile(
         title: s.tr('Tabungan (Filter)', 'Savings (Filter)'),
-        value: hideBalances
-            ? 'Rp ••••••'
-            : Formatters.rupiah(summary.periodNetSaving),
+        value: Formatters.rupiah(summary.periodNetSaving),
         subtitle: summary.periodSavingOut > 0
             ? s.tr(
                 'Setor ${Formatters.compactRupiah(summary.periodSavingDeposited)} • Tarik ${Formatters.compactRupiah(summary.periodSavingOut)}',
@@ -1396,7 +1411,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         accentColor: AppColors.saving,
         lightTint: AppColors.bentoLavender,
         icon: Icons.savings_rounded,
-        iconWidget: const RoosterBankIcon(size: 15, color: AppColors.saving),
+        iconWidget: RoosterBankIcon(size: 15, color: AppColors.saving),
       ),
     ];
 
@@ -1439,7 +1454,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildSavingsInformationTable(
     BuildContext context, {
     required List<PaymentMethodSavingInfoRow> rows,
-    required bool hideBalances,
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -1449,28 +1463,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final sumWithdraw = rows.fold<int>(0, (sum, r) => sum + r.totalWithdraw);
     final sumRemaining = rows.fold<int>(0, (sum, r) => sum + r.remainingSavings);
 
-    String fmt(int v) => hideBalances ? 'Rp ••••' : Formatters.rupiah(v);
+    String fmt(int v) => Formatters.rupiah(v);
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-        ),
         boxShadow: AppColors.floatingCardShadow(context),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            decoration: BoxDecoration(
-              gradient: AppColors.emeraldHeaderGradient(context),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(21),
-              ),
-            ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          color: isDark ? AppColors.darkSurface : Colors.white,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                decoration: BoxDecoration(
+                  gradient: AppColors.emeraldHeaderGradient(context),
+                ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -1659,13 +1671,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             }),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              decoration: BoxDecoration(
-                color:
-                    isDark ? AppColors.darkSurfaceElevated : AppColors.skyTint,
-                borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(21),
-                ),
-              ),
+              color: isDark ? AppColors.darkSurfaceElevated : AppColors.skyTint,
               child: Row(
                 children: [
                   Expanded(
@@ -1728,6 +1734,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ],
         ],
+          ),
+        ),
       ),
     );
   }
