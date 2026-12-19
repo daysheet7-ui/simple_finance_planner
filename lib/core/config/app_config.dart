@@ -135,6 +135,13 @@ class AppConfig {
     defaultValue: 'https://wms.daysheet.id/api/public/fimo/verify-pro',
   );
 
+  /// URL sinkronisasi statistik install perangkat anonim (Free vs Pro, tipe HP, Sub Versi)
+  /// melalui 1 pintu aman `wms.daysheet.id` tanpa perlu menanam kunci Supabase di APK.
+  static const String deviceSyncUrl = String.fromEnvironment(
+    'DEVICE_SYNC_URL',
+    defaultValue: 'https://wms.daysheet.id/api/public/fimo/device-sync',
+  );
+
   static bool _isSecureHttpsUrl(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return false;
@@ -144,6 +151,8 @@ class AppConfig {
 
   static bool get isSupabaseConfigured =>
       _isSecureHttpsUrl(supabaseUrl) && supabaseAnonKey.trim().isNotEmpty;
+
+  static bool get isDeviceSyncConfigured => _isSecureHttpsUrl(deviceSyncUrl);
 
   static bool get isUpdateCheckerConfigured =>
       _isSecureHttpsUrl(updateManifestUrl) ||

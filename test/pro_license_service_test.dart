@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:simple_financial_planner/services/device_tracker_service.dart';
 import 'package:simple_financial_planner/services/pro_license_service.dart';
 
 void main() {
@@ -232,5 +233,53 @@ void main() {
     );
     expect(offline.active, isFalse);
     expect(offline.isNetworkError, isTrue);
+  });
+
+  test('DeviceTrackerService.syncDeviceIfOnline posts to WMS & re-syncs when upgrading Free -> Pro',
+      () async {
+    final sentPayloads = <Map<String, dynamic>>[];
+    final mockClient = MockClient((req) async {
+      expect(req.method, 'POST');
+      expect(req.url.path, '/api/public/fimo/device-sync');
+      sentPayloads.add(jsonDecode(req.body) as Map<String, dynamic>);
+      return http.Response(jsonEncode({'ok': true}), 200);
+    });
+
+    // 1. Sync pertama (Free) -> terkirim ke WMS
+    final first = await DeviceTrackerService.syncDeviceIfOnline(
+      client: mockClient,
+      forceOnline: true,
+      appVersionOverride: '1.1.0',
+      buildNumberOverride: '5037',
+      planTierOverride: 'free',
+    );
+    expect(first, isTrue);
+    expect(sentPayloads.length, 1);
+    expect(sentPayloads.first['sub_version'], '0008');
+    expect(sentPayloads.first['plan_tier'], 'free');
+    expect((sentPayloads.first['install_id'] as String).isNotEmpty, isTrue);
+
+    // 2. Dipanggil ulang dalam <24 jam dengan versi & plan sama -> skip (hemat bandwidth)
+    final skipped = await DeviceTrackerService.syncDeviceIfOnline(
+      client: mockClient,
+      forceOnline: true,
+      appVersionOverride: '1.1.0',
+      buildNumberOverride: '5037',
+      planTierOverride: 'free',
+    );
+    expect(skipped, isFalse);
+    expect(sentPayloads.length, 1);
+
+    // 3. Begitu naik ke Pro -> otomatis langsung kirim ulang ke WMS!
+    final upgraded = await DeviceTrackerService.syncDeviceIfOnline(
+      client: mockClient,
+      forceOnline: true,
+      appVersionOverride: '1.1.0',
+      buildNumberOverride: '5037',
+      planTierOverride: 'pro',
+    );
+    expect(upgraded, isTrue);
+    expect(sentPayloads.length, 2);
+    expect(sentPayloads.last['plan_tier'], 'pro');
   });
 }

@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5036,
-  "latest_sub_version": "0007",
+  "latest_build_number": 5037,
+  "latest_sub_version": "0008",
   "release_date": "2026-12-19",
   "force_update": false,
   "changelog": [
-    "Tampilan harga Upgrade fimo Pro kini super bersih: Harga Asli, Harga Diskon (Coret + Hemat %), & Banner Countdown Flash Sale live langsung dari panel wms.daysheet.id",
-    "Saat Flash Sale aktif tampil harga coret & countdown; saat Flash Sale berakhir harga otomatis kembali ke harga normal tanpa coret",
-    "Checkout instan di dalam aplikasi (cukup isi email & pilih metode bayar QRIS / E-Wallet / Virtual Account — nominal otomatis mengikuti server)"
+    "Auto-cek status pembayaran QRIS/VA otomatis setiap 5 detik — habis scan langsung aktif fimo Pro seketika tanpa perlu klik cek manual",
+    "Sinkronisasi statistik perangkat anonim (Free/Pro & Sub Versi) kini 1 pintu aman melalui wms.daysheet.id tanpa menyimpan kunci database di APK",
+    "Tampilan Harga Asli, Harga Diskon (Coret + Hemat %), & Countdown Flash Sale live langsung dari panel wms.daysheet.id"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

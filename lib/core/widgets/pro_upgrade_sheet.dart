@@ -57,6 +57,8 @@ class _ProUpgradeSheetContentState
   bool _statusIsError = false;
 
   Timer? _flashTimer;
+  Timer? _paymentPollTimer;
+  bool _silentPolling = false;
   DateTime _now = DateTime.now();
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
@@ -64,9 +66,76 @@ class _ProUpgradeSheetContentState
   @override
   void dispose() {
     _flashTimer?.cancel();
+    _paymentPollTimer?.cancel();
     _checkoutEmailCtrl.dispose();
     _activationController.dispose();
     super.dispose();
+  }
+
+  void _stopPaymentPolling() {
+    _paymentPollTimer?.cancel();
+    _paymentPollTimer = null;
+  }
+
+  void _startPaymentPolling() {
+    _stopPaymentPolling();
+    _paymentPollTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      if (!mounted || _silentPolling || _verifying) return;
+      final inv = _activeInvoice;
+      if (inv == null || !inv.hasInAppPayment) {
+        _stopPaymentPolling();
+        return;
+      }
+      if (inv.expiresAt != null && DateTime.now().isAfter(inv.expiresAt!)) {
+        _stopPaymentPolling();
+        return;
+      }
+      _silentPolling = true;
+      try {
+        final installId = await DeviceTrackerService.getOrCreateInstallId();
+        final queryInput = _activationController.text.trim().isNotEmpty
+            ? _activationController.text.trim()
+            : _checkoutEmailCtrl.text.trim();
+        final verifyFn = ref.read(proVerifyActionProvider);
+        final result = await verifyFn(
+          installId: installId,
+          emailOrCode: queryInput,
+        );
+        if (!mounted) return;
+        if (result.active) {
+          _stopPaymentPolling();
+          await ref
+              .read(proLicenseRecordProvider.notifier)
+              .setRecord(result.license);
+          await ref.read(appPlanProvider.notifier).setPlanTier(AppPlanTier.pro);
+          unawaited(
+            DeviceTrackerService.syncDeviceIfOnline(
+              force: true,
+              planTierOverride: 'pro',
+            ),
+          );
+          final s = ref.read(appStringsProvider);
+          showActionFeedback(
+            ref,
+            s.tr(
+              'Pembayaran terkonfirmasi! Paket fimo Pro langsung aktif.',
+              'Payment confirmed! fimo Pro is now active.',
+            ),
+          );
+          if (mounted) {
+            setState(() {
+              _activeInvoice = null;
+              _statusIsError = false;
+              _statusMessage = result.message;
+            });
+          }
+        }
+      } catch (_) {
+        // Polling latar diam-diam agar tidak mengganggu UX saat sinyal naik-turun
+      } finally {
+        _silentPolling = false;
+      }
+    });
   }
 
   void _syncFlashSaleTimer(ProPricingConfig config, bool isPro) {
@@ -159,14 +228,15 @@ class _ProUpgradeSheetContentState
           _statusIsError = false;
           _statusMessage = result.hasInAppQr
               ? s.tr(
-                  'Scan QRIS di atas untuk membayar. Setelah bayar, klik "Cek Status Bayar" agar Pro langsung aktif.',
-                  'Scan the QRIS above to pay. Once paid, tap "Check Payment Status" to activate Pro instantly.',
+                  'Scan QRIS di atas untuk membayar. Status diperiksa otomatis setiap 5 detik setelah bayar!',
+                  'Scan the QRIS above to pay. Payment status is checked automatically every 5 seconds!',
                 )
               : s.tr(
-                  'Transfer sesuai nominal ke nomor Virtual Account di atas, lalu klik "Cek Status Bayar".',
-                  'Transfer the exact amount to the Virtual Account above, then tap "Check Payment Status".',
+                  'Transfer sesuai nominal ke Virtual Account di atas. Status diperiksa otomatis setiap 5 detik!',
+                  'Transfer the exact amount to the Virtual Account above. Status checks automatically every 5 seconds!',
                 );
         });
+        _startPaymentPolling();
         return;
       }
 
@@ -222,10 +292,17 @@ class _ProUpgradeSheetContentState
 
       if (!mounted) return;
       if (result.active) {
+        _stopPaymentPolling();
         await ref
             .read(proLicenseRecordProvider.notifier)
             .setRecord(result.license);
         await ref.read(appPlanProvider.notifier).setPlanTier(AppPlanTier.pro);
+        unawaited(
+          DeviceTrackerService.syncDeviceIfOnline(
+            force: true,
+            planTierOverride: 'pro',
+          ),
+        );
         showActionFeedback(
           ref,
           s.tr(
@@ -607,6 +684,7 @@ class _ProUpgradeSheetContentState
                 verifying: _verifying,
                 onCheckStatus: () => _verifyAndActivate(),
                 onChangeMethod: () {
+                  _stopPaymentPolling();
                   setState(() {
                     _activeInvoice = null;
                     _statusMessage = null;

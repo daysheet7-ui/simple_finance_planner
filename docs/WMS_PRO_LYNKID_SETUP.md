@@ -279,3 +279,52 @@ Sederhanakan dan upgrade modul fimo Pro di `wms.daysheet.id` (SQL migrasi, `clou
         - `Countdown Preview` real-time dengan banner gradien oranye-merah (🔥 label bisa diedit mis. `Flash Sale End:` + kotak jam `00 : 00 : 00` + badge status `Flash Sale aktif` / `Flash Sale berakhir` / `Terjadwal`).
      d) **Live Preview Kartu APK** di kanan: menunjukkan persis apa yang dilihat user APK saat ini (harga besar + harga coret + badge Hemat % + countdown Flash Sale jika aktif, atau harga asli tanpa coret jika Flash Sale sudah selesai).
 ```
+
+
+---
+
+## 7. Prompt Tambahan — **Statistik Perangkat Terinstall (`device-sync`) 1 Pintu Lewat `wms.daysheet.id`**
+
+Salin & tempel prompt ini ke proyek **`System_Daysheet` (`wms.daysheet.id`)** agar APK **tidak perlu membawa kredensial Supabase sama sekali** dan seluruh perangkat terinstall (Free vs Pro, merek HP, Sub Versi) tampil langsung di panel `/fimo-pro`:
+
+```text
+Tambahkan pencatatan statistik perangkat terinstall APK fimo by daysheet melalui 1 pintu aman `POST /api/public/fimo/device-sync` di `wms.daysheet.id` (sehingga APK tidak perlu menyimpan SUPABASE_URL maupun SUPABASE_ANON_KEY sama sekali):
+
+1. MIGRASI SQL SUPABASE (`0013_fimo_device_installs.sql`):
+   ```sql
+   create table if not exists public.fimo_device_installs (
+     install_id text primary key,
+     platform text not null default 'android',
+     brand text null,
+     model text null,
+     os_version text null,
+     app_version text not null default '1.1.0',
+     build_number text not null default '0',
+     sub_version text not null default '0001',
+     plan_tier text not null default 'free', -- free | pro
+     first_seen_at timestamptz not null default now(),
+     last_seen_at timestamptz not null default now()
+   );
+
+   create index if not exists idx_fimo_device_installs_last_seen
+     on public.fimo_device_installs (last_seen_at desc);
+   create index if not exists idx_fimo_device_installs_plan
+     on public.fimo_device_installs (plan_tier);
+
+   alter table public.fimo_device_installs enable row level security;
+   ```
+   (Dengan RLS aktif tanpa policy anon, hanya Cloudflare Worker WMS memakai Service Role Key yang bisa mengakses tabel ini.)
+
+2. ENDPOINT WORKER (`cloudflare-worker/index.ts`):
+   - `POST /api/public/fimo/device-sync` (CORS `*`):
+     - Body JSON: `{ install_id, platform, brand, model, os_version, app_version, build_number, sub_version, plan_tier }`.
+     - Validasi `install_id` non-kosong (maks 64 karakter) dan sanitasi panjang semua field string.
+     - Cek apakah `install_id` terdaftar di `fimo_pro_licenses` dengan `status = 'active'` (`install_id = ANY(bound_install_ids)`): jika iya, set `plan_tier = 'pro'`; jika tidak, pakai `body.plan_tier === 'pro' ? 'pro' : 'free'`.
+     - Upsert ke `public.fimo_device_installs` (`on_conflict=install_id`) dengan memperbarui `platform, brand, model, os_version, app_version, build_number, sub_version, plan_tier, last_seen_at = now()` tanpa menimpa `first_seen_at`.
+     - Balas 200 `{ ok: true }`.
+   - `GET /api/admin/fimo/devices` (khusus role `master`, sama seperti `/api/admin/fimo/pro-*`):
+     - Kembalikan ringkasan `{ total_devices, pro_devices, free_devices, active_24h, items: [...] }` diurutkan dari `last_seen_at DESC` (batas 200 baris, dukung query `?q=` & `?plan=free|pro`).
+
+3. UPDATE PANEL ADMIN `/fimo-pro` (`FimoProPage.tsx`):
+   - Tambah Tab 3: **Perangkat Terinstall** — tampilkan ringkasan KPI (Total Install, Pengguna Pro, Pengguna Free, Aktif 24 Jam) dan tabel daftar perangkat (Install ID ringkas, Merek & Model HP, OS, Versi/Sub Versi, Badge Free/Pro, & Terakhir Aktif).
+```

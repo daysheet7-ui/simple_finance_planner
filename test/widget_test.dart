@@ -1816,18 +1816,19 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('pro_upgrade_cta_btn')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pro_upgrade_cta_btn')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(checkoutAmount, 99500);
     expect(find.byKey(const Key('pro_inapp_payment_card')), findsOneWidget);
     expect(find.byKey(const Key('pro_qris_matrix')), findsOneWidget);
     expect(find.textContaining('Rp 99.843'), findsOneWidget);
 
-    // Klik Cek Status Bayar langsung dari kartu QRIS -> langsung aktif fimo Pro!
+    // Klik Cek Status Bayar langsung dari kartu QRIS -> langsung aktif fimo Pro & matikan polling!
     await tester.ensureVisible(
       find.byKey(const Key('pro_inapp_check_status_btn')),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.byKey(const Key('pro_inapp_check_status_btn')));
     await tester.pumpAndSettle();
 
