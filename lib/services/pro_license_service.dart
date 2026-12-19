@@ -7,21 +7,28 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config/app_config.dart';
 
-/// Konfigurasi harga & pembayaran paket Pro yang dikelola dari panel `wms.daysheet.id`.
+/// Konfigurasi harga, harga diskon (coret), & Flash Sale fimo Pro dari `wms.daysheet.id`.
 ///
-/// Mendukung dua mode yang bisa diganti kapan saja dari WMS tanpa update APK:
-/// 1. Mode **Pay What You Want (Bayar Seikhlasnya)** via Lynk.id (`isPayWhatYouWant = true`),
-///    lengkap dengan nominal minimal (`minPriceIdr`) & nominal saran (`suggestedPriceIdr`).
-/// 2. Mode **Harga Tetap (Fixed Price)** (`isPayWhatYouWant = false`) menggunakan `priceIdr`.
+/// Aturan harga efektif:
+/// 1. `flashSaleEnabled == false`:
+///    - Jika `discountedPriceIdr` valid (`> 0 && < priceIdr`), harga bayar = `discountedPriceIdr`
+///      dan `priceIdr` tampil sebagai harga coret.
+///    - Jika tidak ada `discountedPriceIdr`, harga bayar = `priceIdr` tanpa harga coret.
+/// 2. `flashSaleEnabled == true` & waktu sekarang berada dalam rentang `[flashSaleStartAt, flashSaleEndAt)`:
+///    - Harga bayar = `discountedPriceIdr`, `priceIdr` tampil dicoret, dan banner countdown Flash Sale tampil.
+/// 3. `flashSaleEnabled == true` & Flash Sale sudah berakhir (`now >= flashSaleEndAt`) atau belum mulai:
+///    - Harga bayar otomatis kembali ke `priceIdr` (harga asli) TANPA harga coret & tanpa countdown.
+/// 4. Jika setelah habis admin mematikan toggle `flashSaleEnabled = false`, aturan kembali ke poin (1).
 class ProPricingConfig {
   const ProPricingConfig({
     required this.enabled,
     required this.currency,
     required this.priceIdr,
-    this.originalPriceIdr,
-    required this.isPayWhatYouWant,
-    required this.minPriceIdr,
-    required this.suggestedPriceIdr,
+    this.discountedPriceIdr,
+    this.flashSaleEnabled = false,
+    this.flashSaleStartAt,
+    this.flashSaleEndAt,
+    this.flashSaleLabel,
     this.promoBadge,
     this.promoNote,
     required this.checkoutUrl,
@@ -33,14 +40,14 @@ class ProPricingConfig {
     return const ProPricingConfig(
       enabled: true,
       currency: 'IDR',
-      priceIdr: 49000,
-      originalPriceIdr: null,
-      isPayWhatYouWant: true,
-      minPriceIdr: 1,
-      suggestedPriceIdr: 49000,
-      promoBadge: 'Bayar Seikhlasnya',
-      promoNote:
-          'Dukung pengembangan fimo by daysheet sekali bayar seumur hidup melalui Lynk.id.',
+      priceIdr: 125000,
+      discountedPriceIdr: 99000,
+      flashSaleEnabled: false,
+      flashSaleStartAt: null,
+      flashSaleEndAt: null,
+      flashSaleLabel: 'Flash Sale End:',
+      promoBadge: null,
+      promoNote: 'Sekali bayar seumur hidup • Tanpa langganan bulanan.',
       checkoutUrl: AppConfig.proUpgradeUrl,
       supportUrl: AppConfig.proUpgradeUrl,
       isFromServer: false,
@@ -49,16 +56,71 @@ class ProPricingConfig {
 
   final bool enabled;
   final String currency;
+
+  /// Harga asli / normal (yang dicoret saat diskon aktif).
   final int priceIdr;
-  final int? originalPriceIdr;
-  final bool isPayWhatYouWant;
-  final int minPriceIdr;
-  final int suggestedPriceIdr;
+
+  /// Harga diskon / sale opsional (dipakai saat diskon aktif atau Flash Sale berjalan).
+  final int? discountedPriceIdr;
+
+  final bool flashSaleEnabled;
+  final DateTime? flashSaleStartAt;
+  final DateTime? flashSaleEndAt;
+  final String? flashSaleLabel;
+
   final String? promoBadge;
   final String? promoNote;
   final String checkoutUrl;
   final String supportUrl;
   final bool isFromServer;
+
+  bool get hasValidDiscount =>
+      discountedPriceIdr != null &&
+      discountedPriceIdr! > 0 &&
+      discountedPriceIdr! < priceIdr;
+
+  /// True jika Flash Sale sedang ON dan waktu sekarang masuk jadwal aktif.
+  bool isFlashSaleRunningAt(DateTime now) {
+    if (!flashSaleEnabled || !hasValidDiscount) return false;
+    if (flashSaleStartAt != null && now.isBefore(flashSaleStartAt!)) {
+      return false;
+    }
+    if (flashSaleEndAt != null && !now.isBefore(flashSaleEndAt!)) {
+      return false;
+    }
+    return true;
+  }
+
+  /// True jika harga diskon + harga coret harus ditampilkan & dipakai pada waktu [now].
+  bool isDiscountActiveAt(DateTime now) {
+    if (!hasValidDiscount) return false;
+    if (!flashSaleEnabled) return true;
+    return isFlashSaleRunningAt(now);
+  }
+
+  /// Nominal harga final yang wajib dibayar pembeli pada waktu [now].
+  int effectivePriceAt(DateTime now) {
+    return isDiscountActiveAt(now) ? discountedPriceIdr! : priceIdr;
+  }
+
+  /// Harga asli yang dicoret pada waktu [now] (null jika tidak ada diskon aktif).
+  int? strikeThroughPriceAt(DateTime now) {
+    return isDiscountActiveAt(now) ? priceIdr : null;
+  }
+
+  /// Persentase hemat bulat (contoh: 20 untuk Hemat 20%), atau null jika tidak diskon.
+  int? discountPercentAt(DateTime now) {
+    if (!isDiscountActiveAt(now) || priceIdr <= 0) return null;
+    final pct = (((priceIdr - discountedPriceIdr!) * 100) / priceIdr).round();
+    return pct > 0 ? pct : null;
+  }
+
+  /// Sisa durasi Flash Sale (null jika Flash Sale tidak berjalan atau tidak punya end date).
+  Duration? flashSaleRemainingAt(DateTime now) {
+    if (!isFlashSaleRunningAt(now) || flashSaleEndAt == null) return null;
+    final diff = flashSaleEndAt!.difference(now);
+    return diff.isNegative ? Duration.zero : diff;
+  }
 
   static int _asInt(dynamic value, int fallback) {
     if (value is int) return value;
@@ -87,6 +149,13 @@ class ProPricingConfig {
     return fallback;
   }
 
+  static DateTime? _asDateTime(dynamic value) {
+    if (value == null) return null;
+    final s = value.toString().trim();
+    if (s.isEmpty) return null;
+    return DateTime.tryParse(s)?.toLocal();
+  }
+
   static String? _safeHttps(dynamic raw) {
     final s = raw?.toString().trim() ?? '';
     if (s.isEmpty) return null;
@@ -108,32 +177,51 @@ class ProPricingConfig {
     final fallback = ProPricingConfig.fallback();
     final enabled = _asBool(map['enabled'] ?? map['is_enabled'], true);
     final currency = (map['currency'] ?? 'IDR').toString().trim().toUpperCase();
-    final priceIdr = _asInt(
-      map['price_idr'] ?? map['priceIdr'] ?? map['price'],
-      fallback.priceIdr,
-    ).clamp(0, 100000000);
-    final originalPriceIdr = _asNullablePositiveInt(
+
+    // Skema baru: `price_idr` = harga asli, `discounted_price_idr` = harga diskon.
+    // Tetap dukung fallback skema lama (`original_price_idr` + `price_idr`) agar transisi mulus.
+    final rawDiscounted = _asNullablePositiveInt(
+      map['discounted_price_idr'] ??
+          map['discountedPriceIdr'] ??
+          map['sale_price_idr'],
+    );
+    final rawOriginalLegacy = _asNullablePositiveInt(
       map['original_price_idr'] ??
           map['originalPriceIdr'] ??
           map['strike_price_idr'],
     );
-    final isPayWhatYouWant = _asBool(
-      map['is_pay_what_you_want'] ??
-          map['isPayWhatYouWant'] ??
-          map['pay_what_you_want'],
-      fallback.isPayWhatYouWant,
-    );
-    final minPriceIdr = _asInt(
-      map['min_price_idr'] ?? map['minPriceIdr'] ?? map['minimum_price_idr'],
-      isPayWhatYouWant ? 1 : priceIdr,
+    final rawPrice = _asInt(
+      map['price_idr'] ?? map['priceIdr'] ?? map['price'],
+      fallback.priceIdr,
     ).clamp(1, 100000000);
-    final suggestedPriceIdr = _asInt(
-      map['suggested_price_idr'] ??
-          map['suggestedPriceIdr'] ??
-          map['price_idr'] ??
-          map['price'],
-      priceIdr > 0 ? priceIdr : fallback.suggestedPriceIdr,
-    ).clamp(0, 100000000);
+
+    final int priceIdr;
+    final int? discountedPriceIdr;
+    if (rawDiscounted != null) {
+      priceIdr = rawPrice;
+      discountedPriceIdr = rawDiscounted < rawPrice ? rawDiscounted : null;
+    } else if (rawOriginalLegacy != null && rawOriginalLegacy > rawPrice) {
+      priceIdr = rawOriginalLegacy;
+      discountedPriceIdr = rawPrice;
+    } else {
+      priceIdr = rawPrice;
+      discountedPriceIdr = null;
+    }
+
+    final flashSaleEnabled = _asBool(
+      map['flash_sale_enabled'] ?? map['flashSaleEnabled'],
+      false,
+    );
+    final flashSaleStartAt = _asDateTime(
+      map['flash_sale_start_at'] ?? map['flashSaleStartAt'],
+    );
+    final flashSaleEndAt = _asDateTime(
+      map['flash_sale_end_at'] ?? map['flashSaleEndAt'],
+    );
+    final rawFlashLabel =
+        (map['flash_sale_label'] ?? map['flashSaleLabel'] ?? '')
+            .toString()
+            .trim();
 
     final rawBadge =
         (map['promo_badge'] ?? map['promoBadge'] ?? map['badge'] ?? '')
@@ -143,6 +231,16 @@ class ProPricingConfig {
         (map['promo_note'] ?? map['promoNote'] ?? map['description'] ?? '')
             .toString()
             .trim();
+
+    // Saring teks lama "Bayar Seikhlasnya" / "Pay What You Want" agar tidak muncul di UI
+    final cleanBadge = rawBadge.toLowerCase().contains('seikhlas') ||
+            rawBadge.toLowerCase().contains('pay what you want')
+        ? null
+        : (rawBadge.isEmpty ? null : rawBadge);
+    final cleanNote = rawNote.toLowerCase().contains('seikhlas') ||
+            rawNote.toLowerCase().contains('pay what you want')
+        ? 'Sekali bayar seumur hidup • Tanpa langganan bulanan.'
+        : (rawNote.isEmpty ? null : rawNote);
 
     final checkoutUrl = _safeHttps(
           map['checkout_url'] ??
@@ -160,12 +258,13 @@ class ProPricingConfig {
       enabled: enabled,
       currency: currency.isEmpty ? 'IDR' : currency,
       priceIdr: priceIdr,
-      originalPriceIdr: originalPriceIdr,
-      isPayWhatYouWant: isPayWhatYouWant,
-      minPriceIdr: minPriceIdr,
-      suggestedPriceIdr: suggestedPriceIdr,
-      promoBadge: rawBadge.isEmpty ? null : rawBadge,
-      promoNote: rawNote.isEmpty ? null : rawNote,
+      discountedPriceIdr: discountedPriceIdr,
+      flashSaleEnabled: flashSaleEnabled,
+      flashSaleStartAt: flashSaleStartAt,
+      flashSaleEndAt: flashSaleEndAt,
+      flashSaleLabel: rawFlashLabel.isEmpty ? 'Flash Sale End:' : rawFlashLabel,
+      promoBadge: cleanBadge,
+      promoNote: cleanNote,
       checkoutUrl: checkoutUrl,
       supportUrl: supportUrl,
       isFromServer: isFromServer,
@@ -176,10 +275,11 @@ class ProPricingConfig {
         'enabled': enabled,
         'currency': currency,
         'price_idr': priceIdr,
-        'original_price_idr': originalPriceIdr,
-        'is_pay_what_you_want': isPayWhatYouWant,
-        'min_price_idr': minPriceIdr,
-        'suggested_price_idr': suggestedPriceIdr,
+        'discounted_price_idr': discountedPriceIdr,
+        'flash_sale_enabled': flashSaleEnabled,
+        'flash_sale_start_at': flashSaleStartAt?.toIso8601String(),
+        'flash_sale_end_at': flashSaleEndAt?.toIso8601String(),
+        'flash_sale_label': flashSaleLabel,
         'promo_badge': promoBadge,
         'promo_note': promoNote,
         'checkout_url': checkoutUrl,
@@ -316,8 +416,6 @@ class ProLicenseRecord {
 }
 
 /// Hasil inisiasi checkout dari `POST /api/public/fimo/pro-checkout`.
-/// Mendukung mode penuh Lynk.id Open API (`qrString` QRIS, `vaNumber`, `payment_url` / `checkoutUrl`,
-/// `orderId`, `total`, `grandTotal`, `expiresAt`) maupun fallback mode `link`.
 class ProCheckoutResult {
   const ProCheckoutResult({
     required this.ok,
@@ -376,7 +474,7 @@ class ProVerifyResult {
 class ProLicenseService {
   ProLicenseService._();
 
-  static const _cachedConfigKey = 'fimo_pro_cached_config_v1';
+  static const _cachedConfigKey = 'fimo_pro_cached_config_v2';
   static const _localLicenseKey = 'fimo_pro_license_record_v1';
   static const int _maxPayloadBytes = 64 * 1024;
 
@@ -416,7 +514,7 @@ class ProLicenseService {
     } catch (_) {}
   }
 
-  /// Mengambil harga & konfigurasi paket Pro terbaru dari `wms.daysheet.id`.
+  /// Mengambil harga & konfigurasi Flash Sale Pro terbaru dari `wms.daysheet.id`.
   static Future<ProPricingConfig> fetchProConfig({
     http.Client? client,
     bool? forceOnline,
@@ -519,11 +617,9 @@ class ProLicenseService {
             .map((m) => ProPaymentMethodOption.tryParse(
                 Map<String, dynamic>.from(m)))
             .whereType<ProPaymentMethodOption>()
-            // Sesuai spec api.lynk.id, kartu kredit (VC/MC) tidak bisa diproses via /v1/checkouts
             .where((m) => m.code != 'VC' && m.code != 'MC')
             .toList();
         if (parsed.isNotEmpty) {
-          // Prioritaskan QRIS (payment_flow == 'qr') di urutan paling depan
           parsed.sort((a, b) {
             final aQr = a.paymentFlow == 'qr' ? 0 : 1;
             final bQr = b.paymentFlow == 'qr' ? 0 : 1;
@@ -539,7 +635,9 @@ class ProLicenseService {
     return ProPaymentMethodOption.defaults;
   }
 
-  /// Meminta sesi checkout Lynk.id (QRIS / VA / E-Wallet / Link) melalui backend `wms.daysheet.id`.
+  /// Meminta sesi checkout Lynk.id (QRIS / VA / E-Wallet) melalui backend `wms.daysheet.id`.
+  /// Nominal bayar ditentukan secara ketat dari harga aktif di panel admin WMS
+  /// (termasuk aturan Flash Sale aktif vs berakhir).
   static Future<ProCheckoutResult> createCheckoutSession({
     required String installId,
     required ProPricingConfig config,
@@ -576,11 +674,12 @@ class ProLicenseService {
     final shouldClose = client == null;
     try {
       final cleanMethod = paymentMethod.trim().toUpperCase();
+      final effectiveAmount = amountIdr ?? config.effectivePriceAt(DateTime.now());
       final body = <String, dynamic>{
         'install_id': installId.trim(),
         'payment_method': cleanMethod.isEmpty ? 'SQ' : cleanMethod,
         if (cleanEmail != null && cleanEmail.isNotEmpty) 'email': cleanEmail,
-        if (amountIdr != null && amountIdr > 0) 'amount_idr': amountIdr,
+        if (effectiveAmount > 0) 'amount_idr': effectiveAmount,
         if (displayName != null && displayName.trim().isNotEmpty)
           'display_name': displayName.trim(),
       };
@@ -653,7 +752,6 @@ class ProLicenseService {
           }
         }
       } else if (res.bodyBytes.length <= _maxPayloadBytes) {
-        // Jika server WMS mengembalikan pesan validasi eksplisit (mis. nominal di bawah minimal)
         try {
           final decoded = jsonDecode(utf8.decode(res.bodyBytes));
           if (decoded is Map) {
@@ -780,7 +878,7 @@ class ProLicenseService {
           active: false,
           message: serverMsg.isNotEmpty
               ? serverMsg
-              : 'Pembayaran belum ditemukan. Pastikan email sama dengan yang dipakai saat bayar di Lynk.id atau masukkan kode lisensi Pro.',
+              : 'Pembayaran belum ditemukan. Pastikan email sama dengan yang dipakai saat bayar atau masukkan kode lisensi Pro.',
         );
       }
 

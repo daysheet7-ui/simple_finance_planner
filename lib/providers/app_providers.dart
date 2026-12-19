@@ -423,9 +423,7 @@ final proPricingConfigProvider = FutureProvider<ProPricingConfig>((ref) async {
 final proPaymentMethodsProvider =
     FutureProvider<List<ProPaymentMethodOption>>((ref) async {
   final cfg = await ref.watch(proPricingConfigProvider.future);
-  final amount = cfg.isPayWhatYouWant
-      ? (cfg.suggestedPriceIdr > 0 ? cfg.suggestedPriceIdr : cfg.minPriceIdr)
-      : cfg.priceIdr;
+  final amount = cfg.effectivePriceAt(DateTime.now());
   return ProLicenseService.fetchPaymentMethods(amountIdr: amount);
 });
 

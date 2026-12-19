@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5035,
-  "latest_sub_version": "0006",
+  "latest_build_number": 5036,
+  "latest_sub_version": "0007",
   "release_date": "2026-12-19",
   "force_update": false,
   "changelog": [
-    "Baru! Pembayaran Upgrade fimo Pro langsung di dalam aplikasi (QRIS, Virtual Account, & E-Wallet) terhubung langsung ke Lynk.id Open API via wms.daysheet.id",
-    "Scan QRIS atau salin Nomor Virtual Account langsung dari layar Upgrade Pro tanpa keluar aplikasi, plus tombol Cek Status Bayar & Aktivasi Instan",
-    "Dukungan nominal fleksibel (Bayar Seikhlasnya / Harga Tetap) yang selalu mengikuti pengaturan harga terbaru dari panel wms.daysheet.id"
+    "Tampilan harga Upgrade fimo Pro kini super bersih: Harga Asli, Harga Diskon (Coret + Hemat %), & Banner Countdown Flash Sale live langsung dari panel wms.daysheet.id",
+    "Saat Flash Sale aktif tampil harga coret & countdown; saat Flash Sale berakhir harga otomatis kembali ke harga normal tanpa coret",
+    "Checkout instan di dalam aplikasi (cukup isi email & pilih metode bayar QRIS / E-Wallet / Virtual Account — nominal otomatis mengikuti server)"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

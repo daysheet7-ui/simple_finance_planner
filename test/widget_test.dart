@@ -1701,7 +1701,7 @@ void main() {
   });
 
   testWidgets(
-      'Upgrade ke Pro menampilkan harga dinamis WMS (Pay What You Want) dan aktivasi lisensi langsung membuka fimo Pro',
+      'Upgrade ke Pro menampilkan Harga Diskon + Harga Coret tanpa Bayar Seikhlasnya, tampil QRIS in-app & aktivasi Pro',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 844);
@@ -1715,17 +1715,15 @@ void main() {
     final wmsConfig = ProPricingConfig.tryParse({
       'enabled': true,
       'currency': 'IDR',
-      'price_idr': 35000,
-      'original_price_idr': 79000,
-      'is_pay_what_you_want': true,
-      'min_price_idr': 1,
-      'suggested_price_idr': 35000,
-      'promo_badge': 'Bayar Seikhlasnya',
-      'promo_note': 'Bayar sekali seumur hidup via Lynk.id.',
+      'price_idr': 125000,
+      'discounted_price_idr': 99500,
+      'flash_sale_enabled': false,
+      'promo_note': 'Sekali bayar seumur hidup • Tanpa langganan bulanan.',
       'checkout_url': 'https://lynk.id/daysheet/fimo-pro',
     });
 
     String? receivedInput;
+    int? checkoutAmount;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -1748,8 +1746,9 @@ void main() {
               String? email,
               int? amountIdr,
               String? displayName,
-              String paymentMethod = 'SP',
+              String paymentMethod = 'SQ',
             }) async {
+              checkoutAmount = amountIdr;
               return ProCheckoutResult(
                 ok: true,
                 mode: 'api',
@@ -1759,8 +1758,8 @@ void main() {
                 qrString:
                     '00020101021226610014ID.LINKAJA.WWW01189360091100210304',
                 paymentMethod: paymentMethod,
-                total: amountIdr ?? 35000,
-                grandTotal: (amountIdr ?? 35000) + 350,
+                total: amountIdr ?? 99500,
+                grandTotal: (amountIdr ?? 99500) + 343,
                 expiresAt: DateTime(2026, 12, 20, 12, 0),
               );
             },
@@ -1773,7 +1772,7 @@ void main() {
                 license: ProLicenseRecord(
                   licenseCode: 'FIMO-LYNK-2026',
                   email: 'dandi@daysheet.id',
-                  paidAmount: 35000,
+                  paidAmount: 99500,
                   activatedAt: DateTime(2026, 12, 19),
                 ),
                 message: 'Lisensi fimo Pro aktif seumur hidup!',
@@ -1795,11 +1794,15 @@ void main() {
     await tester.tap(find.byKey(const Key('settings_upgrade_pro_btn')));
     await tester.pumpAndSettle();
 
-    // Cek harga & badge dinamis dari WMS tampil rapi
+    // Cek Harga Diskon (Rp 99.500) + Harga Coret (Rp 125.000) + Hemat 20% dan TIDAK ADA Bayar Seikhlasnya
     expect(find.byKey(const Key('pro_pricing_highlight_box')), findsOneWidget);
-    expect(find.text('Bayar Seikhlasnya'), findsOneWidget);
-    expect(find.text('Rp 35.000'), findsWidgets);
-    expect(find.textContaining('Min. Rp 1'), findsWidgets);
+    expect(find.byKey(const Key('pro_effective_price_text')), findsOneWidget);
+    expect(find.text('Rp 99.500'), findsOneWidget);
+    expect(find.byKey(const Key('pro_strike_price_text')), findsOneWidget);
+    expect(find.text('Rp 125.000'), findsOneWidget);
+    expect(find.text('Hemat 20%'), findsOneWidget);
+    expect(find.textContaining('Seikhlasnya'), findsNothing);
+    expect(find.byKey(const Key('pro_flash_sale_banner')), findsNothing);
 
     // Masukkan email pembeli & klik Bayar Sekarang -> QRIS langsung muncul di dalam APK!
     await tester.ensureVisible(
@@ -1815,9 +1818,10 @@ void main() {
     await tester.tap(find.byKey(const Key('pro_upgrade_cta_btn')));
     await tester.pumpAndSettle();
 
+    expect(checkoutAmount, 99500);
     expect(find.byKey(const Key('pro_inapp_payment_card')), findsOneWidget);
     expect(find.byKey(const Key('pro_qris_matrix')), findsOneWidget);
-    expect(find.textContaining('Rp 35.350'), findsOneWidget);
+    expect(find.textContaining('Rp 99.843'), findsOneWidget);
 
     // Klik Cek Status Bayar langsung dari kartu QRIS -> langsung aktif fimo Pro!
     await tester.ensureVisible(
@@ -1831,5 +1835,126 @@ void main() {
     expect(find.text('STATUS: PRO AKTIF'), findsOneWidget);
     expect(find.textContaining('FIMO-LYNK-2026'), findsOneWidget);
     expect(find.textContaining('dandi@daysheet.id'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Flash Sale aktif menampilkan countdown & harga coret, sedangkan Flash Sale habis otomatis kembali ke harga asli tanpa coret',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    final now = DateTime.now();
+    final activeFlash = ProPricingConfig(
+      enabled: true,
+      currency: 'IDR',
+      priceIdr: 125000,
+      discountedPriceIdr: 99500,
+      flashSaleEnabled: true,
+      flashSaleStartAt: now.subtract(const Duration(minutes: 10)),
+      flashSaleEndAt: now.add(const Duration(hours: 2)),
+      flashSaleLabel: 'Flash Sale End:',
+      checkoutUrl: 'https://lynk.id/daysheet/fimo-pro',
+      supportUrl: 'https://daysheet.id',
+      isFromServer: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+          proPricingConfigProvider.overrideWith((ref) async => activeFlash),
+          proPaymentMethodsProvider.overrideWith(
+            (ref) async => ProPaymentMethodOption.defaults,
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_upgrade_pro_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Flash Sale aktif -> countdown muncul + harga diskon Rp 99.500 + coret Rp 125.000
+    expect(find.byKey(const Key('pro_flash_sale_banner')), findsOneWidget);
+    expect(find.text('Flash Sale End:'), findsOneWidget);
+    expect(find.text('Rp 99.500'), findsOneWidget);
+    expect(find.byKey(const Key('pro_strike_price_text')), findsOneWidget);
+    expect(find.text('Rp 125.000'), findsOneWidget);
+
+    // Tutup sheet agar timer Flash Sale dibersihkan rapi
+    Navigator.of(tester.element(find.byKey(const Key('pro_flash_sale_banner'))))
+        .pop();
+    await tester.pumpAndSettle();
+
+    // Sekarang uji kondisi Flash Sale SUDAH HABIS -> kembali ke harga asli Rp 125.000 TANPA coret & countdown
+    final expiredFlash = ProPricingConfig(
+      enabled: true,
+      currency: 'IDR',
+      priceIdr: 125000,
+      discountedPriceIdr: 99500,
+      flashSaleEnabled: true,
+      flashSaleStartAt: now.subtract(const Duration(hours: 3)),
+      flashSaleEndAt: now.subtract(const Duration(minutes: 5)),
+      flashSaleLabel: 'Flash Sale End:',
+      checkoutUrl: 'https://lynk.id/daysheet/fimo-pro',
+      supportUrl: 'https://daysheet.id',
+      isFromServer: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('expired_flash_scope'),
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+          proPricingConfigProvider.overrideWith((ref) async => expiredFlash),
+          proPaymentMethodsProvider.overrideWith(
+            (ref) async => ProPaymentMethodOption.defaults,
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_upgrade_pro_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('pro_flash_sale_banner')), findsNothing);
+    expect(find.byKey(const Key('pro_strike_price_text')), findsNothing);
+    expect(find.text('Rp 125.000'), findsOneWidget);
+    expect(find.text('Rp 99.500'), findsNothing);
   });
 }

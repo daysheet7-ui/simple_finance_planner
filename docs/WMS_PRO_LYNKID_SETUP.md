@@ -225,3 +225,57 @@ Upgrade endpoint fimo Pro di cloudflare-worker/index.ts dan halaman FimoProPage.
    - Di tab Pengaturan Harga `/fimo-pro`, jadikan field **Checkout URL** bersifat opsional / otomatis dari `LYNK_POOL_BLOCK_ID` (tampilkan info badge `Otomatis via Lynk Open API (Block: ooqwjdz4jp53)` + status `LYNK_API_KEY Aktif`), sehingga admin cukup atur **Harga Pro (IDR)** saja!
 ```
 
+
+
+---
+
+## 6. Prompt Update Final — **Harga Asli, Harga Diskon (Coret), & Flash Sale** (Tanpa "Bayar Seikhlasnya")
+
+Salin & tempel prompt ini ke proyek **`System_Daysheet` (`wms.daysheet.id`)**:
+
+```text
+Sederhanakan dan upgrade modul fimo Pro di `wms.daysheet.id` (SQL migrasi, `cloudflare-worker/index.ts`, dan `FimoProPage.tsx`) agar TIDAK ADA lagi mode/tulisan "Bayar Seikhlasnya" (PWYW) di UI — diganti dengan sistem Harga Asli + Harga Diskon (Coret) + Flash Sale berjadwal (seperti e-commerce). Di balik layar tetap memakai Lynk Open API (`LYNK_POOL_BLOCK_ID` + `bid_price`) agar nominal dinamis dari server otomatis dikunci ke QRIS/VA!
+
+1. MIGRASI SQL SUPABASE (tambah kolom ke `public.fimo_pro_config`):
+   - `discounted_price_idr integer null` (harga diskon / sale opsional; jika valid `< price_idr`, maka `price_idr` jadi harga coret dan `discounted_price_idr` jadi harga jual)
+   - `flash_sale_enabled boolean not null default false`
+   - `flash_sale_start_at timestamptz null`
+   - `flash_sale_end_at timestamptz null`
+   - `flash_sale_label text not null default 'Flash Sale End:'`
+   (Tetap jaga kolom lama agar migrasi non-destruktif; set default `promo_note = 'Sekali bayar seumur hidup • Tanpa langganan bulanan.'` dan hapus kata "Pay What You Want / Bayar Seikhlasnya".)
+
+2. HELPER HARGA EFEKTIF DI SERVER (`cloudflare-worker/index.ts`):
+   Buat fungsi `resolveEffectiveProPricing(config, now = new Date())`:
+   - `hasDiscount = config.discounted_price_idr > 0 && config.discounted_price_idr < config.price_idr`
+   - `isFlashRunning = config.flash_sale_enabled && hasDiscount && (!config.flash_sale_start_at || now >= start) && (!config.flash_sale_end_at || now < end)`
+   - Aturan 4 kondisi (WAJIB PERSIS):
+     1) `flash_sale_enabled === false` & `hasDiscount`:
+        -> `effective_price_idr = discounted_price_idr`, `strike_price_idr = price_idr`, `is_discount_active = true`, `is_flash_sale_active = false`.
+     2) `flash_sale_enabled === true` & `isFlashRunning === true`:
+        -> `effective_price_idr = discounted_price_idr`, `strike_price_idr = price_idr`, `is_discount_active = true`, `is_flash_sale_active = true`.
+     3) `flash_sale_enabled === true` & `isFlashRunning === false` (sudah habis `now >= end` atau belum mulai):
+        -> `effective_price_idr = price_idr` (HARGA ASLI, bukan discounted!), `strike_price_idr = null` (TIDAK ADA HARGA CORET), `is_discount_active = false`, `is_flash_sale_active = false`.
+     4) Jika setelah habis admin mematikan toggle `flash_sale_enabled = false`, otomatis kembali ke kondisi (1) sehingga harga diskon + coret muncul lagi!
+
+3. UPDATE ENDPOINT WORKER:
+   - `GET /api/public/fimo/pro-config`:
+     Kembalikan JSON lengkap:
+     `{ enabled, currency, price_idr, discounted_price_idr, effective_price_idr, strike_price_idr, is_discount_active, flash_sale_enabled, flash_sale_start_at, flash_sale_end_at, flash_sale_label, is_flash_sale_active, promo_badge, promo_note, checkout_url, support_url }`.
+     (Gunakan `Cache-Control: no-cache, max-age=15` agar pergantian Flash Sale langsung terasa real-time di APK.)
+   - `POST /api/public/fimo/pro-checkout`:
+     - JANGAN percaya nominal `body.amount_idr` dari client! Selalu hitung `bidPrice = resolveEffectiveProPricing(config).effective_price_idr` langsung di server.
+     - Kirim `bid_price: bidPrice` ke `POST https://api.lynk.id/v1/checkouts` dengan `block_id: env.LYNK_POOL_BLOCK_ID` dan `payment_method: body.payment_method || "SQ"`.
+     - Simpan `expected_amount_idr = bidPrice` & `lynk_order_id = data.order_id` di `fimo_pro_orders`.
+   - `POST /api/webhooks/lynk`:
+     - Saat memverifikasi `payment.received`, cek nominal bayar (`totals.totalPrice` / `totals.customerPay`) >= `order.expected_amount_idr` (jika order ketemu) atau >= `resolveEffectiveProPricing(config).effective_price_idr`.
+
+4. UPDATE UI PANEL ADMIN `/fimo-pro` (`FimoProPage.tsx`):
+   - HAPUS toggle "Mode Bayar Seikhlasnya (PWYW)", HAPUS input "Minimal Bayar (IDR)", dan HAPUS input "Harga Saran / Suggested (IDR)".
+   - Cukup tampilkan form yang super bersih:
+     a) **Price (Harga Asli)** (contoh: `Rp 125.000` — otomatis tampil dicoret bila `Sale / Discounted Price` diisi & aktif) + **Currency** (`IDR — Rupiah`).
+     b) **Sale / Discounted Price (Opsional)** (contoh: `Rp 99.500` — tampil badge otomatis `Hemat 20% (Rp 99.500)` saat `< price_idr`).
+     c) **Card Flash Sale** dengan toggle ON/OFF:
+        - `Start date` (`datetime-local`) & `End date` (`datetime-local`)
+        - `Countdown Preview` real-time dengan banner gradien oranye-merah (🔥 label bisa diedit mis. `Flash Sale End:` + kotak jam `00 : 00 : 00` + badge status `Flash Sale aktif` / `Flash Sale berakhir` / `Terjadwal`).
+     d) **Live Preview Kartu APK** di kanan: menunjukkan persis apa yang dilihat user APK saat ini (harga besar + harga coret + badge Hemat % + countdown Flash Sale jika aktif, atau harga asli tanpa coret jika Flash Sale sudah selesai).
+```

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,8 +13,8 @@ import '../utils/formatters.dart';
 import 'qr_matrix_view.dart';
 
 /// Menampilkan bottom sheet Upgrade ke Pro beserta:
-/// - Harga & promo dinamis dari panel admin `wms.daysheet.id` (mendukung Pay What You Want & Fixed Price),
-/// - Checkout langsung via Lynk.id Open API (tampil QRIS / Virtual Account langsung di dalam APK!),
+/// - Harga dinamis (Harga Asli, Harga Diskon/Coret, & Countdown Flash Sale live) dari `wms.daysheet.id`,
+/// - Checkout instan langsung di dalam APK (QRIS / Virtual Account / E-Wallet via Lynk.id Open API),
 /// - Tabel perbandingan lengkap fitur Free vs Pro,
 /// - Verifikasi otomatis status Pro (email / kode lisensi / install_id).
 Future<void> showProUpgradeSheet(
@@ -42,14 +44,10 @@ class _ProUpgradeSheetContent extends ConsumerStatefulWidget {
 class _ProUpgradeSheetContentState
     extends ConsumerState<_ProUpgradeSheetContent> {
   final _checkoutEmailCtrl = TextEditingController();
-  final _amountCtrl = TextEditingController();
   final _activationController = TextEditingController();
 
   String _selectedMethodCode = 'SQ'; // Default QRIS (otomatis ikut paymentFlow=='qr' dari WMS)
   bool _userPickedMethod = false;
-  bool _amountInitialized = false;
-  bool _amountSyncedFromServer = false;
-  bool _userEditedAmount = false;
   bool _startingCheckout = false;
   bool _verifying = false;
   bool _showActivationPanel = false;
@@ -58,43 +56,43 @@ class _ProUpgradeSheetContentState
   String? _statusMessage;
   bool _statusIsError = false;
 
+  Timer? _flashTimer;
+  DateTime _now = DateTime.now();
+
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   @override
   void dispose() {
+    _flashTimer?.cancel();
     _checkoutEmailCtrl.dispose();
-    _amountCtrl.dispose();
     _activationController.dispose();
     super.dispose();
   }
 
-  void _syncInitialAmount(ProPricingConfig config) {
-    if (_userEditedAmount) return;
-    if (_amountInitialized && (!config.isFromServer || _amountSyncedFromServer)) {
-      return;
-    }
-    _amountInitialized = true;
-    if (config.isFromServer) {
-      _amountSyncedFromServer = true;
-    }
-    final defaultAmt = config.isPayWhatYouWant
-        ? (config.suggestedPriceIdr > 0
-            ? config.suggestedPriceIdr
-            : config.minPriceIdr)
-        : config.priceIdr;
-    if (defaultAmt > 0) {
-      _amountCtrl.text = Formatters.plainNumber(defaultAmt);
-    }
-  }
+  void _syncFlashSaleTimer(ProPricingConfig config, bool isPro) {
+    final shouldTick = !isPro &&
+        config.flashSaleEnabled &&
+        config.flashSaleEndAt != null &&
+        config.isFlashSaleRunningAt(_now);
 
-  int _parseAmountInput(ProPricingConfig config) {
-    if (!config.isPayWhatYouWant) return config.priceIdr;
-    final digits = _amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
-    final parsed = int.tryParse(digits);
-    if (parsed != null && parsed > 0) return parsed;
-    return config.suggestedPriceIdr > 0
-        ? config.suggestedPriceIdr
-        : config.minPriceIdr;
+    if (shouldTick && _flashTimer == null) {
+      _flashTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) {
+          _flashTimer?.cancel();
+          _flashTimer = null;
+          return;
+        }
+        final next = DateTime.now();
+        setState(() => _now = next);
+        if (!config.isFlashSaleRunningAt(next)) {
+          _flashTimer?.cancel();
+          _flashTimer = null;
+        }
+      });
+    } else if (!shouldTick && _flashTimer != null) {
+      _flashTimer?.cancel();
+      _flashTimer = null;
+    }
   }
 
   Future<void> _startCheckout(ProPricingConfig config) async {
@@ -102,30 +100,22 @@ class _ProUpgradeSheetContentState
     final s = ref.read(appStringsProvider);
 
     final emailText = _checkoutEmailCtrl.text.trim().toLowerCase();
-    if (emailText.isNotEmpty && !_emailRegex.hasMatch(emailText)) {
+    if (emailText.isEmpty || !_emailRegex.hasMatch(emailText)) {
       setState(() {
         _statusIsError = true;
         _statusMessage = s.tr(
-          'Format email tidak valid. Contoh: nama@email.com',
-          'Invalid email format. Example: name@email.com',
+          'Masukkan alamat email yang valid terlebih dahulu (contoh: nama@email.com).',
+          'Please enter a valid email address first (e.g. name@email.com).',
         );
       });
       return;
     }
 
-    final amountIdr = _parseAmountInput(config);
-    if (config.isPayWhatYouWant && amountIdr < config.minPriceIdr) {
-      setState(() {
-        _statusIsError = true;
-        _statusMessage = s.tr(
-          'Nominal minimal adalah ${Formatters.rupiah(config.minPriceIdr)}.',
-          'Minimum amount is ${Formatters.rupiah(config.minPriceIdr)}.',
-        );
-      });
-      return;
-    }
+    final now = DateTime.now();
+    final effectiveAmount = config.effectivePriceAt(now);
 
     setState(() {
+      _now = now;
       _startingCheckout = true;
       _statusMessage = null;
       _statusIsError = false;
@@ -134,7 +124,7 @@ class _ProUpgradeSheetContentState
     try {
       final installId = await DeviceTrackerService.getOrCreateInstallId();
       final profile = ref.read(userProfileProvider);
-      if (emailText.isNotEmpty && _activationController.text.trim().isEmpty) {
+      if (_activationController.text.trim().isEmpty) {
         _activationController.text = emailText;
       }
 
@@ -142,8 +132,8 @@ class _ProUpgradeSheetContentState
       final result = await checkoutFn(
         installId: installId,
         config: config,
-        email: emailText.isEmpty ? null : emailText,
-        amountIdr: amountIdr,
+        email: emailText,
+        amountIdr: effectiveAmount,
         displayName: profile.displayName,
         paymentMethod: _selectedMethodCode,
       );
@@ -162,8 +152,6 @@ class _ProUpgradeSheetContentState
         return;
       }
 
-      // Jika Lynk.id Open API mengembalikan QRIS (`qrString`) atau VA (`vaNumber`),
-      // tampilkan langsung di dalam aplikasi tanpa harus keluar ke browser!
       if (result.hasInAppPayment) {
         setState(() {
           _activeInvoice = result;
@@ -182,7 +170,6 @@ class _ProUpgradeSheetContentState
         return;
       }
 
-      // Mode redirect / link -> buka halaman checkout Lynk.id
       final launched = await ProLicenseService.openCheckoutUrl(
         result.checkoutUrl,
       );
@@ -194,8 +181,8 @@ class _ProUpgradeSheetContentState
         _statusIsError = !launched;
         _statusMessage = launched
             ? s.tr(
-                'Halaman pembayaran Lynk.id dibuka. Setelah bayar, masukkan email pembelianmu lalu klik "Cek Status & Aktifkan Pro".',
-                'Lynk.id payment page opened. After paying, enter your purchase email and tap "Check Status & Activate Pro".',
+                'Halaman pembayaran dibuka. Setelah bayar, klik "Cek Status & Aktifkan Pro" di bawah.',
+                'Payment page opened. After paying, tap "Check Status & Activate Pro" below.',
               )
             : (result.message ??
                 s.tr(
@@ -277,16 +264,22 @@ class _ProUpgradeSheetContentState
     final methodsAsync = ref.watch(proPaymentMethodsProvider);
     final methods = methodsAsync.valueOrNull ?? ProPaymentMethodOption.defaults;
 
-    _syncInitialAmount(config);
+    _syncFlashSaleTimer(config, isPro);
+
     if (methods.isNotEmpty &&
         (!_userPickedMethod ||
             !methods.any((m) => m.code == _selectedMethodCode))) {
       final qrMethod = methods.where((m) => m.paymentFlow == 'qr').firstOrNull;
       _selectedMethodCode = (qrMethod ?? methods.first).code;
     }
-    final activeMethod = methods
-        .where((m) => m.code == _selectedMethodCode)
-        .firstOrNull;
+    final activeMethod =
+        methods.where((m) => m.code == _selectedMethodCode).firstOrNull;
+
+    final effectivePrice = config.effectivePriceAt(_now);
+    final strikePrice = config.strikeThroughPriceAt(_now);
+    final discountPct = config.discountPercentAt(_now);
+    final isFlashSaleRunning = config.isFlashSaleRunningAt(_now);
+    final flashRemaining = config.flashSaleRemainingAt(_now);
 
     final features = <({
       IconData icon,
@@ -415,8 +408,10 @@ class _ProUpgradeSheetContentState
                             const SizedBox(width: 5),
                             Text(
                               isPro
-                                  ? s.tr('STATUS: PRO AKTIF', 'STATUS: PRO ACTIVE')
-                                  : s.tr('STATUS: PAKET FREE', 'STATUS: FREE PLAN'),
+                                  ? s.tr(
+                                      'STATUS: PRO AKTIF', 'STATUS: PRO ACTIVE')
+                                  : s.tr(
+                                      'STATUS: PAKET FREE', 'STATUS: FREE PLAN'),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10.5,
@@ -427,7 +422,30 @@ class _ProUpgradeSheetContentState
                           ],
                         ),
                       ),
-                      if (!isPro &&
+                      if (!isPro && discountPct != null)
+                        Container(
+                          key: const Key('pro_discount_badge'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF43F5E),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            s.tr(
+                              'Hemat $discountPct%',
+                              'Save $discountPct%',
+                            ),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        )
+                      else if (!isPro &&
                           config.promoBadge != null &&
                           config.promoBadge!.isNotEmpty)
                         Container(
@@ -524,9 +542,19 @@ class _ProUpgradeSheetContentState
                     const SizedBox(height: 12),
                     _ProPricingHighlightBox(
                       key: const Key('pro_pricing_highlight_box'),
-                      config: config,
+                      effectivePrice: effectivePrice,
+                      strikePrice: strikePrice,
+                      promoNote: config.promoNote,
                       isLoading: configAsync.isLoading,
                     ),
+                    if (isFlashSaleRunning && flashRemaining != null) ...[
+                      const SizedBox(height: 10),
+                      _FlashSaleCountdownBanner(
+                        key: const Key('pro_flash_sale_banner'),
+                        label: config.flashSaleLabel ?? 'Flash Sale End:',
+                        remaining: flashRemaining,
+                      ),
+                    ],
                   ],
                 ],
               ),
@@ -568,7 +596,7 @@ class _ProUpgradeSheetContentState
               ),
             ],
 
-            // Kartu QRIS / Virtual Account In-App (langsung muncul setelah klik Bayar!)
+            // Kartu QRIS / Virtual Account In-App (muncul otomatis setelah klik Bayar)
             if (!isPro &&
                 _activeInvoice != null &&
                 _activeInvoice!.hasInAppPayment) ...[
@@ -587,9 +615,10 @@ class _ProUpgradeSheetContentState
               ),
             ],
 
-            // Form Checkout Instan (Email + Nominal PWYW + Pilih Metode Bayar QRIS/VA)
+            // Form Checkout Instan: HANYA Email + Pilih Metode Bayar + Tombol Bayar
             if (!isPro &&
-                (_activeInvoice == null || !_activeInvoice!.hasInAppPayment)) ...[
+                (_activeInvoice == null ||
+                    !_activeInvoice!.hasInAppPayment)) ...[
               const SizedBox(height: 14),
               Container(
                 key: const Key('pro_checkout_form_card'),
@@ -619,8 +648,8 @@ class _ProUpgradeSheetContentState
                     const SizedBox(height: 4),
                     Text(
                       s.tr(
-                        'Masukkan email aktif agar QRIS / VA muncul langsung di sini & lisensi otomatis terhubung ke HP kamu.',
-                        'Enter your active email so QRIS / VA renders right here & your license binds automatically.',
+                        'Masukkan email aktif dan pilih metode bayar. Harga otomatis mengikuti paket Pro saat ini.',
+                        'Enter your active email and choose a payment method. Price follows the active Pro offer.',
                       ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: 11.5,
@@ -633,9 +662,7 @@ class _ProUpgradeSheetContentState
                       key: const Key('pro_checkout_email_input'),
                       controller: _checkoutEmailCtrl,
                       keyboardType: TextInputType.emailAddress,
-                      textInputAction: config.isPayWhatYouWant
-                          ? TextInputAction.next
-                          : TextInputAction.done,
+                      textInputAction: TextInputAction.done,
                       decoration: InputDecoration(
                         isDense: true,
                         labelText: s.tr(
@@ -643,62 +670,10 @@ class _ProUpgradeSheetContentState
                           'Buyer Email (for instant activation)',
                         ),
                         hintText: 'nama@email.com',
-                        prefixIcon: const Icon(Icons.mail_outline_rounded, size: 18),
+                        prefixIcon:
+                            const Icon(Icons.mail_outline_rounded, size: 18),
                       ),
                     ),
-                    if (config.isPayWhatYouWant) ...[
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: const Key('pro_checkout_amount_input'),
-                        controller: _amountCtrl,
-                        onChanged: (_) => _userEditedAmount = true,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          ThousandsSeparatorInputFormatter(),
-                        ],
-                        decoration: InputDecoration(
-                          isDense: true,
-                          prefixText: 'Rp ',
-                          labelText: s.tr(
-                            'Nominal Bayar Seikhlasnya (Min. ${Formatters.rupiah(config.minPriceIdr)})',
-                            'Pay What You Want Amount (Min. ${Formatters.rupiah(config.minPriceIdr)})',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final preset in <int>{
-                            if (config.minPriceIdr <= 15000) 15000,
-                            if (config.minPriceIdr <= 25000) 25000,
-                            if (config.suggestedPriceIdr > 0)
-                              config.suggestedPriceIdr,
-                            if (config.suggestedPriceIdr != 99000) 99000,
-                          })
-                            ActionChip(
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              label: Text(
-                                Formatters.rupiah(preset),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _userEditedAmount = true;
-                                  _amountCtrl.text =
-                                      Formatters.plainNumber(preset);
-                                });
-                              },
-                            ),
-                        ],
-                      ),
-                    ],
                     const SizedBox(height: 10),
                     Text(
                       s.tr('Metode Pembayaran', 'Payment Method'),
@@ -771,15 +746,10 @@ class _ProUpgradeSheetContentState
                       label: Text(
                         _startingCheckout
                             ? s.tr('Membuat Pembayaran...', 'Creating Payment...')
-                            : (config.isPayWhatYouWant
-                                ? s.tr(
-                                    'Bayar Sekarang via Lynk.id',
-                                    'Pay Now via Lynk.id',
-                                  )
-                                : s.tr(
-                                    'Upgrade ke Pro (${Formatters.rupiah(config.priceIdr)})',
-                                    'Upgrade to Pro (${Formatters.rupiah(config.priceIdr)})',
-                                  )),
+                            : s.tr(
+                                'Bayar Sekarang (${Formatters.rupiah(effectivePrice)})',
+                                'Pay Now (${Formatters.rupiah(effectivePrice)})',
+                              ),
                       ),
                     ),
                   ],
@@ -1014,8 +984,8 @@ class _ProUpgradeSheetContentState
                       const SizedBox(height: 4),
                       Text(
                         s.tr(
-                          'Masukkan email yang dipakai saat bayar di Lynk.id atau kode lisensi Pro (contoh: FIMO-XXXX-XXXX).',
-                          'Enter the email used on Lynk.id checkout or your Pro license code (e.g. FIMO-XXXX-XXXX).',
+                          'Masukkan email yang dipakai saat bayar atau kode lisensi Pro (contoh: FIMO-XXXX-XXXX).',
+                          'Enter the email used for payment or your Pro license code (e.g. FIMO-XXXX-XXXX).',
                         ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontSize: 11.5,
@@ -1033,8 +1003,8 @@ class _ProUpgradeSheetContentState
                         decoration: InputDecoration(
                           isDense: true,
                           labelText: s.tr(
-                            'Email Lynk.id atau Kode Lisensi',
-                            'Lynk.id Email or License Code',
+                            'Email Pembelian atau Kode Lisensi',
+                            'Purchase Email or License Code',
                           ),
                           hintText: 'email@kamu.com / FIMO-XXXX-XXXX',
                           prefixIcon: const Icon(
@@ -1081,6 +1051,117 @@ class _ProUpgradeSheetContentState
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _FlashSaleCountdownBanner extends StatelessWidget {
+  const _FlashSaleCountdownBanner({
+    super.key,
+    required this.label,
+    required this.remaining,
+  });
+
+  final String label;
+  final Duration remaining;
+
+  @override
+  Widget build(BuildContext context) {
+    final totalSeconds = remaining.inSeconds < 0 ? 0 : remaining.inSeconds;
+    final hours = (totalSeconds ~/ 3600).toString().padLeft(2, '0');
+    final minutes = ((totalSeconds % 3600) ~/ 60).toString().padLeft(2, '0');
+    final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
+
+    Widget timeBox(String value) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+          decoration: BoxDecoration(
+            color: const Color(0xFF7F1D1D).withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(7),
+          ),
+          child: Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color(0xFFF59E0B),
+            Color(0xFFEA580C),
+            Color(0xFFEF4444),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.22),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.local_fire_department_rounded,
+              size: 15,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              timeBox(hours),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 3),
+                child: Text(
+                  ':',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              timeBox(minutes),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 3),
+                child: Text(
+                  ':',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              timeBox(seconds),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1134,7 +1215,8 @@ class _InAppPaymentCard extends ConsumerWidget {
                 child: Text(
                   invoice.hasInAppQr
                       ? s.tr('Scan QRIS untuk Bayar', 'Scan QRIS to Pay')
-                      : s.tr('Transfer Virtual Account', 'Virtual Account Transfer'),
+                      : s.tr('Transfer Virtual Account',
+                          'Virtual Account Transfer'),
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                     fontSize: 14,
@@ -1199,7 +1281,8 @@ class _InAppPaymentCard extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          s.tr('Nomor Virtual Account', 'Virtual Account Number'),
+                          s.tr('Nomor Virtual Account',
+                              'Virtual Account Number'),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -1269,7 +1352,7 @@ class _InAppPaymentCard extends ConsumerWidget {
                   ProLicenseService.openCheckoutUrl(invoice.checkoutUrl),
               icon: const Icon(Icons.open_in_new_rounded, size: 16),
               label: Text(
-                s.tr('Buka Halaman Bayar Lynk.id', 'Open Lynk.id Payment Page'),
+                s.tr('Buka Halaman Bayar', 'Open Payment Page'),
               ),
             ),
           ],
@@ -1282,32 +1365,20 @@ class _InAppPaymentCard extends ConsumerWidget {
 class _ProPricingHighlightBox extends ConsumerWidget {
   const _ProPricingHighlightBox({
     super.key,
-    required this.config,
+    required this.effectivePrice,
+    required this.strikePrice,
+    required this.promoNote,
     required this.isLoading,
   });
 
-  final ProPricingConfig config;
+  final int effectivePrice;
+  final int? strikePrice;
+  final String? promoNote;
   final bool isLoading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProvider);
-
-    final mainPrice = config.isPayWhatYouWant
-        ? (config.suggestedPriceIdr > 0
-            ? Formatters.rupiah(config.suggestedPriceIdr)
-            : s.tr('Seikhlasnya', 'Pay What You Want'))
-        : Formatters.rupiah(config.priceIdr);
-
-    final subtitle = config.isPayWhatYouWant
-        ? s.tr(
-            'Bayar Seikhlasnya (Min. ${Formatters.rupiah(config.minPriceIdr)}) • Sekali bayar seumur hidup',
-            'Pay What You Want (Min. ${Formatters.rupiah(config.minPriceIdr)}) • One-time lifetime',
-          )
-        : s.tr(
-            'Sekali bayar seumur hidup • Tanpa langganan bulanan',
-            'One-time lifetime payment • No monthly subscription',
-          );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1324,40 +1395,34 @@ class _ProPricingHighlightBox extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (config.isPayWhatYouWant && config.suggestedPriceIdr > 0)
-                      Text(
-                        s.tr('Saran:', 'Suggested:'),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.8),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
                     Text(
-                      mainPrice,
+                      Formatters.rupiah(effectivePrice),
+                      key: const Key('pro_effective_price_text'),
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 18,
+                        fontSize: 21,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: -0.3,
+                        letterSpacing: -0.4,
                       ),
                     ),
-                    if (config.originalPriceIdr != null &&
-                        config.originalPriceIdr! > config.priceIdr)
+                    if (strikePrice != null && strikePrice! > effectivePrice) ...[
+                      const SizedBox(height: 1),
                       Text(
-                        Formatters.rupiah(config.originalPriceIdr!),
+                        Formatters.rupiah(strikePrice!),
+                        key: const Key('pro_strike_price_text'),
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.65),
-                          fontSize: 12,
+                          color: Colors.white.withValues(alpha: 0.72),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                           decoration: TextDecoration.lineThrough,
-                          decorationColor: Colors.white.withValues(alpha: 0.7),
+                          decorationThickness: 1.8,
+                          decorationColor: Colors.white.withValues(alpha: 0.8),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -1369,26 +1434,21 @@ class _ProPricingHighlightBox extends ConsumerWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           Text(
-            subtitle,
+            promoNote?.isNotEmpty == true
+                ? promoNote!
+                : s.tr(
+                    'Sekali bayar seumur hidup • Tanpa langganan bulanan.',
+                    'One-time lifetime payment • No monthly subscription.',
+                  ),
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.88),
+              color: Colors.white.withValues(alpha: 0.86),
               fontSize: 11,
               fontWeight: FontWeight.w600,
+              height: 1.3,
             ),
           ),
-          if (config.promoNote != null && config.promoNote!.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              config.promoNote!,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.8),
-                fontSize: 10.5,
-                height: 1.3,
-              ),
-            ),
-          ],
         ],
       ),
     );
