@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@layout/widget_fimo_*,@drawable/widget_*,@drawable/recents_privacy_background,@drawable/privacy_logo_center,@drawable/splash_*,@xml/fimo_widget_*,@xml/apk_update_paths" />

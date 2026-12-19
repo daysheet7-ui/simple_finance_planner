@@ -15,15 +15,15 @@ if exist "env.local.json" (
   echo [INFO] env.local.json tidak ditemukan, build menggunakan konfigurasi default.
 )
 
-echo Membangun Release APK (split-per-abi & universal)...
-flutter build apk --release --split-per-abi %DART_DEFINE_ARG%
+echo Membangun Release APK teroptimasi (R8 + Legacy JNI Compression + Dart Obfuscate)...
+flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols %DART_DEFINE_ARG%
 if errorlevel 1 (
   echo [ERROR] Build APK split-per-abi gagal!
   pause
   exit /b 1
 )
 
-flutter build apk --release %DART_DEFINE_ARG%
+flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols %DART_DEFINE_ARG%
 if errorlevel 1 (
   echo [ERROR] Build APK universal gagal!
   pause

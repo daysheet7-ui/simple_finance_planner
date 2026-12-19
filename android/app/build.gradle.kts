@@ -30,6 +30,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Hanya simpan tabel string ID & EN (buang 70+ bahasa bawaan AndroidX yang tak dipakai)
+        resourceConfigurations += listOf("in", "id", "en")
     }
 
     signingConfigs {
@@ -55,11 +57,32 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
+            )
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Kompresi .so (libflutter.so, libapp.so, libsqlite3.so) di dalam APK
+            // untuk memangkas ukuran unduhan >50% tanpa mengurangi 1 piksel pun kualitas grafis/fitur.
+            useLegacyPackaging = true
+        }
+        resources {
+            excludes += listOf(
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/*.version",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+                "pipes-fork-server-default-log4j2.xml",
+                "org/apache/tika/mime/**",
             )
         }
     }

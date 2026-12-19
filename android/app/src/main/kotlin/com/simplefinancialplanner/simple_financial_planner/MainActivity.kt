@@ -21,14 +21,37 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val INSTALLER_CHANNEL = "com.simplefinancialplanner.app/apk_installer"
         private const val STORAGE_CHANNEL = "com.simplefinancialplanner.app/local_storage"
+        private const val HOME_WIDGET_CHANNEL = "com.simplefinancialplanner.app/home_widget"
     }
 
     private var privacyShieldView: ImageView? = null
+    private var homeWidgetChannel: MethodChannel? = null
+    private var pendingWidgetAction: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        captureWidgetAction(intent)
         enableHighestRefreshRate()
         setupPrivacyShieldOverlay()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val action = captureWidgetAction(intent)
+        if (!action.isNullOrBlank()) {
+            homeWidgetChannel?.invokeMethod("onWidgetAction", action)
+        }
+    }
+
+    private fun captureWidgetAction(intent: Intent?): String? {
+        val action = intent?.getStringExtra(FimoWidgetStore.EXTRA_WIDGET_ACTION)?.trim()
+        if (!action.isNullOrEmpty()) {
+            pendingWidgetAction = action
+            intent.removeExtra(FimoWidgetStore.EXTRA_WIDGET_ACTION)
+            return action
+        }
+        return null
     }
 
     private fun setupPrivacyShieldOverlay() {
@@ -226,6 +249,42 @@ class MainActivity : FlutterActivity() {
                 }
 
                 else -> result.notImplemented()
+            }
+        }
+
+        homeWidgetChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            HOME_WIDGET_CHANNEL
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "updateWidgetData" -> {
+                        try {
+                            FimoWidgetStore.saveAndRefreshAll(
+                                context = applicationContext,
+                                totalBalanceText = call.argument<String>("totalBalanceText") ?: "Rp 0",
+                                monthIncomeText = call.argument<String>("monthIncomeText") ?: "+Rp 0",
+                                monthExpenseText = call.argument<String>("monthExpenseText") ?: "-Rp 0",
+                                totalSavingsText = call.argument<String>("totalSavingsText") ?: "Rp 0",
+                                periodLabel = call.argument<String>("periodLabel") ?: "",
+                                periodShort = call.argument<String>("periodShort") ?: "",
+                                hideBalances = call.argument<Boolean>("hideBalances") ?: false,
+                                isEn = call.argument<Boolean>("isEn") ?: false,
+                            )
+                            result.success(true)
+                        } catch (t: Throwable) {
+                            result.error("WIDGET_UPDATE_FAILED", t.message, null)
+                        }
+                    }
+
+                    "consumePendingWidgetAction" -> {
+                        val action = pendingWidgetAction
+                        pendingWidgetAction = null
+                        result.success(action)
+                    }
+
+                    else -> result.notImplemented()
+                }
             }
         }
     }

@@ -1,5 +1,3 @@
-import 'package:device_preview/device_preview.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -7,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/config/app_config.dart';
+import 'core/l10n/app_strings.dart';
+import 'core/preview/preview_wrapper.dart';
 import 'core/responsive/responsive_layout.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/fimo_logo_loader.dart';
@@ -24,6 +24,7 @@ import 'features/transactions/transaction_form_sheet.dart';
 import 'features/transactions/transactions_screen.dart';
 import 'providers/app_providers.dart';
 import 'services/device_tracker_service.dart';
+import 'services/home_widget_service.dart';
 
 class SimpleFinancialPlannerApp extends ConsumerWidget {
   const SimpleFinancialPlannerApp({
@@ -60,10 +61,7 @@ class SimpleFinancialPlannerApp extends ConsumerWidget {
           data: mq.copyWith(textScaler: clampedScaler),
           child: child ?? const SizedBox.shrink(),
         );
-        if (kIsWeb) {
-          return DevicePreview.appBuilder(context, wrapped);
-        }
-        return wrapped;
+        return applyWebPreviewAppBuilder(context, wrapped);
       },
       supportedLocales: const [
         Locale('id', 'ID'),
@@ -118,6 +116,66 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     DeviceTrackerService.syncDeviceIfOnline();
     // Bersihkan alokasi budget lama 1x agar Budget Needs & Wants mulai 100% kosong sesuai permintaan
     _clearLegacyBudgetMemoryOnce();
+    // Daftarkan handler aksi cepat Android Home Screen Widget (+ Masuk / - Keluar / Tabungan)
+    HomeWidgetService.setActionHandler(_handleHomeWidgetAction);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncHomeWidgets();
+      _checkPendingWidgetAction();
+    });
+  }
+
+  void _syncHomeWidgets() {
+    if (!mounted) return;
+    final repo = ref.read(financeRepositoryProvider);
+    final hideBalances = ref.read(hideBalancesProvider);
+    final isEn = ref.read(appLanguageProvider) == AppLanguage.en;
+    HomeWidgetService.syncFromRepository(
+      repo,
+      hideBalances: hideBalances,
+      isEn: isEn,
+    );
+  }
+
+  Future<void> _checkPendingWidgetAction() async {
+    final action = await HomeWidgetService.consumePendingAction();
+    if (action != null && mounted) {
+      _handleHomeWidgetAction(action);
+    }
+  }
+
+  void _handleHomeWidgetAction(String action) {
+    if (!mounted) return;
+    if (!ref.read(onboardingCompletedProvider)) return;
+    if (_showSplash) {
+      setState(() => _showSplash = false);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      switch (action) {
+        case 'add_income':
+          showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            builder: (_) => const TransactionFormSheet(initialType: 'income'),
+          );
+        case 'add_expense':
+          showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            builder: (_) => const TransactionFormSheet(initialType: 'expense'),
+          );
+        case 'open_savings':
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SavingScreen()),
+          );
+        case 'open_home':
+        default:
+          ref.read(selectedNavIndexProvider.notifier).state = 0;
+      }
+    });
   }
 
   @override
@@ -131,17 +189,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
           const AssetImage('assets/images/fimo_logotype.png'),
           context,
         );
-        precacheImage(
-          const AssetImage('assets/images/fimo_privacy_shield.png'),
-          context,
-        );
         if (!ref.read(onboardingCompletedProvider)) {
           precacheImage(
             const AssetImage('assets/images/onboard_wallet.jpg'),
-            context,
-          );
-          precacheImage(
-            const AssetImage('assets/images/onboard_budget_saving.jpg'),
             context,
           );
           precacheImage(
@@ -155,6 +205,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
 
   @override
   void dispose() {
+    HomeWidgetService.setActionHandler(null);
     _syncPulseCtrl.dispose();
     super.dispose();
   }
@@ -353,6 +404,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     });
 
     ref.listen<int>(dataRevisionProvider, (prev, next) {
+      if (next > (prev ?? 0)) {
+        _syncHomeWidgets();
+      }
       if (!_showSplash &&
           ref.read(globalLoadingMessageProvider) == null &&
           next > (prev ?? 0) &&
@@ -360,6 +414,14 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
           ref.read(actionFeedbackProvider) == null) {
         _syncPulseCtrl.forward(from: 0.0);
       }
+    });
+
+    ref.listen<bool>(hideBalancesProvider, (prev, next) {
+      if (prev != next) _syncHomeWidgets();
+    });
+
+    ref.listen<AppLanguage>(appLanguageProvider, (prev, next) {
+      if (prev != next) _syncHomeWidgets();
     });
 
     final localizedNavItems = [

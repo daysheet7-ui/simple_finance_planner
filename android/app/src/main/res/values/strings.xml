@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_compact_label">Saldo &amp; Catat Cepat 2×2</string>
+    <string name="widget_compact_desc">Pantau total saldo dompet dan catat pemasukan/pengeluaran langsung dari layar utama.</string>
+    <string name="widget_wide_label">Ringkasan Keuangan 4×2</string>
+    <string name="widget_wide_desc">Total saldo, pemasukan, pengeluaran, tabungan bulan ini, dan tombol catat cepat penuh.</string>
+</resources>

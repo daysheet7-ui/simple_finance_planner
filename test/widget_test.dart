@@ -705,6 +705,12 @@ void main() {
     await tester.drag(find.byType(PageView), const Offset(-320, 0));
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Data aman di HP, ekspor rekap mudah.'), findsOneWidget);
+    expect(
+      find.text(
+        'Bisa digunakan meski tanpa koneksi internet. Mau simpan arsip? Cukup unduh PDF atau Excel.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Mulai Sekarang'), findsOneWidget);
     expect(find.byKey(const Key('onboarding_slides_skip_btn')), findsNothing);
     expect(find.textContaining('struk'), findsNothing);

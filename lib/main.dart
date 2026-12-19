@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:device_preview/device_preview.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +7,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/preview/preview_wrapper.dart';
 import 'providers/app_providers.dart';
 
 Future<void> main() async {
@@ -36,10 +36,8 @@ Future<void> main() async {
   }
 
   runApp(
-    DevicePreview(
-      enabled: kIsWeb,
-      defaultDevice: Devices.android.samsungGalaxyS20,
-      builder: (_) => ProviderScope(
+    wrapWithWebPreview(
+      ProviderScope(
         overrides: [
           onboardingCompletedProvider.overrideWith(
             (ref) => OnboardingCompletedNotifier(

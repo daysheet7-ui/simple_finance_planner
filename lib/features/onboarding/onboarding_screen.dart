@@ -202,8 +202,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
           'Data safe on phone, easy statement export.',
         ),
         subtitle: s.tr(
-          'Tetap jalan meski tanpa internet. Mau simpan arsip? Tinggal unduh jadi PDF atau Excel.',
-          'Works smoothly even offline. Need an archive? Just download as PDF or Excel.',
+          'Bisa digunakan meski tanpa koneksi internet. Mau simpan arsip? Cukup unduh PDF atau Excel.',
+          'Works even without an internet connection. Need an archive? Simply download PDF or Excel.',
         ),
         imageAsset: 'assets/images/onboard_offline_report.jpg',
       ),

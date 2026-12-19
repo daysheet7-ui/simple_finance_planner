@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5032,
-  "latest_sub_version": "0003",
-  "release_date": "2026-12-18",
+  "latest_build_number": 5033,
+  "latest_sub_version": "0004",
+  "release_date": "2026-12-19",
   "force_update": false,
   "changelog": [
-    "Dukungan penuh bahasa Indonesia & English di Rekening Koran (termasuk hasil unduhan PDF & Excel), kartu Dompet, serta detail saldo",
-    "Tampilan banner promo portrait otomatis bergeser mulus di halaman Profil berdampingan dengan Data Utama",
-    "Penyempurnaan tampilan & teks halaman Onboarding terbaru"
+    "Baru! Widget Layar Utama Android (2×2 Saldo & Catat Cepat + 4×2 Ringkasan Keuangan) yang sinkron otomatis",
+    "Optimasi ukuran APK hingga ~59% lebih ringan (12,6 MB) tanpa mengurangi kualitas grafis maupun fitur",
+    "Penyempurnaan teks & ilustrasi celengan ayam pada halaman Onboarding"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {
