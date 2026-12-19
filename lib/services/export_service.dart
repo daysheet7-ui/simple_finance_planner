@@ -358,6 +358,9 @@ class ExportService {
       mimeType:
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       subFolder: isEn ? 'Bank Statement' : 'Rekening Koran',
+      notificationTitle: isEn
+          ? 'Bank Statement (Excel) Downloaded'
+          : 'Rekening Koran Excel Selesai Diunduh',
     );
   }
 
@@ -452,6 +455,9 @@ class ExportService {
       fileName: filename,
       mimeType: 'application/pdf',
       subFolder: isEn ? 'Bank Statement' : 'Rekening Koran',
+      notificationTitle: isEn
+          ? 'Bank Statement (PDF) Downloaded'
+          : 'Rekening Koran PDF Selesai Diunduh',
     );
   }
 
@@ -546,6 +552,9 @@ class ExportService {
       fileName: filename,
       mimeType: 'application/pdf',
       subFolder: isEn ? 'Bank Statement' : 'Rekening Koran',
+      notificationTitle: isEn
+          ? 'Bank Statement (PDF) Downloaded'
+          : 'Rekening Koran PDF Selesai Diunduh',
     );
   }
 
@@ -623,6 +632,9 @@ class ExportService {
       mimeType:
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       subFolder: isEn ? 'Bank Statement' : 'Rekening Koran',
+      notificationTitle: isEn
+          ? 'Bank Statement (Excel) Downloaded'
+          : 'Rekening Koran Excel Selesai Diunduh',
     );
   }
 

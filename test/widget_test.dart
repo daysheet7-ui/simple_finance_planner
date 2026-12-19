@@ -1835,6 +1835,8 @@ void main() {
     expect(receivedInput, 'dandi@daysheet.id');
     expect(find.text('STATUS: PRO AKTIF'), findsOneWidget);
     expect(find.textContaining('FIMO-LYNK-2026'), findsOneWidget);
+    expect(find.byKey(const Key('pro_copy_license_code_btn')), findsOneWidget);
+    expect(find.byKey(const Key('pro_save_license_file_btn')), findsOneWidget);
     expect(find.textContaining('dandi@daysheet.id'), findsOneWidget);
   });
 
@@ -1957,5 +1959,27 @@ void main() {
     expect(find.byKey(const Key('pro_strike_price_text')), findsNothing);
     expect(find.text('Rp 125.000'), findsOneWidget);
     expect(find.text('Rp 99.500'), findsNothing);
+
+    // Cek panel pemulihan kode lisensi (khusus Kode Lisensi, menolak email!) & tombol Lupa Kode
+    await tester.ensureVisible(
+      find.byKey(const Key('pro_activation_toggle_btn')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pro_activation_toggle_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pro_activation_panel')), findsOneWidget);
+    expect(find.byKey(const Key('pro_forgot_license_btn')), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('pro_activation_input')));
+    await tester.enterText(
+      find.byKey(const Key('pro_activation_input')),
+      'oranglain@gmail.com',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('pro_verify_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pro_verify_btn')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('FIMO-XXXX-XXXX'), findsWidgets);
   });
 }

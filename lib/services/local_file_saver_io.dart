@@ -26,15 +26,27 @@ class SavedLocalFile {
   final bool savedToPublicFolder;
 }
 
-/// Menyimpan bytes file (Backup .sqlite, Rekening Koran .pdf / .xlsx) langsung
-/// ke folder aplikasi `Download/fimo by daysheet/<subFolder>/` di HP Android
-/// (tanpa izin tambahan di Android 10+) sekaligus menyiapkan salinan cache lokal
-/// agar pengguna tetap bisa menekan tombol "Bagikan" bila dibutuhkan.
+Future<void> requestDownloadNotificationPermissionIfNeeded() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _storageChannel.invokeMethod<bool>('requestNotificationPermission');
+  } catch (_) {
+    // Aman diabaikan di environment test / perangkat tanpa channel
+  }
+}
+
+/// Menyimpan bytes file (Backup .sqlite, Rekening Koran .pdf / .xlsx, Kode Lisensi .txt)
+/// langsung ke folder aplikasi `Download/fimo by daysheet/<subFolder>/` di HP Android
+/// (tanpa izin tambahan di Android 10+) sekaligus menampilkan notifikasi "Unduhan Selesai"
+/// di atas layar HP yang bisa diketuk untuk langsung membuka file tersebut.
 Future<SavedLocalFile> saveFileToAppFolder({
   required Uint8List bytes,
   required String fileName,
   required String mimeType,
   required String subFolder,
+  bool showNotification = true,
+  String? notificationTitle,
+  bool replaceExisting = false,
 }) async {
   // 1. Siapkan salinan cache lokal untuk opsi "Bagikan" instan
   final tempDir = await getTemporaryDirectory();
@@ -55,6 +67,10 @@ Future<SavedLocalFile> saveFileToAppFolder({
         'mimeType': mimeType,
         'subFolder': fullSub,
         'bytes': bytes,
+        'showNotification': showNotification,
+        if (notificationTitle != null && notificationTitle.trim().isNotEmpty)
+          'notificationTitle': notificationTitle.trim(),
+        'replaceExisting': replaceExisting,
       },
     );
     final displayPath =

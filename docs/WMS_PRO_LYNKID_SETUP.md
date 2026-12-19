@@ -328,3 +328,36 @@ Tambahkan pencatatan statistik perangkat terinstall APK fimo by daysheet melalui
 3. UPDATE PANEL ADMIN `/fimo-pro` (`FimoProPage.tsx`):
    - Tambah Tab 3: **Perangkat Terinstall** — tampilkan ringkasan KPI (Total Install, Pengguna Pro, Pengguna Free, Aktif 24 Jam) dan tabel daftar perangkat (Install ID ringkas, Merek & Model HP, OS, Versi/Sub Versi, Badge Free/Pro, & Terakhir Aktif).
 ```
+
+
+---
+
+## 8. Prompt Update — **Aktivasi Khusus Kode Lisensi (`FIMO-XXXX-XXXX`) & Lisensi Pro Gratis Admin**
+
+Salin & tempel prompt ini ke proyek **`System_Daysheet` (`wms.daysheet.id`)**:
+
+```text
+Perketat aturan aktivasi fimo Pro di `cloudflare-worker/index.ts` dan sempurnakan tombol Buat Lisensi Manual di `FimoProPage.tsx`:
+
+1. UPDATE `POST /api/public/fimo/verify-pro` (HANYA KODE LISENSI untuk pemulihan / ganti HP / install ulang):
+   - Jika `body.license_code` diisi:
+     - Cari HANYA di `fimo_pro_licenses` dengan `upper(license_code) = upper(body.license_code)` dan `status = 'active'`.
+     - Jika ketemu: cek kuota `max_devices` (default 3 HP), bind `body.install_id` ke `bound_install_ids`, update `last_verified_at = now()`, lalu balas `{ active: true, plan: "pro", license_code, email, paid_amount, activated_at, message: "Lisensi fimo Pro aktif seumur hidup!" }`.
+     - Jika tidak ketemu: balas `{ active: false, plan: "free", message: "Kode lisensi tidak ditemukan atau tidak aktif. Periksa kembali kode lisensi Pro kamu (FIMO-XXXX-XXXX) atau hubungi admin." }`.
+   - Jika `body.license_code` KOSONG (khusus auto-cek 5 detik sesaat setelah user membuat pembayaran QRIS/VA baru di APK):
+     - JANGAN cari lisensi lama milik orang lain berdasarkan `body.email` saja!
+     - Hanya periksa:
+       a) lisensi aktif yang `body.install_id = ANY(bound_install_ids)`, ATAU
+       b) order pending di `fimo_pro_orders` milik `body.install_id` tersebut (`install_id = body.install_id AND status = 'pending' AND lynk_order_id IS NOT NULL`), lalu poll `GET https://api.lynk.id/v1/orders/${order.lynk_order_id}` — jika `PAID`, langsung terbitkan lisensi `FIMO-XXXX-XXXX` yang terikat ke `body.install_id` tersebut dan kembalikan `{ active: true, plan: "pro", license_code, ... }`.
+
+2. SEMPURNAKAN MODAL "+ Buat Lisensi Manual" di `FimoProPage.tsx` (Untuk Lisensi Pro Gratis Tanpa Bayar):
+   - Buat modal super ringkas untuk menerbitkan lisensi Pro gratis/komplimen dari admin:
+     - Field **Nama / Catatan Penerima** (opsional, mis. "Giveaway IG / Teman / Pembeli WA")
+     - Field **Email** (opsional, boleh dikosongkan!)
+     - Field **Nominal Bayar (IDR)** default **`0`** (tampil label *"0 = Gratis / Komplimen Admin"*)
+     - Field **Maks. Perangkat** default **`3`**
+   - Saat disimpan: insert ke `fimo_pro_licenses` dengan `source = 'admin_manual'`, `paid_amount = 0` (atau sesuai input), `status = 'active'`, dan kode acak unik `FIMO-XXXX-XXXX`.
+   - Setelah berhasil dibuat (dan di setiap baris tabel Daftar Lisensi Pro), sediakan 2 tombol 1-klik:
+     - **Salin Kode** (`FIMO-XXXX-XXXX`)
+     - **Salin Pesan WA** (menyalin teks ramah siap kirim ke pembeli/penerima berisi Kode Lisensi + 3 langkah aktivasi di APK fimo by daysheet).
+```

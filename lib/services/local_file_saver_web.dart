@@ -20,11 +20,16 @@ class SavedLocalFile {
   final bool savedToPublicFolder;
 }
 
+Future<void> requestDownloadNotificationPermissionIfNeeded() async {}
+
 Future<SavedLocalFile> saveFileToAppFolder({
   required Uint8List bytes,
   required String fileName,
   required String mimeType,
   required String subFolder,
+  bool showNotification = true,
+  String? notificationTitle,
+  bool replaceExisting = false,
 }) async {
   await Share.shareXFiles(
     [XFile.fromData(bytes, mimeType: mimeType, name: fileName)],

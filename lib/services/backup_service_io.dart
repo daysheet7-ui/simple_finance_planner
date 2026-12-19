@@ -49,6 +49,7 @@ class BackupService {
       fileName: filename,
       mimeType: 'application/octet-stream',
       subFolder: 'Backup',
+      notificationTitle: 'Cadangan Data Selesai Disimpan',
     );
   }
 

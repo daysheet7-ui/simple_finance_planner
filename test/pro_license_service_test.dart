@@ -282,4 +282,18 @@ void main() {
     expect(sentPayloads.length, 2);
     expect(sentPayloads.last['plan_tier'], 'pro');
   });
+
+  test('ProLicenseService.buildLicenseBackupText formats readable backup for Kode Lisensi folder',
+      () {
+    final text = ProLicenseService.buildLicenseBackupText(
+      ProLicenseRecord(
+        licenseCode: 'FIMO-FREE-2026',
+        email: 'user@daysheet.id',
+        activatedAt: DateTime(2026, 12, 19),
+      ),
+    );
+    expect(text, contains('FIMO-FREE-2026'));
+    expect(text, contains('PRO AKTIF'));
+    expect(text, contains('Sudah Pernah Beli / Punya Kode Lisensi?'));
+  });
 }

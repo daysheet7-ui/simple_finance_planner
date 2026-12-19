@@ -1,11 +1,14 @@
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config/app_config.dart';
+import 'local_file_saver.dart';
 
 /// Konfigurasi harga, harga diskon (coret), & Flash Sale fimo Pro dari `wms.daysheet.id`.
 ///
@@ -476,6 +479,9 @@ class ProLicenseService {
 
   static const _cachedConfigKey = 'fimo_pro_cached_config_v2';
   static const _localLicenseKey = 'fimo_pro_license_record_v1';
+  static const _licenseFileSyncSigKey = 'fimo_pro_license_file_sync_sig_v1';
+  static const String licenseFileSubFolder = 'Kode Lisensi';
+  static const String licenseFileName = 'Kode_Lisensi_fimo_Pro.txt';
   static const int _maxPayloadBytes = 64 * 1024;
 
   static Future<bool> _isOnline() async {
@@ -783,9 +789,15 @@ class ProLicenseService {
     );
   }
 
-  /// Memverifikasi apakah pembayaran Lynk.id / kode lisensi sudah aktif di `wms.daysheet.id`.
+  /// Memverifikasi apakah lisensi Pro aktif di `wms.daysheet.id`.
+  ///
+  /// - Untuk aktivasi / pemulihan manual (reinstall, pindah HP, atau kode gratis dari admin):
+  ///   WAJIB memakai [licenseCode] (`FIMO-XXXX-XXXX`), bukan email.
+  /// - Saat auto-check sesaat setelah checkout QRIS/VA: [licenseCode] kosong, sehingga server
+  ///   memeriksa order aktif milik [installId] tersebut.
   static Future<ProVerifyResult> verifyLicense({
     required String installId,
+    String? licenseCode,
     String? emailOrCode,
     http.Client? client,
     bool? forceOnline,
@@ -809,14 +821,21 @@ class ProLicenseService {
       );
     }
 
-    final rawInput = emailOrCode?.trim() ?? '';
-    final looksLikeEmail = rawInput.contains('@');
+    final explicitCode = licenseCode?.trim().toUpperCase() ?? '';
+    final rawFallback = emailOrCode?.trim() ?? '';
+    final effectiveCode = explicitCode.isNotEmpty
+        ? explicitCode
+        : (!rawFallback.contains('@') && rawFallback.isNotEmpty
+            ? rawFallback.toUpperCase()
+            : '');
+    final checkoutEmail = (explicitCode.isEmpty && rawFallback.contains('@'))
+        ? rawFallback.toLowerCase()
+        : '';
+
     final payload = <String, dynamic>{
       'install_id': installId.trim(),
-      if (rawInput.isNotEmpty && looksLikeEmail)
-        'email': rawInput.toLowerCase(),
-      if (rawInput.isNotEmpty && !looksLikeEmail)
-        'license_code': rawInput.toUpperCase(),
+      if (effectiveCode.isNotEmpty) 'license_code': effectiveCode,
+      if (checkoutEmail.isNotEmpty) 'email': checkoutEmail,
     };
 
     final httpClient = client ?? http.Client();
@@ -859,10 +878,8 @@ class ProLicenseService {
         if (active) {
           final license = ProLicenseRecord.tryParse(map) ??
               ProLicenseRecord(
-                email: looksLikeEmail ? rawInput.toLowerCase() : null,
-                licenseCode: !looksLikeEmail && rawInput.isNotEmpty
-                    ? rawInput.toUpperCase()
-                    : null,
+                licenseCode: effectiveCode.isEmpty ? null : effectiveCode,
+                email: checkoutEmail.isEmpty ? null : checkoutEmail,
                 activatedAt: DateTime.now(),
               );
           return ProVerifyResult(
@@ -878,7 +895,7 @@ class ProLicenseService {
           active: false,
           message: serverMsg.isNotEmpty
               ? serverMsg
-              : 'Pembayaran belum ditemukan. Pastikan email sama dengan yang dipakai saat bayar atau masukkan kode lisensi Pro.',
+              : 'Kode lisensi tidak ditemukan atau tidak aktif. Periksa kembali kode lisensi Pro kamu (FIMO-XXXX-XXXX) atau hubungi admin.',
         );
       }
 
@@ -899,6 +916,99 @@ class ProLicenseService {
     } finally {
       if (shouldClose) httpClient.close();
     }
+  }
+
+  /// Menyusun isi file teks cadangan Kode Lisensi Pro yang rapi & mudah dibaca di File Manager.
+  static String buildLicenseBackupText(ProLicenseRecord record) {
+    final code = record.licenseCode?.trim() ?? '-';
+    final activated = record.activatedAt?.toIso8601String().split('T').first ??
+        DateTime.now().toIso8601String().split('T').first;
+    final lines = <String>[
+      '================================================',
+      '  KODE LISENSI fimo by daysheet (PRO)',
+      '================================================',
+      'Kode Lisensi : $code',
+      'Status       : PRO AKTIF (Seumur Hidup)',
+      'Tanggal      : $activated',
+      if (record.email != null && record.email!.trim().isNotEmpty)
+        'Email        : ${record.email!.trim()}',
+      '',
+      'Cara mengaktifkan / memulihkan fimo Pro di HP baru atau setelah install ulang:',
+      '1. Buka aplikasi fimo by daysheet -> tab Profil -> Upgrade ke Pro',
+      '2. Klik "Sudah Pernah Beli / Punya Kode Lisensi?"',
+      '3. Masukkan Kode Lisensi di atas ($code) lalu klik "Aktifkan / Pulihkan fimo Pro"',
+      '',
+      'Simpan file ini baik-baik. Jika lupa kode atau butuh bantuan reset perangkat,',
+      'hubungi admin fimo by daysheet.',
+    ];
+    return '${lines.join('\n')}\n';
+  }
+
+  /// Menyalin Kode Lisensi Pro ke folder publik HP:
+  /// `Download/fimo by daysheet/Kode Lisensi/Kode_Lisensi_fimo_Pro.txt`.
+  ///
+  /// Secara otomatis terpanggil saat Pro baru aktif, serta saat pertama kali install /
+  /// setelah update APK ke versi baru (1x per kombinasi kode + build agar tidak duplikat).
+  static Future<SavedLocalFile?> backupLicenseCodeToDownloads(
+    ProLicenseRecord record, {
+    bool force = false,
+    bool showNotification = true,
+    String? buildNumberOverride,
+  }) async {
+    final code = record.licenseCode?.trim() ?? '';
+    if (code.isEmpty || kIsWeb) return null;
+
+    try {
+      String buildNumber = buildNumberOverride ?? '';
+      if (buildNumber.isEmpty) {
+        try {
+          buildNumber = (await PackageInfo.fromPlatform()).buildNumber;
+        } catch (_) {
+          buildNumber = '0';
+        }
+      }
+
+      final sig = '$code|$buildNumber';
+      final prefs = await SharedPreferences.getInstance();
+      if (!force && prefs.getString(_licenseFileSyncSigKey) == sig) {
+        return null;
+      }
+
+      final bytes = Uint8List.fromList(utf8.encode(buildLicenseBackupText(record)));
+      final saved = await saveFileToAppFolder(
+        bytes: bytes,
+        fileName: licenseFileName,
+        mimeType: 'text/plain',
+        subFolder: licenseFileSubFolder,
+        showNotification: showNotification,
+        notificationTitle: 'Kode Lisensi fimo Pro Tersimpan',
+        replaceExisting: true,
+      );
+      await prefs.setString(_licenseFileSyncSigKey, sig);
+      return saved;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Dipanggil saat startup aplikasi: jika perangkat sudah berstatus Pro dan memiliki
+  /// Kode Lisensi (misal baru update APK ke Sub Versi baru), otomatis menyalin ulang
+  /// file Kode Lisensi ke `Download/fimo by daysheet/Kode Lisensi/`.
+  static Future<void> syncSavedLicenseFileIfNeeded() async {
+    if (kIsWeb) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString('fimo_app_plan_tier_v1') != 'pro') return;
+      final record = await loadLocalLicense();
+      if (record == null || (record.licenseCode?.trim().isEmpty ?? true)) {
+        return;
+      }
+      await backupLicenseCodeToDownloads(
+        record,
+        force: false,
+        showNotification: false,
+      );
+    } catch (_) {}
   }
 
   /// Menyimpan detail lisensi Pro secara lokal agar tetap tampil & aktif 100% offline.

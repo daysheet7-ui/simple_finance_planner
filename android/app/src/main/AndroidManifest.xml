@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Opsional: hanya dipakai saat user memilih perbarui aplikasi langsung di dalam APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Opsional (Android 13+): menampilkan notifikasi unduhan selesai di atas layar HP saat ekspor PDF/Excel/Backup -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:label="fimo by daysheet"

@@ -26,6 +26,8 @@ import 'features/transactions/wallet_transfer_sheet.dart';
 import 'providers/app_providers.dart';
 import 'services/device_tracker_service.dart';
 import 'services/home_widget_service.dart';
+import 'services/local_file_saver.dart';
+import 'services/pro_license_service.dart';
 
 class SimpleFinancialPlannerApp extends ConsumerWidget {
   const SimpleFinancialPlannerApp({
@@ -139,8 +141,10 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
       vsync: this,
       duration: const Duration(milliseconds: 2200),
     );
-    // Sync metadata device anonim ke Supabase secara senyap HANYA saat online & dikonfigurasi
+    // Sync metadata device anonim ke WMS secara senyap HANYA saat online
     DeviceTrackerService.syncDeviceIfOnline();
+    // Jika user Pro & baru install/update APK, otomatis salin Kode Lisensi ke Download/fimo by daysheet/Kode Lisensi/
+    ProLicenseService.syncSavedLicenseFileIfNeeded();
     // Bersihkan alokasi budget lama 1x agar Budget Needs & Wants mulai 100% kosong sesuai permintaan
     _clearLegacyBudgetMemoryOnce();
     // Daftarkan handler aksi cepat Android Home Screen Widget (+ Masuk / - Keluar / Tabungan)
@@ -149,6 +153,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
       if (!mounted) return;
       _syncHomeWidgets();
       _checkPendingWidgetAction();
+      if (ref.read(onboardingCompletedProvider)) {
+        requestDownloadNotificationPermissionIfNeeded();
+      }
     });
   }
 

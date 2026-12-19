@@ -93,9 +93,7 @@ class _ProUpgradeSheetContentState
       _silentPolling = true;
       try {
         final installId = await DeviceTrackerService.getOrCreateInstallId();
-        final queryInput = _activationController.text.trim().isNotEmpty
-            ? _activationController.text.trim()
-            : _checkoutEmailCtrl.text.trim();
+        final queryInput = _checkoutEmailCtrl.text.trim();
         final verifyFn = ref.read(proVerifyActionProvider);
         final result = await verifyFn(
           installId: installId,
@@ -108,6 +106,15 @@ class _ProUpgradeSheetContentState
               .read(proLicenseRecordProvider.notifier)
               .setRecord(result.license);
           await ref.read(appPlanProvider.notifier).setPlanTier(AppPlanTier.pro);
+          if (result.license != null) {
+            unawaited(
+              ProLicenseService.backupLicenseCodeToDownloads(
+                result.license!,
+                force: true,
+                showNotification: true,
+              ),
+            );
+          }
           unawaited(
             DeviceTrackerService.syncDeviceIfOnline(
               force: true,
@@ -193,9 +200,6 @@ class _ProUpgradeSheetContentState
     try {
       final installId = await DeviceTrackerService.getOrCreateInstallId();
       final profile = ref.read(userProfileProvider);
-      if (_activationController.text.trim().isEmpty) {
-        _activationController.text = emailText;
-      }
 
       final checkoutFn = ref.read(proCheckoutActionProvider);
       final result = await checkoutFn(
@@ -267,23 +271,38 @@ class _ProUpgradeSheetContentState
     }
   }
 
-  Future<void> _verifyAndActivate({String? overrideInput}) async {
+  Future<void> _verifyAndActivate({
+    bool manualLicenseCodeOnly = false,
+  }) async {
     if (_verifying) return;
+    final s = ref.read(appStringsProvider);
+
+    String queryInput = '';
+    if (manualLicenseCodeOnly) {
+      final typed = _activationController.text.trim().toUpperCase();
+      if (typed.isEmpty || typed.contains('@') || typed.length < 6) {
+        setState(() {
+          _statusIsError = true;
+          _statusMessage = s.tr(
+            'Masukkan Kode Lisensi Pro kamu (contoh: FIMO-XXXX-XXXX). Jika lupa kode lisensi, klik "Hubungi Admin" di bawah.',
+            'Enter your Pro License Code (e.g. FIMO-XXXX-XXXX). If you forgot your code, tap "Contact Admin" below.',
+          );
+        });
+        return;
+      }
+      queryInput = typed;
+    } else {
+      queryInput = _checkoutEmailCtrl.text.trim().toLowerCase();
+    }
+
     setState(() {
       _verifying = true;
       _statusMessage = null;
       _statusIsError = false;
     });
 
-    final s = ref.read(appStringsProvider);
     try {
       final installId = await DeviceTrackerService.getOrCreateInstallId();
-      final queryInput = (overrideInput ??
-              (_activationController.text.trim().isNotEmpty
-                  ? _activationController.text.trim()
-                  : _checkoutEmailCtrl.text.trim()))
-          .trim();
-
       final verifyFn = ref.read(proVerifyActionProvider);
       final result = await verifyFn(
         installId: installId,
@@ -297,6 +316,15 @@ class _ProUpgradeSheetContentState
             .read(proLicenseRecordProvider.notifier)
             .setRecord(result.license);
         await ref.read(appPlanProvider.notifier).setPlanTier(AppPlanTier.pro);
+        if (result.license != null) {
+          unawaited(
+            ProLicenseService.backupLicenseCodeToDownloads(
+              result.license!,
+              force: true,
+              showNotification: true,
+            ),
+          );
+        }
         unawaited(
           DeviceTrackerService.syncDeviceIfOnline(
             force: true,
@@ -306,8 +334,8 @@ class _ProUpgradeSheetContentState
         showActionFeedback(
           ref,
           s.tr(
-            'Selamat! Paket fimo Pro berhasil diaktifkan.',
-            'Congratulations! fimo Pro is now active.',
+            'Selamat! fimo Pro aktif & kode lisensi disimpan ke Download/fimo by daysheet/Kode Lisensi.',
+            'Congratulations! fimo Pro is active & your license code was saved to Download/fimo by daysheet/Kode Lisensi.',
           ),
         );
         if (!mounted) return;
@@ -585,23 +613,104 @@ class _ProUpgradeSheetContentState
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 11,
-                        vertical: 8,
+                        vertical: 9,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.18),
+                        color: Colors.black.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.16),
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (license.licenseCode != null)
-                            Text(
-                              '${s.tr('Kode Lisensi', 'License Code')}: ${license.licenseCode}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SelectableText(
+                                    '${s.tr('Kode Lisensi', 'License Code')}: ${license.licenseCode}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  key: const Key('pro_save_license_file_btn'),
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 30,
+                                    minHeight: 30,
+                                  ),
+                                  tooltip: s.tr(
+                                    'Simpan ke Folder Download',
+                                    'Save to Downloads Folder',
+                                  ),
+                                  onPressed: () async {
+                                    final saved = await ProLicenseService
+                                        .backupLicenseCodeToDownloads(
+                                      license,
+                                      force: true,
+                                      showNotification: true,
+                                    );
+                                    if (context.mounted) {
+                                      showActionFeedback(
+                                        ref,
+                                        saved != null
+                                            ? s.tr(
+                                                'Tersimpan di ${saved.displayPath}',
+                                                'Saved to ${saved.displayPath}',
+                                              )
+                                            : s.tr(
+                                                'Kode lisensi disiapkan di Download/fimo by daysheet/Kode Lisensi.',
+                                                'License code saved to Download/fimo by daysheet/Kode Lisensi.',
+                                              ),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(
+                                    Icons.download_for_offline_outlined,
+                                    size: 17,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                IconButton(
+                                  key: const Key('pro_copy_license_code_btn'),
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 30,
+                                    minHeight: 30,
+                                  ),
+                                  tooltip: s.tr(
+                                    'Salin Kode Lisensi',
+                                    'Copy License Code',
+                                  ),
+                                  onPressed: () async {
+                                    await Clipboard.setData(
+                                      ClipboardData(text: license.licenseCode!),
+                                    );
+                                    if (context.mounted) {
+                                      showActionFeedback(
+                                        ref,
+                                        s.tr(
+                                          'Kode lisensi ${license.licenseCode} disalin.',
+                                          'License code ${license.licenseCode} copied.',
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(
+                                    Icons.copy_rounded,
+                                    size: 16,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
                             ),
                           if (license.email != null)
                             Text(
@@ -611,6 +720,18 @@ class _ProUpgradeSheetContentState
                                 fontSize: 11,
                               ),
                             ),
+                          const SizedBox(height: 4),
+                          Text(
+                            s.tr(
+                              'Otomatis tersimpan di Download/fimo by daysheet/Kode Lisensi/ untuk pemulihan saat install ulang atau ganti HP.',
+                              'Automatically saved to Download/fimo by daysheet/Kode Lisensi/ for restoring after reinstall or switching phones.',
+                            ),
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.78),
+                              fontSize: 10.5,
+                              height: 1.3,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1027,8 +1148,8 @@ class _ProUpgradeSheetContentState
                 ),
                 label: Text(
                   s.tr(
-                    'Sudah Bayar? Aktifkan Pro',
-                    'Already Paid? Activate Pro',
+                    'Sudah Pernah Beli / Punya Kode Lisensi?',
+                    'Already Purchased / Have a License Code?',
                   ),
                 ),
               ),
@@ -1051,8 +1172,8 @@ class _ProUpgradeSheetContentState
                     children: [
                       Text(
                         s.tr(
-                          'Aktivasi Lisensi fimo Pro',
-                          'Activate fimo Pro License',
+                          'Pulihkan / Aktivasi Kode Lisensi Pro',
+                          'Restore / Activate Pro License Code',
                         ),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontSize: 13.5,
@@ -1062,8 +1183,8 @@ class _ProUpgradeSheetContentState
                       const SizedBox(height: 4),
                       Text(
                         s.tr(
-                          'Masukkan email yang dipakai saat bayar atau kode lisensi Pro (contoh: FIMO-XXXX-XXXX).',
-                          'Enter the email used for payment or your Pro license code (e.g. FIMO-XXXX-XXXX).',
+                          'Install ulang, pindah HP baru, atau dapat kode Pro dari admin? Masukkan Kode Lisensi Pro kamu (contoh: FIMO-XXXX-XXXX) di bawah.',
+                          'Reinstalled, switched phones, or received a Pro code from admin? Enter your Pro License Code (e.g. FIMO-XXXX-XXXX) below.',
                         ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontSize: 11.5,
@@ -1075,18 +1196,19 @@ class _ProUpgradeSheetContentState
                       TextField(
                         key: const Key('pro_activation_input'),
                         controller: _activationController,
-                        keyboardType: TextInputType.emailAddress,
+                        textCapitalization: TextCapitalization.characters,
                         textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _verifyAndActivate(),
+                        onSubmitted: (_) =>
+                            _verifyAndActivate(manualLicenseCodeOnly: true),
                         decoration: InputDecoration(
                           isDense: true,
                           labelText: s.tr(
-                            'Email Pembelian atau Kode Lisensi',
-                            'Purchase Email or License Code',
+                            'Kode Lisensi Pro',
+                            'Pro License Code',
                           ),
-                          hintText: 'email@kamu.com / FIMO-XXXX-XXXX',
+                          hintText: 'FIMO-XXXX-XXXX',
                           prefixIcon: const Icon(
-                            Icons.verified_outlined,
+                            Icons.vpn_key_outlined,
                             size: 18,
                           ),
                         ),
@@ -1094,7 +1216,10 @@ class _ProUpgradeSheetContentState
                       const SizedBox(height: 10),
                       FilledButton.tonalIcon(
                         key: const Key('pro_verify_btn'),
-                        onPressed: _verifying ? null : _verifyAndActivate,
+                        onPressed: _verifying
+                            ? null
+                            : () =>
+                                _verifyAndActivate(manualLicenseCodeOnly: true),
                         icon: _verifying
                             ? const SizedBox(
                                 width: 15,
@@ -1108,9 +1233,41 @@ class _ProUpgradeSheetContentState
                           _verifying
                               ? s.tr('Memeriksa...', 'Verifying...')
                               : s.tr(
-                                  'Cek Status & Aktifkan Pro',
-                                  'Check Status & Activate Pro',
+                                  'Aktifkan / Pulihkan fimo Pro',
+                                  'Activate / Restore fimo Pro',
                                 ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextButton.icon(
+                        key: const Key('pro_forgot_license_btn'),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () async {
+                          final ok = await ProLicenseService.openCheckoutUrl(
+                            config.supportUrl,
+                          );
+                          if (!ok && mounted) {
+                            setState(() {
+                              _statusIsError = false;
+                              _statusMessage = s.tr(
+                                'Hubungi admin di ${config.supportUrl} untuk bantuan pemulihan kode lisensi Pro kamu.',
+                                'Contact admin at ${config.supportUrl} for help recovering your Pro license code.',
+                              );
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.support_agent_rounded, size: 16),
+                        label: Text(
+                          s.tr(
+                            'Lupa Kode Lisensi? Hubungi Admin',
+                            'Forgot License Code? Contact Admin',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],

@@ -1,7 +1,13 @@
 package com.simplefinancialplanner.simple_financial_planner
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +17,10 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -22,6 +32,8 @@ class MainActivity : FlutterActivity() {
         private const val INSTALLER_CHANNEL = "com.simplefinancialplanner.app/apk_installer"
         private const val STORAGE_CHANNEL = "com.simplefinancialplanner.app/local_storage"
         private const val HOME_WIDGET_CHANNEL = "com.simplefinancialplanner.app/home_widget"
+        private const val DOWNLOAD_NOTIF_CHANNEL_ID = "fimo_download_complete"
+        private const val REQ_POST_NOTIFICATIONS = 9042
     }
 
     private var privacyShieldView: ImageView? = null
@@ -210,6 +222,11 @@ class MainActivity : FlutterActivity() {
             STORAGE_CHANNEL
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "requestNotificationPermission" -> {
+                    requestNotificationPermissionIfNeeded()
+                    result.success(true)
+                }
+
                 "saveToPublicDownloads" -> {
                     val rawName = call.argument<String>("fileName")?.trim().orEmpty()
                     val mimeType = call.argument<String>("mimeType")?.trim().orEmpty()
@@ -217,6 +234,9 @@ class MainActivity : FlutterActivity() {
                     val rawSubFolder = call.argument<String>("subFolder")?.trim().orEmpty()
                         .ifEmpty { "fimo by daysheet" }
                     val bytes = call.argument<ByteArray>("bytes")
+                    val showNotification = call.argument<Boolean>("showNotification") ?: true
+                    val notificationTitle = call.argument<String>("notificationTitle")?.trim()
+                    val replaceExisting = call.argument<Boolean>("replaceExisting") ?: false
 
                     if (rawName.isEmpty() || bytes == null || bytes.isEmpty()) {
                         result.error("INVALID_ARGS", "Nama file atau isi data kosong.", null)
@@ -236,7 +256,10 @@ class MainActivity : FlutterActivity() {
                             fileName = safeName,
                             mimeType = mimeType,
                             subFolder = safeSubFolder,
-                            bytes = bytes
+                            bytes = bytes,
+                            showNotification = showNotification,
+                            notificationTitle = notificationTitle,
+                            replaceExisting = replaceExisting
                         )
                         result.success(saved)
                     } catch (t: Throwable) {
@@ -290,25 +313,39 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Menyimpan file (Backup .sqlite, Rekening Koran .pdf / .xlsx) langsung ke folder
-     * publik `Download/fimo by daysheet/...` memakai MediaStore (Android 10+, 0 izin tambahan)
-     * dengan fallback aman ke folder eksternal aplikasi di Android 7-9.
+     * Menyimpan file (Backup .sqlite, Rekening Koran .pdf / .xlsx, Kode Lisensi .txt) langsung
+     * ke folder publik `Download/fimo by daysheet/...` memakai MediaStore (Android 10+, 0 izin)
+     * sekaligus menampilkan notifikasi "Unduhan Selesai" di bagian atas layar HP yang bisa diketuk
+     * untuk langsung membuka file tersebut.
      */
     private fun saveBytesToAppDownloadsFolder(
         fileName: String,
         mimeType: String,
         subFolder: String,
-        bytes: ByteArray
+        bytes: ByteArray,
+        showNotification: Boolean = true,
+        notificationTitle: String? = null,
+        replaceExisting: Boolean = false
     ): Map<String, Any> {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val relPath = "${Environment.DIRECTORY_DOWNLOADS}/$subFolder"
+            val resolver = applicationContext.contentResolver
+            if (replaceExisting) {
+                try {
+                    resolver.delete(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        "${MediaStore.Downloads.DISPLAY_NAME} = ? AND (${MediaStore.Downloads.RELATIVE_PATH} = ? OR ${MediaStore.Downloads.RELATIVE_PATH} = ?)",
+                        arrayOf(fileName, "$relPath/", relPath)
+                    )
+                } catch (_: Throwable) {
+                }
+            }
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                 put(MediaStore.Downloads.MIME_TYPE, mimeType)
                 put(MediaStore.Downloads.RELATIVE_PATH, relPath)
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
-            val resolver = applicationContext.contentResolver
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("MediaStore gagal membuat file tujuan.")
             try {
@@ -328,8 +365,18 @@ class MainActivity : FlutterActivity() {
                 }
                 throw e
             }
+            val displayPath = "Download/$subFolder/$fileName"
+            if (showNotification) {
+                showDownloadCompleteNotification(
+                    title = notificationTitle?.takeIf { it.isNotBlank() } ?: "Unduhan Selesai",
+                    fileName = fileName,
+                    displayPath = displayPath,
+                    contentUri = uri,
+                    mimeType = mimeType
+                )
+            }
             return mapOf(
-                "displayPath" to "Download/$subFolder/$fileName",
+                "displayPath" to displayPath,
                 "uri" to uri.toString(),
                 "savedToPublicFolder" to true
             )
@@ -341,11 +388,123 @@ class MainActivity : FlutterActivity() {
             }
             val targetFile = File(targetDir, fileName)
             targetFile.writeBytes(bytes)
+            val displayPath = "Android/data/$packageName/files/Download/$subFolder/$fileName"
+            if (showNotification) {
+                val contentUri = try {
+                    FileProvider.getUriForFile(this, "$packageName.apkupdate.provider", targetFile)
+                } catch (_: Throwable) {
+                    null
+                }
+                showDownloadCompleteNotification(
+                    title = notificationTitle?.takeIf { it.isNotBlank() } ?: "Unduhan Selesai",
+                    fileName = fileName,
+                    displayPath = displayPath,
+                    contentUri = contentUri,
+                    mimeType = mimeType
+                )
+            }
             return mapOf(
-                "displayPath" to "Android/data/$packageName/files/Download/$subFolder/$fileName",
+                "displayPath" to displayPath,
                 "uri" to targetFile.absolutePath,
                 "savedToPublicFolder" to true
             )
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            try {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    REQ_POST_NOTIFICATIONS
+                )
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun ensureDownloadNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return
+        val existing = manager.getNotificationChannel(DOWNLOAD_NOTIF_CHANNEL_ID)
+        if (existing != null) return
+        val channel = NotificationChannel(
+            DOWNLOAD_NOTIF_CHANNEL_ID,
+            "Unduhan & Laporan Keuangan",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Notifikasi saat file PDF, Excel, cadangan data, atau kode lisensi selesai diunduh."
+            enableVibration(true)
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun showDownloadCompleteNotification(
+        title: String,
+        fileName: String,
+        displayPath: String,
+        contentUri: Uri?,
+        mimeType: String
+    ) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    requestNotificationPermissionIfNeeded()
+                    return
+                }
+            }
+
+            ensureDownloadNotificationChannel()
+
+            val pendingIntent: PendingIntent? = if (contentUri != null) {
+                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(contentUri, mimeType)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+                PendingIntent.getActivity(
+                    applicationContext,
+                    (System.currentTimeMillis() and 0x7fffffff).toInt(),
+                    viewIntent,
+                    flags
+                )
+            } else {
+                null
+            }
+
+            val builder = NotificationCompat.Builder(applicationContext, DOWNLOAD_NOTIF_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(title)
+                .setContentText("$fileName • Ketuk untuk membuka")
+                .setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .bigText("$fileName tersimpan di $displayPath.\nKetuk notifikasi ini untuk langsung membuka file.")
+                )
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setAutoCancel(true)
+
+            if (pendingIntent != null) {
+                builder.setContentIntent(pendingIntent)
+            }
+
+            val notifId = ((System.currentTimeMillis() / 100) and 0x7fffffff).toInt()
+            NotificationManagerCompat.from(applicationContext).notify(notifId, builder.build())
+        } catch (_: Throwable) {
+            // Jangan gagalkan proses simpan file hanya karena notifikasi diblokir OEM/user
         }
     }
 

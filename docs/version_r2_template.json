@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5037,
-  "latest_sub_version": "0008",
+  "latest_build_number": 5038,
+  "latest_sub_version": "0009",
   "release_date": "2026-12-19",
   "force_update": false,
   "changelog": [
-    "Auto-cek status pembayaran QRIS/VA otomatis setiap 5 detik — habis scan langsung aktif fimo Pro seketika tanpa perlu klik cek manual",
-    "Sinkronisasi statistik perangkat anonim (Free/Pro & Sub Versi) kini 1 pintu aman melalui wms.daysheet.id tanpa menyimpan kunci database di APK",
-    "Tampilan Harga Asli, Harga Diskon (Coret + Hemat %), & Countdown Flash Sale live langsung dari panel wms.daysheet.id"
+    "Baru! Notifikasi Android di atas layar HP setiap selesai mengunduh Rekening Koran (PDF / Excel), Cadangan Data, & Kode Lisensi — ketuk notifikasi untuk langsung membuka file!",
+    "Baru! Kode Lisensi fimo Pro otomatis disalin rapi ke folder Download/fimo by daysheet/Kode Lisensi/Kode_Lisensi_fimo_Pro.txt saat Pro aktif & setelah update APK",
+    "Pemulihan / aktivasi fimo Pro saat install ulang, pindah HP baru, atau kode gratis dari admin kini khusus memakai Kode Lisensi (FIMO-XXXX-XXXX) + tombol Lupa Kode Hubungi Admin"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {
