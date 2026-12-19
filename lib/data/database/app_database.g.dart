@@ -3024,6 +3024,479 @@ class SavingEntriesCompanion extends UpdateCompanion<SavingEntry> {
   }
 }
 
+class $WalletTransfersTable extends WalletTransfers
+    with TableInfo<$WalletTransfersTable, WalletTransfer> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WalletTransfersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<String> date = GeneratedColumn<String>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fromPaymentMethodIdMeta =
+      const VerificationMeta('fromPaymentMethodId');
+  @override
+  late final GeneratedColumn<int> fromPaymentMethodId = GeneratedColumn<int>(
+    'from_payment_method_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES payment_methods (id)',
+    ),
+  );
+  static const VerificationMeta _toPaymentMethodIdMeta = const VerificationMeta(
+    'toPaymentMethodId',
+  );
+  @override
+  late final GeneratedColumn<int> toPaymentMethodId = GeneratedColumn<int>(
+    'to_payment_method_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES payment_methods (id)',
+    ),
+  );
+  static const VerificationMeta _amountMeta = const VerificationMeta('amount');
+  @override
+  late final GeneratedColumn<int> amount = GeneratedColumn<int>(
+    'amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    date,
+    description,
+    fromPaymentMethodId,
+    toPaymentMethodId,
+    amount,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'wallet_transfers';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WalletTransfer> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_descriptionMeta);
+    }
+    if (data.containsKey('from_payment_method_id')) {
+      context.handle(
+        _fromPaymentMethodIdMeta,
+        fromPaymentMethodId.isAcceptableOrUnknown(
+          data['from_payment_method_id']!,
+          _fromPaymentMethodIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_fromPaymentMethodIdMeta);
+    }
+    if (data.containsKey('to_payment_method_id')) {
+      context.handle(
+        _toPaymentMethodIdMeta,
+        toPaymentMethodId.isAcceptableOrUnknown(
+          data['to_payment_method_id']!,
+          _toPaymentMethodIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_toPaymentMethodIdMeta);
+    }
+    if (data.containsKey('amount')) {
+      context.handle(
+        _amountMeta,
+        amount.isAcceptableOrUnknown(data['amount']!, _amountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  WalletTransfer map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WalletTransfer(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      )!,
+      fromPaymentMethodId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}from_payment_method_id'],
+      )!,
+      toPaymentMethodId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}to_payment_method_id'],
+      )!,
+      amount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $WalletTransfersTable createAlias(String alias) {
+    return $WalletTransfersTable(attachedDatabase, alias);
+  }
+}
+
+class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
+  final int id;
+
+  /// Format ISO YYYY-MM-DD
+  final String date;
+  final String description;
+  final int fromPaymentMethodId;
+  final int toPaymentMethodId;
+  final int amount;
+  final DateTime createdAt;
+  const WalletTransfer({
+    required this.id,
+    required this.date,
+    required this.description,
+    required this.fromPaymentMethodId,
+    required this.toPaymentMethodId,
+    required this.amount,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['date'] = Variable<String>(date);
+    map['description'] = Variable<String>(description);
+    map['from_payment_method_id'] = Variable<int>(fromPaymentMethodId);
+    map['to_payment_method_id'] = Variable<int>(toPaymentMethodId);
+    map['amount'] = Variable<int>(amount);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  WalletTransfersCompanion toCompanion(bool nullToAbsent) {
+    return WalletTransfersCompanion(
+      id: Value(id),
+      date: Value(date),
+      description: Value(description),
+      fromPaymentMethodId: Value(fromPaymentMethodId),
+      toPaymentMethodId: Value(toPaymentMethodId),
+      amount: Value(amount),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory WalletTransfer.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WalletTransfer(
+      id: serializer.fromJson<int>(json['id']),
+      date: serializer.fromJson<String>(json['date']),
+      description: serializer.fromJson<String>(json['description']),
+      fromPaymentMethodId: serializer.fromJson<int>(
+        json['fromPaymentMethodId'],
+      ),
+      toPaymentMethodId: serializer.fromJson<int>(json['toPaymentMethodId']),
+      amount: serializer.fromJson<int>(json['amount']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'date': serializer.toJson<String>(date),
+      'description': serializer.toJson<String>(description),
+      'fromPaymentMethodId': serializer.toJson<int>(fromPaymentMethodId),
+      'toPaymentMethodId': serializer.toJson<int>(toPaymentMethodId),
+      'amount': serializer.toJson<int>(amount),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  WalletTransfer copyWith({
+    int? id,
+    String? date,
+    String? description,
+    int? fromPaymentMethodId,
+    int? toPaymentMethodId,
+    int? amount,
+    DateTime? createdAt,
+  }) => WalletTransfer(
+    id: id ?? this.id,
+    date: date ?? this.date,
+    description: description ?? this.description,
+    fromPaymentMethodId: fromPaymentMethodId ?? this.fromPaymentMethodId,
+    toPaymentMethodId: toPaymentMethodId ?? this.toPaymentMethodId,
+    amount: amount ?? this.amount,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  WalletTransfer copyWithCompanion(WalletTransfersCompanion data) {
+    return WalletTransfer(
+      id: data.id.present ? data.id.value : this.id,
+      date: data.date.present ? data.date.value : this.date,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      fromPaymentMethodId: data.fromPaymentMethodId.present
+          ? data.fromPaymentMethodId.value
+          : this.fromPaymentMethodId,
+      toPaymentMethodId: data.toPaymentMethodId.present
+          ? data.toPaymentMethodId.value
+          : this.toPaymentMethodId,
+      amount: data.amount.present ? data.amount.value : this.amount,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WalletTransfer(')
+          ..write('id: $id, ')
+          ..write('date: $date, ')
+          ..write('description: $description, ')
+          ..write('fromPaymentMethodId: $fromPaymentMethodId, ')
+          ..write('toPaymentMethodId: $toPaymentMethodId, ')
+          ..write('amount: $amount, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    date,
+    description,
+    fromPaymentMethodId,
+    toPaymentMethodId,
+    amount,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WalletTransfer &&
+          other.id == this.id &&
+          other.date == this.date &&
+          other.description == this.description &&
+          other.fromPaymentMethodId == this.fromPaymentMethodId &&
+          other.toPaymentMethodId == this.toPaymentMethodId &&
+          other.amount == this.amount &&
+          other.createdAt == this.createdAt);
+}
+
+class WalletTransfersCompanion extends UpdateCompanion<WalletTransfer> {
+  final Value<int> id;
+  final Value<String> date;
+  final Value<String> description;
+  final Value<int> fromPaymentMethodId;
+  final Value<int> toPaymentMethodId;
+  final Value<int> amount;
+  final Value<DateTime> createdAt;
+  const WalletTransfersCompanion({
+    this.id = const Value.absent(),
+    this.date = const Value.absent(),
+    this.description = const Value.absent(),
+    this.fromPaymentMethodId = const Value.absent(),
+    this.toPaymentMethodId = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  WalletTransfersCompanion.insert({
+    this.id = const Value.absent(),
+    required String date,
+    required String description,
+    required int fromPaymentMethodId,
+    required int toPaymentMethodId,
+    required int amount,
+    this.createdAt = const Value.absent(),
+  }) : date = Value(date),
+       description = Value(description),
+       fromPaymentMethodId = Value(fromPaymentMethodId),
+       toPaymentMethodId = Value(toPaymentMethodId),
+       amount = Value(amount);
+  static Insertable<WalletTransfer> custom({
+    Expression<int>? id,
+    Expression<String>? date,
+    Expression<String>? description,
+    Expression<int>? fromPaymentMethodId,
+    Expression<int>? toPaymentMethodId,
+    Expression<int>? amount,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (date != null) 'date': date,
+      if (description != null) 'description': description,
+      if (fromPaymentMethodId != null)
+        'from_payment_method_id': fromPaymentMethodId,
+      if (toPaymentMethodId != null) 'to_payment_method_id': toPaymentMethodId,
+      if (amount != null) 'amount': amount,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  WalletTransfersCompanion copyWith({
+    Value<int>? id,
+    Value<String>? date,
+    Value<String>? description,
+    Value<int>? fromPaymentMethodId,
+    Value<int>? toPaymentMethodId,
+    Value<int>? amount,
+    Value<DateTime>? createdAt,
+  }) {
+    return WalletTransfersCompanion(
+      id: id ?? this.id,
+      date: date ?? this.date,
+      description: description ?? this.description,
+      fromPaymentMethodId: fromPaymentMethodId ?? this.fromPaymentMethodId,
+      toPaymentMethodId: toPaymentMethodId ?? this.toPaymentMethodId,
+      amount: amount ?? this.amount,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<String>(date.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (fromPaymentMethodId.present) {
+      map['from_payment_method_id'] = Variable<int>(fromPaymentMethodId.value);
+    }
+    if (toPaymentMethodId.present) {
+      map['to_payment_method_id'] = Variable<int>(toPaymentMethodId.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<int>(amount.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WalletTransfersCompanion(')
+          ..write('id: $id, ')
+          ..write('date: $date, ')
+          ..write('description: $description, ')
+          ..write('fromPaymentMethodId: $fromPaymentMethodId, ')
+          ..write('toPaymentMethodId: $toPaymentMethodId, ')
+          ..write('amount: $amount, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $BudgetsTable extends Budgets with TableInfo<$BudgetsTable, Budget> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -3989,6 +4462,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SavingGoalsTable savingGoals = $SavingGoalsTable(this);
   late final $TransactionsTable transactions = $TransactionsTable(this);
   late final $SavingEntriesTable savingEntries = $SavingEntriesTable(this);
+  late final $WalletTransfersTable walletTransfers = $WalletTransfersTable(
+    this,
+  );
   late final $BudgetsTable budgets = $BudgetsTable(this);
   late final $BudgetIncomeCategoriesTable budgetIncomeCategories =
       $BudgetIncomeCategoriesTable(this);
@@ -4004,6 +4480,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     savingGoals,
     transactions,
     savingEntries,
+    walletTransfers,
     budgets,
     budgetIncomeCategories,
     budgetAllocations,
@@ -6674,6 +7151,454 @@ typedef $$SavingEntriesTableProcessedTableManager =
         bool destinationPaymentMethodId,
       })
     >;
+typedef $$WalletTransfersTableCreateCompanionBuilder =
+    WalletTransfersCompanion Function({
+      Value<int> id,
+      required String date,
+      required String description,
+      required int fromPaymentMethodId,
+      required int toPaymentMethodId,
+      required int amount,
+      Value<DateTime> createdAt,
+    });
+typedef $$WalletTransfersTableUpdateCompanionBuilder =
+    WalletTransfersCompanion Function({
+      Value<int> id,
+      Value<String> date,
+      Value<String> description,
+      Value<int> fromPaymentMethodId,
+      Value<int> toPaymentMethodId,
+      Value<int> amount,
+      Value<DateTime> createdAt,
+    });
+
+final class $$WalletTransfersTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $WalletTransfersTable, WalletTransfer> {
+  $$WalletTransfersTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $PaymentMethodsTable _fromPaymentMethodIdTable(_$AppDatabase db) =>
+      db.paymentMethods.createAlias(
+        'wallet_transfers__from_payment_method_id__payment_methods__id',
+      );
+
+  $$PaymentMethodsTableProcessedTableManager get fromPaymentMethodId {
+    final $_column = $_itemColumn<int>('from_payment_method_id')!;
+
+    final manager = $$PaymentMethodsTableTableManager(
+      $_db,
+      $_db.paymentMethods,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_fromPaymentMethodIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $PaymentMethodsTable _toPaymentMethodIdTable(_$AppDatabase db) =>
+      db.paymentMethods.createAlias(
+        'wallet_transfers__to_payment_method_id__payment_methods__id',
+      );
+
+  $$PaymentMethodsTableProcessedTableManager get toPaymentMethodId {
+    final $_column = $_itemColumn<int>('to_payment_method_id')!;
+
+    final manager = $$PaymentMethodsTableTableManager(
+      $_db,
+      $_db.paymentMethods,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_toPaymentMethodIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$WalletTransfersTableFilterComposer
+    extends Composer<_$AppDatabase, $WalletTransfersTable> {
+  $$WalletTransfersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PaymentMethodsTableFilterComposer get fromPaymentMethodId {
+    final $$PaymentMethodsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fromPaymentMethodId,
+      referencedTable: $db.paymentMethods,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentMethodsTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentMethods,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PaymentMethodsTableFilterComposer get toPaymentMethodId {
+    final $$PaymentMethodsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toPaymentMethodId,
+      referencedTable: $db.paymentMethods,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentMethodsTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentMethods,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WalletTransfersTableOrderingComposer
+    extends Composer<_$AppDatabase, $WalletTransfersTable> {
+  $$WalletTransfersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PaymentMethodsTableOrderingComposer get fromPaymentMethodId {
+    final $$PaymentMethodsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fromPaymentMethodId,
+      referencedTable: $db.paymentMethods,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentMethodsTableOrderingComposer(
+            $db: $db,
+            $table: $db.paymentMethods,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PaymentMethodsTableOrderingComposer get toPaymentMethodId {
+    final $$PaymentMethodsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toPaymentMethodId,
+      referencedTable: $db.paymentMethods,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentMethodsTableOrderingComposer(
+            $db: $db,
+            $table: $db.paymentMethods,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WalletTransfersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $WalletTransfersTable> {
+  $$WalletTransfersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$PaymentMethodsTableAnnotationComposer get fromPaymentMethodId {
+    final $$PaymentMethodsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fromPaymentMethodId,
+      referencedTable: $db.paymentMethods,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentMethodsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.paymentMethods,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PaymentMethodsTableAnnotationComposer get toPaymentMethodId {
+    final $$PaymentMethodsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toPaymentMethodId,
+      referencedTable: $db.paymentMethods,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentMethodsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.paymentMethods,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WalletTransfersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $WalletTransfersTable,
+          WalletTransfer,
+          $$WalletTransfersTableFilterComposer,
+          $$WalletTransfersTableOrderingComposer,
+          $$WalletTransfersTableAnnotationComposer,
+          $$WalletTransfersTableCreateCompanionBuilder,
+          $$WalletTransfersTableUpdateCompanionBuilder,
+          (WalletTransfer, $$WalletTransfersTableReferences),
+          WalletTransfer,
+          PrefetchHooks Function({
+            bool fromPaymentMethodId,
+            bool toPaymentMethodId,
+          })
+        > {
+  $$WalletTransfersTableTableManager(
+    _$AppDatabase db,
+    $WalletTransfersTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WalletTransfersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WalletTransfersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WalletTransfersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> date = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<int> fromPaymentMethodId = const Value.absent(),
+                Value<int> toPaymentMethodId = const Value.absent(),
+                Value<int> amount = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => WalletTransfersCompanion(
+                id: id,
+                date: date,
+                description: description,
+                fromPaymentMethodId: fromPaymentMethodId,
+                toPaymentMethodId: toPaymentMethodId,
+                amount: amount,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String date,
+                required String description,
+                required int fromPaymentMethodId,
+                required int toPaymentMethodId,
+                required int amount,
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => WalletTransfersCompanion.insert(
+                id: id,
+                date: date,
+                description: description,
+                fromPaymentMethodId: fromPaymentMethodId,
+                toPaymentMethodId: toPaymentMethodId,
+                amount: amount,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WalletTransfersTable, WalletTransfer>(table),
+                  $$WalletTransfersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({fromPaymentMethodId = false, toPaymentMethodId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (fromPaymentMethodId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.fromPaymentMethodId,
+                            referencedTable: $$WalletTransfersTableReferences
+                                ._fromPaymentMethodIdTable(db),
+                            referencedColumn: $$WalletTransfersTableReferences
+                                ._fromPaymentMethodIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (toPaymentMethodId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.toPaymentMethodId,
+                            referencedTable: $$WalletTransfersTableReferences
+                                ._toPaymentMethodIdTable(db),
+                            referencedColumn: $$WalletTransfersTableReferences
+                                ._toPaymentMethodIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$WalletTransfersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $WalletTransfersTable,
+      WalletTransfer,
+      $$WalletTransfersTableFilterComposer,
+      $$WalletTransfersTableOrderingComposer,
+      $$WalletTransfersTableAnnotationComposer,
+      $$WalletTransfersTableCreateCompanionBuilder,
+      $$WalletTransfersTableUpdateCompanionBuilder,
+      (WalletTransfer, $$WalletTransfersTableReferences),
+      WalletTransfer,
+      PrefetchHooks Function({bool fromPaymentMethodId, bool toPaymentMethodId})
+    >;
 typedef $$BudgetsTableCreateCompanionBuilder = BudgetsCompanion Function({
   Value<int> id,
   required String periodType,
@@ -7876,6 +8801,8 @@ class $AppDatabaseManager {
       $$TransactionsTableTableManager(_db, _db.transactions);
   $$SavingEntriesTableTableManager get savingEntries =>
       $$SavingEntriesTableTableManager(_db, _db.savingEntries);
+  $$WalletTransfersTableTableManager get walletTransfers =>
+      $$WalletTransfersTableTableManager(_db, _db.walletTransfers);
   $$BudgetsTableTableManager get budgets =>
       $$BudgetsTableTableManager(_db, _db.budgets);
   $$BudgetIncomeCategoriesTableTableManager get budgetIncomeCategories =>

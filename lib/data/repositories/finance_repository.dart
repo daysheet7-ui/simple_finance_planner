@@ -812,10 +812,11 @@ class FinanceRepository {
   }
 
   /// Menghitung saldo real, alokasi saving, dan saldo bebas untuk 1 payment method
-  /// (mendukung excludeTransactionId untuk validasi saat edit transaksi).
+  /// (mendukung excludeTransactionId / excludeTransferId untuk validasi saat edit).
   Future<PaymentMethodBalanceSummary> _computeSingleMethodBalance(
     PaymentMethod pm, {
     int? excludeTransactionId,
+    int? excludeTransferId,
   }) async {
     final allTx = await (db.select(db.transactions)
           ..where((t) => t.paymentMethodId.equals(pm.id)))
@@ -824,6 +825,11 @@ class FinanceRepository {
           ..where((t) =>
               t.paymentMethodId.equals(pm.id) |
               t.destinationPaymentMethodId.equals(pm.id)))
+        .get();
+    final allTransfers = await (db.select(db.walletTransfers)
+          ..where((t) =>
+              t.fromPaymentMethodId.equals(pm.id) |
+              t.toPaymentMethodId.equals(pm.id)))
         .get();
 
     var realBalance = pm.initialBalance;
@@ -836,6 +842,17 @@ class FinanceRepository {
         realBalance += tx.amount;
       } else {
         realBalance -= tx.amount;
+      }
+    }
+
+    for (final tr in allTransfers) {
+      if (excludeTransferId != null && tr.id == excludeTransferId) continue;
+      if (tr.date.compareTo(pm.initialBalanceDate) < 0) continue;
+      if (tr.fromPaymentMethodId == pm.id) {
+        realBalance -= tr.amount;
+      }
+      if (tr.toPaymentMethodId == pm.id) {
+        realBalance += tr.amount;
       }
     }
 
@@ -1025,6 +1042,43 @@ class FinanceRepository {
         );
   }
 
+  /// Menyimpan banyak transaksi (pemasukan dan/atau pengeluaran) sekaligus secara atomik.
+  /// Jika ada 1 item yang tidak valid atau total pengeluaran melebihi saldo,
+  /// seluruh batch otomatis dibatalkan (rollback) sehingga 0 transaksi tersimpan.
+  Future<List<int>> addTransactionsBatch(
+    List<BatchTransactionInput> items,
+  ) async {
+    if (items.isEmpty) {
+      throw const FinanceValidationException(
+        'Minimal 1 transaksi wajib diisi.',
+      );
+    }
+
+    return db.transaction(() async {
+      final insertedIds = <int>[];
+      // Proses pemasukan terlebih dahulu agar jika satu batch berisi pemasukan &
+      // pengeluaran pada dompet yang sama, saldo mencerminkan dana masuk tersebut.
+      final ordered = <BatchTransactionInput>[
+        ...items.where((e) => e.type == 'income'),
+        ...items.where((e) => e.type != 'income'),
+      ];
+
+      for (final item in ordered) {
+        final id = await addTransaction(
+          type: item.type,
+          date: item.date,
+          description: item.description,
+          categoryId: item.categoryId,
+          amount: item.amount,
+          paymentMethodId: item.paymentMethodId,
+          savingGoalId: item.savingGoalId,
+        );
+        insertedIds.add(id);
+      }
+      return insertedIds;
+    });
+  }
+
   Future<void> updateTransaction({
     required int id,
     required String type,
@@ -1092,6 +1146,193 @@ class FinanceRepository {
 
   Future<void> deleteTransaction(int id) async {
     await (db.delete(db.transactions)..where((t) => t.id.equals(id))).go();
+  }
+
+  // ===========================================================================
+  // WALLET TRANSFERS (PINDAH SALDO ANTAR DOMPET — TIDAK MASUK PENGELUARAN/PEMASUKAN)
+  // ===========================================================================
+
+  Future<void> _validateWalletTransfer({
+    required DateTime date,
+    required int fromPaymentMethodId,
+    required int toPaymentMethodId,
+    required int amount,
+    int? excludeTransferId,
+  }) async {
+    if (amount <= 0) {
+      throw const FinanceValidationException(
+        'Nominal pindah saldo harus lebih dari 0.',
+      );
+    }
+    if (fromPaymentMethodId == toPaymentMethodId) {
+      throw const FinanceValidationException(
+        'Dompet asal dan dompet tujuan tidak boleh sama.',
+      );
+    }
+    final fromPm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(fromPaymentMethodId)))
+        .getSingle();
+
+    final dateIso = Formatters.isoDate(date);
+    if (dateIso.compareTo(fromPm.initialBalanceDate) < 0) {
+      return;
+    }
+
+    final bal = await _computeSingleMethodBalance(
+      fromPm,
+      excludeTransferId: excludeTransferId,
+    );
+    if (amount > bal.realBalance) {
+      final shortfall = amount - bal.realBalance;
+      throw FinanceValidationException(
+        'Saldo ${fromPm.name} tidak mencukupi!\n\n'
+        'Saldo tersedia: ${Formatters.rupiah(bal.realBalance)}\n'
+        'Pindah saldo: ${Formatters.rupiah(amount)} (kurang ${Formatters.rupiah(shortfall)}).',
+      );
+    }
+    if (amount > bal.freeBalance) {
+      final shortfallFree = amount - bal.freeBalance;
+      throw FinanceValidationException(
+        'Saldo bebas di ${fromPm.name} hanya ${Formatters.rupiah(bal.freeBalance)} '
+        '(kurang ${Formatters.rupiah(shortfallFree)}). '
+        'Sisanya (${Formatters.rupiah(bal.totalSavingAllocated)}) terkunci di Tabungan — '
+        'gunakan menu "Pindah Kartu" di halaman Tabungan untuk memindahkan saldo tabungan.',
+      );
+    }
+  }
+
+  Future<int> addWalletTransfer({
+    required DateTime date,
+    required int fromPaymentMethodId,
+    required int toPaymentMethodId,
+    required int amount,
+    String description = '',
+  }) async {
+    await _validateWalletTransfer(
+      date: date,
+      fromPaymentMethodId: fromPaymentMethodId,
+      toPaymentMethodId: toPaymentMethodId,
+      amount: amount,
+    );
+    final fromPm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(fromPaymentMethodId)))
+        .getSingle();
+    final toPm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(toPaymentMethodId)))
+        .getSingle();
+    final desc = description.trim().isEmpty
+        ? 'Pindah Saldo: ${fromPm.name} → ${toPm.name}'
+        : description.trim();
+    return db.into(db.walletTransfers).insert(
+          WalletTransfersCompanion.insert(
+            date: Formatters.isoDate(date),
+            description: desc,
+            fromPaymentMethodId: fromPaymentMethodId,
+            toPaymentMethodId: toPaymentMethodId,
+            amount: amount,
+          ),
+        );
+  }
+
+  Future<void> updateWalletTransfer({
+    required int id,
+    required DateTime date,
+    required int fromPaymentMethodId,
+    required int toPaymentMethodId,
+    required int amount,
+    String description = '',
+  }) async {
+    await _validateWalletTransfer(
+      date: date,
+      fromPaymentMethodId: fromPaymentMethodId,
+      toPaymentMethodId: toPaymentMethodId,
+      amount: amount,
+      excludeTransferId: id,
+    );
+    final fromPm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(fromPaymentMethodId)))
+        .getSingle();
+    final toPm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(toPaymentMethodId)))
+        .getSingle();
+    final desc = description.trim().isEmpty
+        ? 'Pindah Saldo: ${fromPm.name} → ${toPm.name}'
+        : description.trim();
+    await (db.update(db.walletTransfers)..where((t) => t.id.equals(id))).write(
+      WalletTransfersCompanion(
+        date: Value(Formatters.isoDate(date)),
+        description: Value(desc),
+        fromPaymentMethodId: Value(fromPaymentMethodId),
+        toPaymentMethodId: Value(toPaymentMethodId),
+        amount: Value(amount),
+      ),
+    );
+  }
+
+  Future<void> deleteWalletTransfer(int id) async {
+    await (db.delete(db.walletTransfers)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<List<WalletTransferViewItem>> getWalletTransferViewItems({
+    String? startDateIso,
+    String? endDateIso,
+    String? searchQuery,
+  }) async {
+    final query = db.select(db.walletTransfers);
+    if (startDateIso != null) {
+      query.where((t) => t.date.isBiggerOrEqualValue(startDateIso));
+    }
+    if (endDateIso != null) {
+      query.where((t) => t.date.isSmallerOrEqualValue(endDateIso));
+    }
+    query.orderBy([
+      (t) => OrderingTerm.desc(t.date),
+      (t) => OrderingTerm.desc(t.id),
+    ]);
+
+    final rows = await query.get();
+    final methods = {
+      for (final m in await getPaymentMethods(includeInactive: true)) m.id: m,
+    };
+    final needle = searchQuery?.trim().toLowerCase() ?? '';
+
+    return rows.where((tr) {
+      final fromPm = methods[tr.fromPaymentMethodId];
+      final toPm = methods[tr.toPaymentMethodId];
+      if (fromPm == null || toPm == null) return false;
+      if (needle.isNotEmpty &&
+          !tr.description.toLowerCase().contains(needle) &&
+          !fromPm.name.toLowerCase().contains(needle) &&
+          !toPm.name.toLowerCase().contains(needle)) {
+        return false;
+      }
+      return true;
+    }).map((tr) {
+      return WalletTransferViewItem(
+        transfer: tr,
+        fromMethod: methods[tr.fromPaymentMethodId]!,
+        toMethod: methods[tr.toPaymentMethodId]!,
+      );
+    }).toList();
+  }
+
+  Future<WalletTransferViewItem?> getWalletTransferViewItemById(int id) async {
+    final tr = await (db.select(db.walletTransfers)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+    if (tr == null) return null;
+    final fromPm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(tr.fromPaymentMethodId)))
+        .getSingleOrNull();
+    final toPm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(tr.toPaymentMethodId)))
+        .getSingleOrNull();
+    if (fromPm == null || toPm == null) return null;
+    return WalletTransferViewItem(
+      transfer: tr,
+      fromMethod: fromPm,
+      toMethod: toPm,
+    );
   }
 
   Future<List<TransactionViewItem>> getTransactionViewItems({
@@ -1192,6 +1433,7 @@ class FinanceRepository {
     final methods = await getPaymentMethods(includeInactive: includeInactive);
     final allTx = await db.select(db.transactions).get();
     final allSavingEntries = await db.select(db.savingEntries).get();
+    final allTransfers = await db.select(db.walletTransfers).get();
     final goals = {
       for (final g in await getSavingGoals(includeInactive: true)) g.id: g,
     };
@@ -1209,6 +1451,17 @@ class FinanceRepository {
           realBalance += tx.amount;
         } else {
           realBalance -= tx.amount;
+        }
+      }
+
+      // Pindah saldo antar dompet: memotong dompet asal & menambah dompet tujuan
+      for (final tr in allTransfers) {
+        if (tr.date.compareTo(pm.initialBalanceDate) < 0) continue;
+        if (tr.fromPaymentMethodId == pm.id) {
+          realBalance -= tr.amount;
+        }
+        if (tr.toPaymentMethodId == pm.id) {
+          realBalance += tr.amount;
         }
       }
 
@@ -1473,6 +1726,7 @@ class FinanceRepository {
 
     final allTx = await db.select(db.transactions).get();
     final allSavingEntries = await db.select(db.savingEntries).get();
+    final allTransfers = await db.select(db.walletTransfers).get();
     final catMap = {
       for (final c in await getCategories(includeInactive: true)) c.id: c,
     };
@@ -1655,6 +1909,64 @@ class FinanceRepository {
               ),
             );
           }
+        }
+      }
+    }
+
+    // Mutasi Pindah Saldo antar dompet (Debit di dompet asal, Kredit di dompet tujuan)
+    for (final tr in allTransfers) {
+      final srcPm = methodMap[tr.fromPaymentMethodId];
+      final dstPm = methodMap[tr.toPaymentMethodId];
+
+      if (srcPm != null &&
+          targetIds.contains(srcPm.id) &&
+          tr.date.compareTo(srcPm.initialBalanceDate) >= 0) {
+        if (tr.date.compareTo(monthStart) < 0) {
+          openingBalance -= tr.amount;
+        } else if (tr.date.compareTo(monthEnd) <= 0) {
+          rawMovements.add(
+            _RawStatementEvent(
+              date: tr.date,
+              createdAt: tr.createdAt,
+              sortId: tr.id,
+              description: dstPm != null
+                  ? (isEn
+                      ? '${tr.description} (to ${dstPm.name})'
+                      : '${tr.description} (ke ${dstPm.name})')
+                  : tr.description,
+              categoryOrType:
+                  isEn ? 'Wallet Transfer Out' : 'Pindah Saldo Keluar',
+              paymentMethodName: srcPm.name,
+              debit: tr.amount,
+              credit: 0,
+            ),
+          );
+        }
+      }
+
+      if (dstPm != null &&
+          targetIds.contains(dstPm.id) &&
+          tr.date.compareTo(dstPm.initialBalanceDate) >= 0) {
+        if (tr.date.compareTo(monthStart) < 0) {
+          openingBalance += tr.amount;
+        } else if (tr.date.compareTo(monthEnd) <= 0) {
+          rawMovements.add(
+            _RawStatementEvent(
+              date: tr.date,
+              createdAt: tr.createdAt,
+              sortId: tr.id,
+              description: srcPm != null
+                  ? (isEn
+                      ? '${tr.description} (from ${srcPm.name})'
+                      : '${tr.description} (dari ${srcPm.name})')
+                  : tr.description,
+              categoryOrType:
+                  isEn ? 'Wallet Transfer In' : 'Pindah Saldo Masuk',
+              paymentMethodName: dstPm.name,
+              debit: 0,
+              credit: tr.amount,
+            ),
+          );
         }
       }
     }
@@ -1881,6 +2193,32 @@ class FinanceRepository {
                     : s.goal.colorHex),
             iconName: 'savings',
             createdAt: s.entry.createdAt,
+          ),
+        );
+      }
+    }
+
+    // Sertakan Pindah Saldo antar dompet di feed aktivitas terbaru
+    // (TIDAK masuk totalExpense, TIDAK masuk totalIncome, & TIDAK masuk netCashflow!)
+    if (includeSavingInFeed) {
+      final periodTransfers = await getWalletTransferViewItems(
+        startDateIso: startIso,
+        endDateIso: endIso,
+        searchQuery: needle.isEmpty ? null : needle,
+      );
+      for (final tr in periodTransfers) {
+        feed.add(
+          ActivityFeedItem(
+            id: tr.transfer.id,
+            activityType: ActivityType.walletTransfer,
+            date: tr.transfer.date,
+            description: tr.transfer.description,
+            categoryOrGoalName: 'Pindah Saldo',
+            paymentMethodName: '${tr.fromMethod.name} → ${tr.toMethod.name}',
+            amount: tr.transfer.amount,
+            colorHex: 0xFF0284C7,
+            iconName: 'transfer',
+            createdAt: tr.transfer.createdAt,
           ),
         );
       }

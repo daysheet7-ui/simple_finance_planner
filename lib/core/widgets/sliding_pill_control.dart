@@ -27,6 +27,7 @@ class SlidingPillControl<T> extends StatefulWidget {
     required this.selectedValue,
     required this.onChanged,
     this.onCommitted,
+    this.deferChangeUntilRelease = true,
     this.height = 44,
     this.fontSize = 12.8,
     this.enabled = true,
@@ -36,6 +37,10 @@ class SlidingPillControl<T> extends StatefulWidget {
   final T selectedValue;
   final ValueChanged<T> onChanged;
   final ValueChanged<T>? onCommitted;
+
+  /// Bila true, saat jari menggeser kapsul hanya meluncur mengikuti jari tanpa
+  /// memicu `onChanged` berulang kali — perubahan baru diterapkan saat jari dilepas.
+  final bool deferChangeUntilRelease;
   final double height;
   final double fontSize;
   final bool enabled;
@@ -88,7 +93,9 @@ class _SlidingPillControlState<T> extends State<SlidingPillControl<T>> {
 
     if (nextValue != prevValue) {
       HapticFeedback.selectionClick();
-      widget.onChanged(nextValue);
+      if (!widget.deferChangeUntilRelease) {
+        widget.onChanged(nextValue);
+      }
     }
   }
 
@@ -100,8 +107,12 @@ class _SlidingPillControlState<T> extends State<SlidingPillControl<T>> {
         _dragAlignX = null;
         _dragValue = null;
       });
-      if (!cancelled && widget.enabled && widget.onCommitted != null) {
-        widget.onCommitted!(committedVal);
+      if (!cancelled && widget.enabled) {
+        if (widget.deferChangeUntilRelease &&
+            committedVal != widget.selectedValue) {
+          widget.onChanged(committedVal);
+        }
+        widget.onCommitted?.call(committedVal);
       }
     }
   }

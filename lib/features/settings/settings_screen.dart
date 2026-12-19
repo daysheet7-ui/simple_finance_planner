@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/config/app_plan.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/performance/device_performance.dart';
 import '../../core/responsive/responsive_layout.dart';
@@ -16,8 +18,10 @@ import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/payment_bank_card.dart';
+import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../core/widgets/saved_file_sheet.dart';
 import '../../core/widgets/sliding_pill_control.dart';
+import '../../core/widgets/unsaved_changes_guard.dart';
 import '../../core/widgets/user_avatar_widget.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
@@ -83,12 +87,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final performanceMode = ref.watch(performanceModeProvider);
     final effectiveLowEnd = ref.watch(effectiveLowEndModeProvider);
     final userProfile = ref.watch(userProfileProvider);
+    final isPro = ref.watch(isProPlanProvider);
     final adsFeed = ref.watch(promoAdsProvider).valueOrNull;
     final hasPromoBanners =
         adsFeed != null && adsFeed.isOnline && adsFeed.bannerItems.isNotEmpty;
     final isDark = theme.brightness == Brightness.dark;
     final screenW = MediaQuery.sizeOf(context).width;
-    final splitHeight = screenW < 360 ? 222.0 : 238.0;
+    final splitHeight = screenW < 360 ? 248.0 : 260.0;
+    final itemTitleStyle = TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w700,
+      height: 1.25,
+      color: theme.colorScheme.onSurface,
+    );
+    final itemSubtitleStyle = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w400,
+      height: 1.3,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
 
     final hPad = ResponsiveLayout.horizontalPadding(context);
     Widget sectionWrap(Widget child) => Padding(
@@ -146,15 +163,63 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  userProfile.displayName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 17.5,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                Wrap(
+                                  spacing: 7,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      userProfile.displayName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 17.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    Container(
+                                      key: const Key('profile_plan_status_badge'),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isPro
+                                            ? const Color(0xFFF59E0B)
+                                            : Colors.white.withValues(alpha: 0.22),
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: isPro
+                                              ? const Color(0xFFFDE68A)
+                                              : Colors.white.withValues(alpha: 0.45),
+                                          width: 0.9,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (isPro) ...[
+                                            const Icon(
+                                              Icons.workspace_premium_rounded,
+                                              size: 11,
+                                              color: Colors.white,
+                                            ),
+                                            const SizedBox(width: 3),
+                                          ],
+                                          Text(
+                                            isPro ? 'PRO' : 'FREE',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w900,
+                                              letterSpacing: 0.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
@@ -208,11 +273,194 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ),
+          // Kartu Status Paket (Free / Pro) + Tombol Upgrade to Pro
+          const SizedBox(height: 4),
+          sectionWrap(
+            Container(
+              key: const Key('settings_plan_card'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                gradient: isPro
+                    ? const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF0A4F3B), Color(0xFF0D7C5F)],
+                      )
+                    : null,
+                color: isPro
+                    ? null
+                    : (isDark ? AppColors.darkSurface : Colors.white),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: isPro
+                      ? const Color(0xFFF59E0B).withValues(alpha: 0.65)
+                      : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+                ),
+                boxShadow: AppColors.floatingCardShadow(context),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          gradient: isPro
+                              ? const LinearGradient(
+                                  colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                                )
+                              : AppColors.brandGradient(context),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(
+                          isPro
+                              ? Icons.workspace_premium_rounded
+                              : Icons.auto_awesome_rounded,
+                          color: Colors.white,
+                          size: 21,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 3,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  isPro
+                                      ? s.tr('Status: fimo Pro', 'Status: fimo Pro')
+                                      : s.tr('Status: Free', 'Status: Free'),
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.25,
+                                    color: isPro
+                                        ? Colors.white
+                                        : theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isPro
+                                        ? const Color(0xFFF59E0B)
+                                        : theme.colorScheme.primary
+                                            .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    isPro
+                                        ? s.tr('AKTIF', 'ACTIVE')
+                                        : 'FREE',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.3,
+                                      color: isPro
+                                          ? Colors.white
+                                          : theme.colorScheme.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              isPro
+                                  ? s.tr(
+                                      'Semua fitur premium terbuka tanpa batas',
+                                      'All premium features unlocked without limits',
+                                    )
+                                  : s.tr(
+                                      'Maks. 4 dompet • 4 tabungan • 3 desain • 5 Needs & 5 Wants',
+                                      'Max 4 wallets • 4 goals • 3 designs • 5 Needs & 5 Wants',
+                                    ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.3,
+                                color: isPro
+                                    ? Colors.white.withValues(alpha: 0.85)
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 11),
+                  if (!isPro)
+                    FilledButton.icon(
+                      key: const Key('settings_upgrade_pro_btn'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => showProUpgradeSheet(context, ref),
+                      icon: const Icon(
+                        Icons.workspace_premium_rounded,
+                        size: 17,
+                      ),
+                      label: Text(
+                        s.tr('Upgrade ke Pro', 'Upgrade to Pro'),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    )
+                  else
+                    OutlinedButton.icon(
+                      key: const Key('settings_upgrade_pro_btn'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.55),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 9,
+                        ),
+                      ),
+                      onPressed: () => showProUpgradeSheet(context, ref),
+                      icon: const Icon(
+                        Icons.verified_rounded,
+                        size: 16,
+                      ),
+                      label: Text(
+                        s.tr('Lihat Detail Paket Pro', 'View Pro Plan Details'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
           // Bagian Atas: Saat online & ada promo aktif -> tata letak 2 kolom ala Shopee:
           // KIRI = Banner Iklan Portrait (auto-slide mulus menyambung tanpa pembatas),
           // KANAN = Kartu Data Utama (Kelola Dompet & Kelola Kategori) setinggi banner.
           // Saat offline / tidak ada promo -> Data Utama tampil penuh seperti biasa.
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
           sectionWrap(
             hasPromoBanners
                 ? Row(
@@ -281,7 +529,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 12,
+                                            fontSize: 13.5,
                                             fontWeight: FontWeight.w800,
                                             color: isDark
                                                 ? AppColors.primaryLight
@@ -331,11 +579,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                   maxLines: 2,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 12.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    height: 1.15,
-                                                  ),
+                                                  style: itemTitleStyle,
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
@@ -346,12 +590,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                   maxLines: 2,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 10.5,
-                                                    height: 1.2,
-                                                    color: theme.colorScheme
-                                                        .onSurfaceVariant,
-                                                  ),
+                                                  style: itemSubtitleStyle,
                                                 ),
                                               ],
                                             ),
@@ -412,11 +651,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                   maxLines: 2,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 12.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    height: 1.15,
-                                                  ),
+                                                  style: itemTitleStyle,
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
@@ -427,12 +662,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                   maxLines: 2,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 10.5,
-                                                    height: 1.2,
-                                                    color: theme.colorScheme
-                                                        .onSurfaceVariant,
-                                                  ),
+                                                  style: itemSubtitleStyle,
                                                 ),
                                               ],
                                             ),
@@ -472,14 +702,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ),
                               title: Text(
                                 s.tr('Kelola Dompet Keuangan', 'Manage Wallets'),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w700),
+                                style: itemTitleStyle,
                               ),
                               subtitle: Text(
                                 s.tr(
                                   'Atur kartu atau rekening aktif serta input saldo awal',
                                   'Configure active cards or accounts and opening balances',
                                 ),
+                                style: itemSubtitleStyle,
                               ),
                               trailing: const Icon(Icons.chevron_right_rounded),
                               onTap: () => Navigator.push(
@@ -498,14 +728,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ),
                               title: Text(
                                 s.tr('Kelola Kategori', 'Manage Categories'),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w700),
+                                style: itemTitleStyle,
                               ),
                               subtitle: Text(
                                 s.tr(
                                   'Atur sub kategori pemasukan',
                                   'Configure income sub-categories',
                                 ),
+                                style: itemSubtitleStyle,
                               ),
                               trailing: const Icon(Icons.chevron_right_rounded),
                               onTap: () => Navigator.push(
@@ -547,13 +777,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             'Laporan Rekening Koran',
                             'Bank Statement Report',
                           ),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: itemTitleStyle,
                         ),
                         subtitle: Text(
                           s.tr(
                             'Unduh Laporan Bank/ATM dalam bentuk PDF/Excel',
                             'Download Bank/ATM Statement in PDF/Excel format',
                           ),
+                          style: itemSubtitleStyle,
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.push(
@@ -659,13 +890,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             'Cadangkan Data (.sqlite)',
                             'Backup Database (.sqlite)',
                           ),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: itemTitleStyle,
                         ),
                         subtitle: Text(
                           s.tr(
                             'Simpan langsung ke folder Download/fimo by daysheet (bisa dibagikan juga)',
                             'Save directly to Download/fimo by daysheet folder (shareable too)',
                           ),
+                          style: itemSubtitleStyle,
                         ),
                         trailing: _busyBackup
                             ? const SizedBox(
@@ -685,16 +917,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         title: Text(
                           s.tr('Pulihkan Data', 'Restore Database'),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: itemTitleStyle,
                         ),
                         subtitle: Text(
                           s.tr(
                             'Pulihkan seluruh data dari berkas cadangan .sqlite',
                             'Restore all records from a .sqlite backup file',
                           ),
+                          style: itemSubtitleStyle,
                         ),
                         trailing: const Icon(Icons.upload_file_rounded),
                         onTap: _busyBackup ? null : _restoreDb,
+                      ),
+                      const Divider(),
+                      ListTile(
+                        key: const Key('settings_reset_all_data_btn'),
+                        leading: _SettingsIconBadge(
+                          icon: Icons.delete_sweep_rounded,
+                          color: AppColors.expense,
+                        ),
+                        title: Text(
+                          s.tr(
+                            'Hapus Data Aplikasi (Reset Awal)',
+                            'Clear App Data (Factory Reset)',
+                          ),
+                          style: itemTitleStyle,
+                        ),
+                        subtitle: Text(
+                          s.tr(
+                            'Hapus semua data & mulai ulang dari layar Welcome tanpa perlu uninstall APK',
+                            'Erase all data & restart from Welcome screen without uninstalling the app',
+                          ),
+                          style: itemSubtitleStyle,
+                        ),
+                        trailing: const Icon(
+                          Icons.restart_alt_rounded,
+                          color: AppColors.expense,
+                        ),
+                        onTap: _busyBackup ? null : _resetAllAppData,
                       ),
                     ],
                   ),
@@ -720,8 +980,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           children: [
                             Text(
                               s.tr('Bahasa Aplikasi', 'App Language'),
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600),
+                              style: itemTitleStyle,
                             ),
                             const SizedBox(height: 8),
                             SlidingPillControl<AppLanguage>(
@@ -745,8 +1004,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             const SizedBox(height: 14),
                             Text(
                               s.tr('Tema Aplikasi', 'App Theme'),
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600),
+                              style: itemTitleStyle,
                             ),
                             const SizedBox(height: 8),
                             SlidingPillControl<ThemeMode>(
@@ -777,8 +1035,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 'Mode Performa & Render Adaptif',
                                 'Performance & Adaptive Render',
                               ),
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600),
+                              style: itemTitleStyle,
                             ),
                             const SizedBox(height: 4),
                             Text(
@@ -796,9 +1053,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                           'Mode Tinggi: animasi pegas 120Hz & visual penuh',
                                           'High Mode: 120Hz spring animations & full visuals',
                                         )),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
+                              style: itemSubtitleStyle,
                             ),
                             const SizedBox(height: 8),
                             SlidingPillControl<AppPerformanceMode>(
@@ -832,13 +1087,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             color: AppColors.primary),
                         title: Text(
                           s.tr('Cek Pembaruan Versi', 'Check App Update'),
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          style: itemTitleStyle,
                         ),
                         subtitle: Text(
                           s.tr(
                             'Versi saat ini: ${_formattedVersionLabel(s)} • Membutuhkan internet',
                             'Current version: ${_formattedVersionLabel(s)} • Internet required',
                           ),
+                          style: itemSubtitleStyle,
                         ),
                         trailing: _checkingUpdate
                             ? const SizedBox(
@@ -858,14 +1114,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             'Privasi & Penyimpanan Lokal',
                             'Privacy & Local Storage',
                           ),
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          style: itemTitleStyle,
                         ),
                         subtitle: Text(
                           '${s.tr(
                             'Seluruh data tersimpan aman di APK file Android Anda.',
                             'All data is stored safely in your Android app file.',
                           )}\nInstall ID: $_installId',
-                          style: theme.textTheme.bodySmall,
+                          style: itemSubtitleStyle,
                         ),
                       ),
                     ],
@@ -1071,6 +1327,71 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SnackBar(
             content: Text(
               s.tr('Gagal memulihkan data: $e', 'Failed to restore: $e'),
+            ),
+            backgroundColor: AppColors.expense,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyBackup = false);
+    }
+  }
+
+  Future<void> _resetAllAppData() async {
+    final s = ref.read(appStringsProvider);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          s.tr('Hapus Semua Data Aplikasi?', 'Clear All App Data?'),
+        ),
+        content: Text(
+          s.tr(
+            'Seluruh transaksi, dompet, tabungan, anggaran, dan profil akan dihapus lalu aplikasi akan dimulai ulang dari layar Welcome & Onboarding (tanpa perlu uninstall). Pastikan Anda sudah mencadangkan data bila perlu.',
+            'All transactions, wallets, savings, budgets, and profile settings will be erased and the app will restart from the Welcome & Onboarding screen (no uninstall needed). Back up your data first if needed.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.tr('Batal', 'Cancel')),
+          ),
+          FilledButton(
+            key: const Key('confirm_reset_all_data_btn'),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.tr('Hapus & Mulai Ulang', 'Clear & Restart')),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    setState(() => _busyBackup = true);
+    try {
+      await ref.read(databaseProvider).resetAllDataToFresh();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+
+      await ref.read(userProfileProvider.notifier).updateProfile(
+            displayName: 'fimo by daysheet',
+            clearAvatar: true,
+          );
+      await ref.read(pinnedHomeAccountIdsProvider.notifier).setPinnedIds(null);
+      await ref.read(appPlanProvider.notifier).setPlanTier(AppPlanTier.free);
+      ref.read(hideBalancesProvider.notifier).state = false;
+      ref.read(dashboardFilterProvider.notifier).state =
+          DashboardFilter.initial();
+      notifyDataChanged(ref, silent: true);
+
+      // Kembalikan ke Welcome Splash + Onboarding secara langsung!
+      await ref.read(onboardingCompletedProvider.notifier).resetForFreshStart();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.tr('Gagal menghapus data: $e', 'Failed to clear data: $e'),
             ),
             backgroundColor: AppColors.expense,
           ),
@@ -1583,6 +1904,8 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
     final s = ref.watch(appStringsProvider);
     final balancesAsync = ref.watch(paymentMethodBalancesProvider);
     final hideBalances = ref.watch(hideBalancesProvider);
+    final isPro = ref.watch(isProPlanProvider);
+    final activeWalletCount = balancesAsync.valueOrNull?.length ?? 0;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -1604,9 +1927,30 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openPaymentMethodForm(context, ref),
+        key: const Key('wallets_add_fab'),
+        onPressed: () {
+          if (!AppPlanLimits.canAddWallet(activeWalletCount, isPro: isPro)) {
+            showProUpgradeSheet(
+              context,
+              ref,
+              reason: s.tr(
+                'Paket Free maksimal ${AppPlanLimits.freeMaxWallets} dompet keuangan (bebas mix tipe). Upgrade ke fimo Pro untuk menambah dompet tanpa batas.',
+                'Free plan allows up to ${AppPlanLimits.freeMaxWallets} wallets of any type. Upgrade to fimo Pro for unlimited wallets.',
+              ),
+            );
+            return;
+          }
+          _openPaymentMethodForm(context, ref);
+        },
         icon: const Icon(Icons.add_card_rounded),
-        label: Text(s.tr('Tambah Kartu', 'Add Wallet')),
+        label: Text(
+          !isPro && activeWalletCount >= AppPlanLimits.freeMaxWallets
+              ? s.tr(
+                  'Dompet Penuh (${AppPlanLimits.freeMaxWallets}/${AppPlanLimits.freeMaxWallets})',
+                  'Limit Reached (${AppPlanLimits.freeMaxWallets}/${AppPlanLimits.freeMaxWallets})',
+                )
+              : s.tr('Tambah Kartu', 'Add Wallet'),
+        ),
       ),
       body: balancesAsync.when(
         data: (list) {
@@ -1650,10 +1994,15 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      s.tr(
-                                        'Total Saldo (${list.length} Kartu)',
-                                        'Total Balance (${list.length} Wallets)',
-                                      ),
+                                      isPro
+                                          ? s.tr(
+                                              'Total Saldo (${list.length} Kartu)',
+                                              'Total Balance (${list.length} Wallets)',
+                                            )
+                                          : s.tr(
+                                              'Total Saldo (${list.length}/${AppPlanLimits.freeMaxWallets} Dompet • Free)',
+                                              'Total Balance (${list.length}/${AppPlanLimits.freeMaxWallets} Wallets • Free)',
+                                            ),
                                       style: theme.textTheme.bodySmall?.copyWith(
                                         color:
                                             theme.colorScheme.onSurfaceVariant,
@@ -1771,6 +2120,17 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
     var clearedCustomImage = false;
     var pickingGallery = false;
 
+    final initialName = (existing?.name ?? '').trim();
+    final initialBal = existing?.initialBalance ?? 0;
+    final initialDateIso = Formatters.isoDate(initDate);
+    final initialIcon = selectedIcon;
+    final initialStyle = selectedStyle;
+    final initialType = selectedType;
+    final initialCustomImage = customImagePath;
+    final initialTopLabel = (existing?.cardTopLabel ?? '').trim();
+    final initialBadgeLabel = (existing?.cardBadgeLabel ?? '').trim();
+    final initialCustomDesignName = (existing?.customDesignName ?? '').trim();
+
     const methodIcons = ['card', 'bank', 'ewallet', 'cash', 'wallet', 'savings'];
 
     await showModalBottomSheet<void>(
@@ -1780,6 +2140,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
       builder: (ctx) => Consumer(
         builder: (ctx, sheetRef, _) {
           final s = sheetRef.watch(appStringsProvider);
+          final isPro = sheetRef.watch(isProPlanProvider);
           final savedCustomDesigns = sheetRef.watch(customCardDesignsProvider);
           return StatefulBuilder(
             builder: (ctx, setSheetState) {
@@ -1830,6 +2191,17 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
               }
 
               Future<void> pickCustomGalleryImage() async {
+                if (!isPro) {
+                  await showProUpgradeSheet(
+                    ctx,
+                    sheetRef,
+                    reason: s.tr(
+                      'Desain kartu custom dari galeri khusus pengguna fimo Pro. Paket Free menyediakan ${AppPlanLimits.freeMaxCardDesigns} desain kartu bawaan.',
+                      'Custom gallery card designs are exclusive to fimo Pro. Free plan includes ${AppPlanLimits.freeMaxCardDesigns} built-in card designs.',
+                    ),
+                  );
+                  return;
+                }
                 if (pickingGallery) return;
                 setSheetState(() => pickingGallery = true);
                 try {
@@ -1943,40 +2315,155 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                 ...savedCustomDesigns,
               ];
 
-              return DraggableScrollableSheet(
-                expand: false,
-                initialChildSize: 0.9,
-                maxChildSize: 0.96,
-                builder: (ctx, scrollCtrl) => Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    18,
-                    12,
-                    18,
-                    MediaQuery.viewInsetsOf(ctx).bottom + 18,
-                  ),
-                  child: Form(
-                    key: formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              existing == null
-                                  ? s.tr('Tambah Dompet Keuangan', 'Add Wallet')
-                                  : s.tr('Edit Dompet Keuangan', 'Edit Wallet'),
-                              style: Theme.of(ctx)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w800),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.close_rounded),
-                              onPressed: () => Navigator.pop(ctx),
-                            ),
-                          ],
+              bool hasWalletChanges() {
+                return nameCtrl.text.trim() != initialName ||
+                    Formatters.parseRupiah(initBalCtrl.text) != initialBal ||
+                    Formatters.isoDate(initDate) != initialDateIso ||
+                    selectedIcon != initialIcon ||
+                    selectedStyle != initialStyle ||
+                    selectedType != initialType ||
+                    customImagePath != initialCustomImage ||
+                    topLabelCtrl.text.trim() != initialTopLabel ||
+                    badgeLabelCtrl.text.trim() != initialBadgeLabel ||
+                    customDesignNameCtrl.text.trim() != initialCustomDesignName;
+              }
+
+              Future<void> saveWallet() async {
+                if (!formKey.currentState!.validate()) return;
+                final repo = ref.read(financeRepositoryProvider);
+                final initBal = Formatters.parseRupiah(initBalCtrl.text);
+                final colorHex = previewPreset.secondaryColor.toARGB32();
+                final cleanTop = topLabelCtrl.text.trim();
+                final cleanBadge = badgeLabelCtrl.text.trim();
+                final cleanDesignName = customDesignNameCtrl.text.trim();
+
+                if (customImagePath != null) {
+                  await sheetRef
+                      .read(customCardDesignsProvider.notifier)
+                      .addOrUpdateDesign(
+                        name: cleanDesignName.isEmpty
+                            ? 'Kartu Custom'
+                            : cleanDesignName,
+                        imagePath: customImagePath!,
+                        defaultTopLabel: cleanTop.isEmpty ? null : cleanTop,
+                        defaultBadgeLabel:
+                            cleanBadge.isEmpty ? null : cleanBadge,
+                      );
+                }
+
+                if (existing == null) {
+                  final existingMethods = await repo.getPaymentMethods();
+                  if (!AppPlanLimits.canAddWallet(
+                    existingMethods.length,
+                    isPro: isPro,
+                  )) {
+                    if (ctx.mounted) {
+                      await showProUpgradeSheet(
+                        ctx,
+                        sheetRef,
+                        reason: s.tr(
+                          'Paket Free maksimal ${AppPlanLimits.freeMaxWallets} dompet keuangan. Upgrade ke fimo Pro untuk menambah dompet tanpa batas.',
+                          'Free plan allows up to ${AppPlanLimits.freeMaxWallets} wallets. Upgrade to fimo Pro for unlimited wallets.',
                         ),
+                      );
+                    }
+                    return;
+                  }
+                  await repo.createPaymentMethod(
+                    name: nameCtrl.text,
+                    initialBalance: initBal,
+                    initialBalanceDate: initDate,
+                    iconName: selectedIcon,
+                    colorHex: colorHex,
+                    cardStyle: selectedStyle,
+                    cardType: selectedType,
+                    customImagePath: customImagePath,
+                    cardTopLabel: cleanTop.isEmpty ? null : cleanTop,
+                    cardBadgeLabel: cleanBadge.isEmpty ? null : cleanBadge,
+                    customDesignName: customImagePath == null
+                        ? null
+                        : (cleanDesignName.isEmpty
+                            ? 'Kartu Custom'
+                            : cleanDesignName),
+                  );
+                } else {
+                  await repo.updatePaymentMethod(
+                    id: existing.id,
+                    name: nameCtrl.text,
+                    initialBalance: initBal,
+                    initialBalanceDate: initDate,
+                    iconName: selectedIcon,
+                    colorHex: colorHex,
+                    cardStyle: selectedStyle,
+                    cardType: selectedType,
+                    customImagePath: customImagePath,
+                    clearCustomImage:
+                        clearedCustomImage && customImagePath == null,
+                    cardTopLabel: cleanTop,
+                    clearCardTopLabel: cleanTop.isEmpty,
+                    cardBadgeLabel: cleanBadge,
+                    clearCardBadgeLabel: cleanBadge.isEmpty,
+                    customDesignName: cleanDesignName,
+                    clearCustomDesignName: customImagePath == null,
+                  );
+                }
+                notifyDataChanged(
+                  ref,
+                  message: ref.read(appStringsProvider).tr(
+                        existing == null
+                            ? 'Dompet "${nameCtrl.text.trim()}" berhasil ditambahkan'
+                            : 'Perubahan dompet berhasil disimpan',
+                        existing == null
+                            ? 'Wallet "${nameCtrl.text.trim()}" added'
+                            : 'Wallet changes saved',
+                      ),
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+              }
+
+              return UnsavedChangesScope(
+                hasUnsavedChanges: hasWalletChanges,
+                strings: s,
+                isEdit: existing != null,
+                onSave: saveWallet,
+                child: DraggableScrollableSheet(
+                  expand: false,
+                  initialChildSize: 0.9,
+                  maxChildSize: 0.96,
+                  builder: (ctx, scrollCtrl) => Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      18,
+                      12,
+                      18,
+                      MediaQuery.viewInsetsOf(ctx).bottom + 18,
+                    ),
+                    child: Form(
+                      key: formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  existing == null
+                                      ? s.tr('Tambah Dompet Keuangan', 'Add Wallet')
+                                      : s.tr('Edit Dompet Keuangan', 'Edit Wallet'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(ctx)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () => Navigator.maybePop(ctx),
+                              ),
+                            ],
+                          ),
                         const SizedBox(height: 8),
 
                         // LIVE PREVIEW KARTU REKENING
@@ -2003,14 +2490,30 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    s.tr('Pilih Desain Kartu', 'Select Card Design'),
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w700),
+                                  Expanded(
+                                    child: Text(
+                                      s.tr(
+                                        'Pilih Desain Kartu',
+                                        'Select Card Design',
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
+                                  const SizedBox(width: 6),
                                   TextButton.icon(
+                                    key: const Key('wallet_card_gallery_btn'),
                                     style: TextButton.styleFrom(
                                       visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 4,
+                                      ),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
                                     ),
                                     onPressed: pickingGallery
                                         ? null
@@ -2025,12 +2528,21 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                           )
                                         : const Icon(
                                             Icons.add_photo_alternate_outlined,
-                                            size: 17,
+                                            size: 16,
                                           ),
-                                    label: Text(
-                                      pickingGallery
-                                          ? s.tr('Memuat...', 'Loading...')
-                                          : s.tr('Gambar Galeri', 'Gallery Image'),
+                                    label: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          pickingGallery
+                                              ? s.tr('Memuat...', 'Loading...')
+                                              : s.tr('Galeri', 'Gallery'),
+                                        ),
+                                        if (!isPro) ...[
+                                          const SizedBox(width: 5),
+                                          const ProLockBadge(compact: true),
+                                        ],
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -2049,11 +2561,24 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                       final cd = carouselCustomDesigns[i];
                                       final isSel =
                                           customImagePath == cd.imagePath;
+                                      final isCustomLocked = !isPro && !isSel;
                                       return CustomCardStyleThumbnail(
                                         name: cd.name,
                                         imagePath: cd.imagePath,
                                         selected: isSel,
+                                        locked: isCustomLocked,
                                         onTap: () {
+                                          if (isCustomLocked) {
+                                            showProUpgradeSheet(
+                                              ctx,
+                                              sheetRef,
+                                              reason: s.tr(
+                                                'Desain kartu custom khusus pengguna fimo Pro. Paket Free menyediakan ${AppPlanLimits.freeMaxCardDesigns} desain kartu bawaan.',
+                                                'Custom card designs are exclusive to fimo Pro. Free plan includes ${AppPlanLimits.freeMaxCardDesigns} built-in card designs.',
+                                              ),
+                                            );
+                                            return;
+                                          }
                                           setSheetState(() {
                                             customImagePath = cd.imagePath;
                                             selectedStyle = 'custom';
@@ -2096,11 +2621,31 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                     }
                                     final p = CardStyleCatalog.presets[
                                         i - carouselCustomDesigns.length];
+                                    final isSelectedPreset =
+                                        customImagePath == null &&
+                                            selectedStyle == p.id;
+                                    final isPresetLocked =
+                                        !AppPlanLimits.isCardDesignUnlocked(
+                                      p.id,
+                                      isPro: isPro,
+                                    );
                                     return CardStyleThumbnail(
+                                      key: Key('card_style_thumb_${p.id}'),
                                       preset: p,
-                                      selected: customImagePath == null &&
-                                          selectedStyle == p.id,
+                                      selected: isSelectedPreset,
+                                      locked: isPresetLocked,
                                       onTap: () {
+                                        if (isPresetLocked) {
+                                          showProUpgradeSheet(
+                                            ctx,
+                                            sheetRef,
+                                            reason: s.tr(
+                                              'Paket Free menyediakan ${AppPlanLimits.freeMaxCardDesigns} desain kartu pilihan. Upgrade ke fimo Pro untuk membuka semua 12 desain kartu & gambar galeri.',
+                                              'Free plan includes ${AppPlanLimits.freeMaxCardDesigns} selected card designs. Upgrade to fimo Pro to unlock all 12 card designs & gallery photos.',
+                                            ),
+                                          );
+                                          return;
+                                        }
                                         setSheetState(() {
                                           selectedStyle = p.id;
                                           customImagePath = null;
@@ -2403,93 +2948,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                             ],
                             Expanded(
                               child: FilledButton.icon(
-                                onPressed: () async {
-                                  if (!formKey.currentState!.validate()) return;
-                                  final repo =
-                                      ref.read(financeRepositoryProvider);
-                                  final initBal = Formatters.parseRupiah(
-                                      initBalCtrl.text);
-                                  final colorHex =
-                                      previewPreset.secondaryColor.toARGB32();
-                                  final cleanTop = topLabelCtrl.text.trim();
-                                  final cleanBadge = badgeLabelCtrl.text.trim();
-                                  final cleanDesignName =
-                                      customDesignNameCtrl.text.trim();
-
-                                  if (customImagePath != null) {
-                                    await sheetRef
-                                        .read(
-                                            customCardDesignsProvider.notifier)
-                                        .addOrUpdateDesign(
-                                          name: cleanDesignName.isEmpty
-                                              ? 'Kartu Custom'
-                                              : cleanDesignName,
-                                          imagePath: customImagePath!,
-                                          defaultTopLabel: cleanTop.isEmpty
-                                              ? null
-                                              : cleanTop,
-                                          defaultBadgeLabel: cleanBadge.isEmpty
-                                              ? null
-                                              : cleanBadge,
-                                        );
-                                  }
-
-                                  if (existing == null) {
-                                    await repo.createPaymentMethod(
-                                      name: nameCtrl.text,
-                                      initialBalance: initBal,
-                                      initialBalanceDate: initDate,
-                                      iconName: selectedIcon,
-                                      colorHex: colorHex,
-                                      cardStyle: selectedStyle,
-                                      cardType: selectedType,
-                                      customImagePath: customImagePath,
-                                      cardTopLabel:
-                                          cleanTop.isEmpty ? null : cleanTop,
-                                      cardBadgeLabel: cleanBadge.isEmpty
-                                          ? null
-                                          : cleanBadge,
-                                      customDesignName: customImagePath == null
-                                          ? null
-                                          : (cleanDesignName.isEmpty
-                                              ? 'Kartu Custom'
-                                              : cleanDesignName),
-                                    );
-                                  } else {
-                                    await repo.updatePaymentMethod(
-                                      id: existing.id,
-                                      name: nameCtrl.text,
-                                      initialBalance: initBal,
-                                      initialBalanceDate: initDate,
-                                      iconName: selectedIcon,
-                                      colorHex: colorHex,
-                                      cardStyle: selectedStyle,
-                                      cardType: selectedType,
-                                      customImagePath: customImagePath,
-                                      clearCustomImage: clearedCustomImage &&
-                                          customImagePath == null,
-                                      cardTopLabel: cleanTop,
-                                      clearCardTopLabel: cleanTop.isEmpty,
-                                      cardBadgeLabel: cleanBadge,
-                                      clearCardBadgeLabel: cleanBadge.isEmpty,
-                                      customDesignName: cleanDesignName,
-                                      clearCustomDesignName:
-                                          customImagePath == null,
-                                    );
-                                  }
-                                  notifyDataChanged(
-                                    ref,
-                                    message: ref.read(appStringsProvider).tr(
-                                          existing == null
-                                              ? 'Dompet "${nameCtrl.text.trim()}" berhasil ditambahkan'
-                                              : 'Perubahan dompet berhasil disimpan',
-                                          existing == null
-                                              ? 'Wallet "${nameCtrl.text.trim()}" added'
-                                              : 'Wallet changes saved',
-                                        ),
-                                  );
-                                  if (ctx.mounted) Navigator.pop(ctx);
-                                },
+                                onPressed: saveWallet,
                                 icon: const Icon(Icons.check_rounded),
                                 label: Text(
                                   existing == null
@@ -2503,6 +2962,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                       ],
                     ),
                   ),
+                ),
                 ),
               );
             },
@@ -2626,9 +3086,18 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
+    final isPro = ref.watch(isProPlanProvider);
+    final incomeCatsAsync = ref.watch(incomeCategoriesProvider);
+    final needsCatsAsync = ref.watch(needsCategoriesProvider);
+    final wantsCatsAsync = ref.watch(wantsCategoriesProvider);
     final tabIdx = _tabController.index;
     final currentType = tabIdx == 0 ? 'income' : 'expense';
     final currentSub = tabIdx == 0 ? null : (tabIdx == 1 ? 'needs' : 'wants');
+    final currentTabCount = tabIdx == 0
+        ? (incomeCatsAsync.valueOrNull?.length ?? 0)
+        : (tabIdx == 1
+            ? (needsCatsAsync.valueOrNull?.length ?? 0)
+            : (wantsCatsAsync.valueOrNull?.length ?? 0));
     final label = tabIdx == 0
         ? s.tr('Kategori Pemasukan', 'Income Category')
         : (tabIdx == 1
@@ -2648,20 +3117,43 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openCategoryForm(
-          context,
-          type: currentType,
-          expenseSubType: currentSub,
-        ),
+        key: const Key('categories_add_fab'),
+        onPressed: () {
+          final canAdd = AppPlanLimits.canAddCategory(
+            type: currentType,
+            expenseSubType: currentSub,
+            currentCount: currentTabCount,
+            isPro: isPro,
+          );
+          if (!canAdd) {
+            final maxLimit = currentSub == 'needs'
+                ? AppPlanLimits.freeMaxNeedsCategories
+                : AppPlanLimits.freeMaxWantsCategories;
+            showProUpgradeSheet(
+              context,
+              ref,
+              reason: s.tr(
+                'Paket Free maksimal $maxLimit $label. Upgrade ke fimo Pro untuk menambah kategori tanpa batas.',
+                'Free plan allows up to $maxLimit $label items. Upgrade to fimo Pro for unlimited categories.',
+              ),
+            );
+            return;
+          }
+          _openCategoryForm(
+            context,
+            type: currentType,
+            expenseSubType: currentSub,
+          );
+        },
         icon: const Icon(Icons.add_rounded),
         label: Text(s.tr('Tambah $label', 'Add $label')),
       ),
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildCategoryList(ref.watch(incomeCategoriesProvider), 'income', null),
-          _buildCategoryList(ref.watch(needsCategoriesProvider), 'expense', 'needs'),
-          _buildCategoryList(ref.watch(wantsCategoriesProvider), 'expense', 'wants'),
+          _buildCategoryList(incomeCatsAsync, 'income', null),
+          _buildCategoryList(needsCatsAsync, 'expense', 'needs'),
+          _buildCategoryList(wantsCatsAsync, 'expense', 'wants'),
         ],
       ),
     );
@@ -2672,23 +3164,93 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
     String type,
     String? subType,
   ) {
+    final isPro = ref.watch(isProPlanProvider);
+    final s = ref.watch(appStringsProvider);
+    final int? freeLimit = (!isPro && type == 'expense')
+        ? (subType == 'needs'
+            ? AppPlanLimits.freeMaxNeedsCategories
+            : (subType == 'wants'
+                ? AppPlanLimits.freeMaxWantsCategories
+                : null))
+        : null;
+
     return asyncCats.when(
       data: (list) {
         if (list.isEmpty) {
           return Center(
             child: Text(
-              ref
-                  .watch(appStringsProvider)
-                  .tr('Belum ada kategori.', 'No categories yet.'),
+              s.tr('Belum ada kategori.', 'No categories yet.'),
             ),
           );
         }
+        final showQuotaBanner = freeLimit != null;
         return ListView.separated(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-          itemCount: list.length,
+          itemCount: list.length + (showQuotaBanner ? 1 : 0),
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, idx) {
-            final cat = list[idx];
+            if (showQuotaBanner && idx == 0) {
+              final reached = list.length >= freeLimit;
+              return Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: reached
+                      ? AppColors.wants.withValues(alpha: 0.12)
+                      : Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.09),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: reached
+                        ? AppColors.wants.withValues(alpha: 0.35)
+                        : Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      reached
+                          ? Icons.lock_outline_rounded
+                          : Icons.info_outline_rounded,
+                      size: 16,
+                      color: reached
+                          ? AppColors.wants
+                          : Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        s.tr(
+                          'Kuota Free: ${list.length}/$freeLimit kategori ${subType == 'needs' ? 'Kebutuhan' : 'Keinginan'}',
+                          'Free Quota: ${list.length}/$freeLimit ${subType == 'needs' ? 'Needs' : 'Wants'} categories',
+                        ),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => showProUpgradeSheet(context, ref),
+                      child: Text(
+                        s.tr('Upgrade Pro', 'Upgrade Pro'),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+            final cat = list[showQuotaBanner ? idx - 1 : idx];
             return Card(
               child: ListTile(
                 leading: CircleAvatar(
@@ -2736,15 +3298,89 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
             : (expenseSubType == 'needs' ? 0xFF2563EB : 0xFFF59E0B));
 
     final s = ref.read(appStringsProvider);
+    final initialCatName = (existing?.name ?? '').trim();
+    final initialCatIcon = selectedIcon;
+    final initialCatColor = selectedColor;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(
-            existing == null
-                ? s.tr('Tambah Kategori', 'Add Category')
-                : s.tr('Edit Kategori', 'Edit Category'),
-          ),
+        builder: (ctx, setDialogState) {
+          bool hasCatChanges() =>
+              nameCtrl.text.trim() != initialCatName ||
+              selectedIcon != initialCatIcon ||
+              selectedColor != initialCatColor;
+
+          Future<void> saveCat() async {
+            if (!formKey.currentState!.validate()) return;
+            final repo = ref.read(financeRepositoryProvider);
+            if (existing == null) {
+              final isPro = ref.read(isProPlanProvider);
+              final currentList = await repo.getCategories(
+                type: type,
+                expenseSubType: expenseSubType,
+              );
+              if (!AppPlanLimits.canAddCategory(
+                type: type,
+                expenseSubType: expenseSubType,
+                currentCount: currentList.length,
+                isPro: isPro,
+              )) {
+                final maxLimit = expenseSubType == 'needs'
+                    ? AppPlanLimits.freeMaxNeedsCategories
+                    : AppPlanLimits.freeMaxWantsCategories;
+                if (ctx.mounted) {
+                  await showProUpgradeSheet(
+                    ctx,
+                    ref,
+                    reason: s.tr(
+                      'Paket Free maksimal $maxLimit kategori ${expenseSubType == 'needs' ? 'Kebutuhan' : 'Keinginan'}. Upgrade ke fimo Pro untuk menambah kategori tanpa batas.',
+                      'Free plan allows up to $maxLimit ${expenseSubType == 'needs' ? 'Needs' : 'Wants'} categories. Upgrade to fimo Pro for unlimited categories.',
+                    ),
+                  );
+                }
+                return;
+              }
+              await repo.createCategory(
+                name: nameCtrl.text,
+                type: type,
+                expenseSubType: expenseSubType,
+                iconName: selectedIcon,
+                colorHex: selectedColor,
+              );
+            } else {
+              await repo.updateCategory(
+                id: existing.id,
+                name: nameCtrl.text,
+                iconName: selectedIcon,
+                colorHex: selectedColor,
+                expenseSubType: expenseSubType,
+              );
+            }
+            notifyDataChanged(
+              ref,
+              message: ref.read(appStringsProvider).tr(
+                    existing == null
+                        ? 'Kategori "${nameCtrl.text.trim()}" berhasil ditambahkan'
+                        : 'Perubahan kategori berhasil disimpan',
+                    existing == null
+                        ? 'Category "${nameCtrl.text.trim()}" created'
+                        : 'Category changes saved',
+                  ),
+            );
+            if (ctx.mounted) Navigator.pop(ctx);
+          }
+
+          return UnsavedChangesScope(
+            hasUnsavedChanges: hasCatChanges,
+            strings: s,
+            isEdit: existing != null,
+            onSave: saveCat,
+            child: AlertDialog(
+              title: Text(
+                existing == null
+                    ? s.tr('Tambah Kategori', 'Add Category')
+                    : s.tr('Edit Kategori', 'Edit Category'),
+              ),
           content: SingleChildScrollView(
             child: Form(
               key: formKey,
@@ -2858,47 +3494,17 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
                 child: Text(s.tr('Hapus', 'Delete')),
               ),
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: () => Navigator.maybePop(ctx),
               child: Text(s.tr('Batal', 'Cancel')),
             ),
             FilledButton(
-              onPressed: () async {
-                if (!formKey.currentState!.validate()) return;
-                final repo = ref.read(financeRepositoryProvider);
-                if (existing == null) {
-                  await repo.createCategory(
-                    name: nameCtrl.text,
-                    type: type,
-                    expenseSubType: expenseSubType,
-                    iconName: selectedIcon,
-                    colorHex: selectedColor,
-                  );
-                } else {
-                  await repo.updateCategory(
-                    id: existing.id,
-                    name: nameCtrl.text,
-                    iconName: selectedIcon,
-                    colorHex: selectedColor,
-                    expenseSubType: expenseSubType,
-                  );
-                }
-                notifyDataChanged(
-                  ref,
-                  message: ref.read(appStringsProvider).tr(
-                        existing == null
-                            ? 'Kategori "${nameCtrl.text.trim()}" berhasil ditambahkan'
-                            : 'Perubahan kategori berhasil disimpan',
-                        existing == null
-                            ? 'Category "${nameCtrl.text.trim()}" created'
-                            : 'Category changes saved',
-                      ),
-                );
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
+              onPressed: saveCat,
               child: Text(s.tr('Simpan', 'Save')),
             ),
           ],
         ),
+      );
+      },
       ),
     );
   }

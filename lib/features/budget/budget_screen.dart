@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/app_plan.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
+import '../../core/widgets/pro_upgrade_sheet.dart';
+import '../../core/widgets/unsaved_changes_guard.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
 
@@ -846,6 +849,8 @@ class BudgetScreen extends ConsumerWidget {
 
     final presets = subType == 'needs' ? _needsPresets : _wantsPresets;
     final accent = subType == 'needs' ? AppColors.needs : AppColors.wants;
+    final initialName = (editingItem?.category.name ?? '').trim();
+    final initialAmount = editingItem?.allocatedAmount ?? 0;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -854,13 +859,123 @@ class BudgetScreen extends ConsumerWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              4,
-              20,
-              MediaQuery.viewInsetsOf(ctx).bottom + 20,
-            ),
+          bool hasQuickBudgetChanges() {
+            final curName = nameCtrl.text.trim();
+            final curAmt = Formatters.parseRupiah(amountCtrl.text);
+            if (editingItem == null) {
+              return curName.isNotEmpty || curAmt > 0;
+            }
+            return curName != initialName || curAmt != initialAmount;
+          }
+
+          Future<void> saveQuickBudget() async {
+            final catName = nameCtrl.text.trim();
+            final nominal = Formatters.parseRupiah(amountCtrl.text);
+            if (catName.isEmpty) {
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ref.read(appStringsProvider).tr(
+                          'Isi atau pilih nama kategori terlebih dahulu.',
+                          'Please enter or pick a category name first.',
+                        ),
+                  ),
+                ),
+              );
+              return;
+            }
+            if (nominal <= 0) {
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ref.read(appStringsProvider).tr(
+                          'Nominal budget harus lebih dari Rp 0.',
+                          'Budget amount must be greater than Rp 0.',
+                        ),
+                  ),
+                ),
+              );
+              return;
+            }
+
+            final repo = ref.read(financeRepositoryProvider);
+            int categoryId;
+            if (editingItem != null) {
+              categoryId = editingItem.category.id;
+            } else {
+              final existing = allGroupItems
+                  .where(
+                    (i) =>
+                        i.category.name.trim().toLowerCase() ==
+                        catName.toLowerCase(),
+                  )
+                  .firstOrNull;
+              if (existing != null) {
+                categoryId = existing.category.id;
+              } else {
+                final isPro = ref.read(isProPlanProvider);
+                final canAdd = AppPlanLimits.canAddCategory(
+                  type: 'expense',
+                  expenseSubType: subType,
+                  currentCount: allGroupItems.length,
+                  isPro: isPro,
+                );
+                if (!canAdd) {
+                  final s = ref.read(appStringsProvider);
+                  final limit = subType == 'needs'
+                      ? AppPlanLimits.freeMaxNeedsCategories
+                      : AppPlanLimits.freeMaxWantsCategories;
+                  final subLabel = subType == 'needs'
+                      ? s.tr('Kebutuhan (Needs)', 'Needs')
+                      : s.tr('Keinginan (Wants)', 'Wants');
+                  await showProUpgradeSheet(
+                    ctx,
+                    ref,
+                    reason: s.tr(
+                      'Paket Free maksimal $limit kategori $subLabel. Upgrade ke fimo Pro untuk menambah kategori tanpa batas.',
+                      'Free plan allows up to $limit $subLabel categories. Upgrade to fimo Pro for unlimited categories.',
+                    ),
+                  );
+                  return;
+                }
+                categoryId = await repo.createCategory(
+                  name: catName,
+                  type: 'expense',
+                  expenseSubType: subType,
+                  iconName: selectedIcon,
+                  colorHex: selectedColor,
+                );
+              }
+            }
+
+            await repo.saveBudgetAllocations(
+              periodType: summary.periodType,
+              year: summary.year,
+              month: summary.month,
+              categoryAllocations: {categoryId: nominal},
+            );
+            notifyDataChanged(
+              ref,
+              message: ref.read(appStringsProvider).tr(
+                    'Anggaran "$catName" (${Formatters.rupiah(nominal)}) berhasil disimpan',
+                    'Budget "$catName" (${Formatters.rupiah(nominal)}) saved',
+                  ),
+            );
+            if (ctx.mounted) Navigator.pop(ctx);
+          }
+
+          return UnsavedChangesScope(
+            hasUnsavedChanges: hasQuickBudgetChanges,
+            strings: ref.read(appStringsProvider),
+            isEdit: editingItem != null,
+            onSave: saveQuickBudget,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                4,
+                20,
+                MediaQuery.viewInsetsOf(ctx).bottom + 20,
+              ),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1007,71 +1122,7 @@ class BudgetScreen extends ConsumerWidget {
                           style: FilledButton.styleFrom(
                             backgroundColor: accent,
                           ),
-                          onPressed: () async {
-                            final catName = nameCtrl.text.trim();
-                            final nominal =
-                                Formatters.parseRupiah(amountCtrl.text);
-                            if (catName.isEmpty) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Isi atau pilih nama kategori terlebih dahulu.',
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            if (nominal <= 0) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Nominal budget harus lebih dari Rp 0.',
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-
-                            final repo = ref.read(financeRepositoryProvider);
-                            int categoryId;
-                            if (editingItem != null) {
-                              categoryId = editingItem.category.id;
-                            } else {
-                              final existing = allGroupItems
-                                  .where(
-                                    (i) =>
-                                        i.category.name.trim().toLowerCase() ==
-                                        catName.toLowerCase(),
-                                  )
-                                  .firstOrNull;
-                              if (existing != null) {
-                                categoryId = existing.category.id;
-                              } else {
-                                categoryId = await repo.createCategory(
-                                  name: catName,
-                                  type: 'expense',
-                                  expenseSubType: subType,
-                                  iconName: selectedIcon,
-                                  colorHex: selectedColor,
-                                );
-                              }
-                            }
-
-                            await repo.saveBudgetAllocations(
-                              periodType: summary.periodType,
-                              year: summary.year,
-                              month: summary.month,
-                              categoryAllocations: {categoryId: nominal},
-                            );
-                            notifyDataChanged(
-                              ref,
-                              message: ref.read(appStringsProvider).tr(
-                                    'Anggaran "$catName" (${Formatters.rupiah(nominal)}) berhasil disimpan',
-                                    'Budget "$catName" (${Formatters.rupiah(nominal)}) saved',
-                                  ),
-                            );
-                            if (ctx.mounted) Navigator.pop(ctx);
-                          },
+                          onPressed: saveQuickBudget,
                           icon: const Icon(Icons.check_rounded, size: 19),
                           label: const Text('Simpan Budget'),
                         ),
@@ -1080,6 +1131,7 @@ class BudgetScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
             ),
           );
         },
@@ -1215,6 +1267,11 @@ class BudgetScreen extends ConsumerWidget {
         ),
     };
 
+    final initialAmounts = <int, int>{
+      for (final p in [...budgetedNeeds, ...budgetedWants])
+        p.category.id: p.allocatedAmount,
+    };
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1227,36 +1284,72 @@ class BudgetScreen extends ConsumerWidget {
           }
           final remaining = summary.maxIncomeCeiling - liveTotal;
 
-          return DraggableScrollableSheet(
-            expand: false,
-            initialChildSize: 0.82,
-            maxChildSize: 0.95,
-            builder: (ctx, scrollCtrl) => Padding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                14,
-                16,
-                MediaQuery.viewInsetsOf(ctx).bottom + 16,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Atur Alokasi Budget',
-                        style: Theme.of(ctx)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
+          bool hasAllocationChanges() {
+            for (final kv in controllers.entries) {
+              if (Formatters.parseRupiah(kv.value.text) !=
+                  (initialAmounts[kv.key] ?? 0)) {
+                return true;
+              }
+            }
+            return false;
+          }
+
+          Future<void> saveAllocations() async {
+            final map = <int, int>{
+              for (final kv in controllers.entries)
+                kv.key: Formatters.parseRupiah(kv.value.text),
+            };
+            await ref.read(financeRepositoryProvider).saveBudgetAllocations(
+                  periodType: summary.periodType,
+                  year: summary.year,
+                  month: summary.month,
+                  categoryAllocations: map,
+                );
+            notifyDataChanged(
+              ref,
+              message: ref.read(appStringsProvider).tr(
+                    'Alokasi anggaran berhasil disimpan',
+                    'Budget allocations saved',
                   ),
+            );
+            if (ctx.mounted) Navigator.pop(ctx);
+          }
+
+          return UnsavedChangesScope(
+            hasUnsavedChanges: hasAllocationChanges,
+            strings: ref.read(appStringsProvider),
+            isEdit: true,
+            onSave: saveAllocations,
+            child: DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.82,
+              maxChildSize: 0.95,
+              builder: (ctx, scrollCtrl) => Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  14,
+                  16,
+                  MediaQuery.viewInsetsOf(ctx).bottom + 16,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Atur Alokasi Budget',
+                          style: Theme.of(ctx)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => Navigator.maybePop(ctx),
+                        ),
+                      ],
+                    ),
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -1381,33 +1474,13 @@ class BudgetScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 10),
                   FilledButton.icon(
-                    onPressed: () async {
-                      final map = <int, int>{
-                        for (final kv in controllers.entries)
-                          kv.key: Formatters.parseRupiah(kv.value.text),
-                      };
-                      await ref
-                          .read(financeRepositoryProvider)
-                          .saveBudgetAllocations(
-                            periodType: summary.periodType,
-                            year: summary.year,
-                            month: summary.month,
-                            categoryAllocations: map,
-                          );
-                      notifyDataChanged(
-                        ref,
-                        message: ref.read(appStringsProvider).tr(
-                              'Alokasi anggaran berhasil disimpan',
-                              'Budget allocations saved',
-                            ),
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    },
+                    onPressed: saveAllocations,
                     icon: const Icon(Icons.save_rounded),
                     label: const Text('Simpan Alokasi Budget'),
                   ),
                 ],
               ),
+            ),
             ),
           );
         },

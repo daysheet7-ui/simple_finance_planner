@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/app_plan.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
+import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
+import '../../core/widgets/unsaved_changes_guard.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
@@ -33,8 +36,25 @@ class SavingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final goalsAsync = ref.watch(savingGoalSummariesProvider);
     final entriesAsync = ref.watch(allSavingEntriesProvider);
+    final isPro = ref.watch(isProPlanProvider);
+    final activeGoalCount = goalsAsync.valueOrNull?.length ?? 0;
     final theme = Theme.of(context);
     final s = ref.watch(appStringsProvider);
+
+    void handleAddGoalTap(BuildContext tapCtx) {
+      if (!AppPlanLimits.canAddSavingGoal(activeGoalCount, isPro: isPro)) {
+        showProUpgradeSheet(
+          tapCtx,
+          ref,
+          reason: s.tr(
+            'Paket Free maksimal ${AppPlanLimits.freeMaxSavingGoals} target tabungan. Upgrade ke fimo Pro untuk membuat target tabungan tanpa batas.',
+            'Free plan allows up to ${AppPlanLimits.freeMaxSavingGoals} saving goals. Upgrade to fimo Pro for unlimited saving goals.',
+          ),
+        );
+        return;
+      }
+      _openGoalForm(tapCtx, ref);
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -51,6 +71,7 @@ class SavingScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(right: 10),
             child: FilledButton.tonalIcon(
+              key: const Key('saving_add_goal_appbar_btn'),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary.withValues(alpha: 0.12),
                 foregroundColor: AppColors.primary,
@@ -60,7 +81,7 @@ class SavingScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
               ),
-              onPressed: () => _openGoalForm(context, ref),
+              onPressed: () => handleAddGoalTap(context),
               icon: const Icon(Icons.add_rounded, size: 18),
               label: Text(
                 s.tr('Target Baru', 'New Goal'),
@@ -114,6 +135,8 @@ class SavingScreen extends ConsumerWidget {
     required AsyncValue<List<SavingEntryViewItem>> entriesAsync,
   }) {
     final isWideScreen = ResponsiveLayout.isTabletOrLarger(context);
+    final isPro = ref.watch(isProPlanProvider);
+    final s = ref.watch(appStringsProvider);
     final builders = <Widget Function(BuildContext)>[];
 
     goalsAsync.when(
@@ -141,7 +164,15 @@ class SavingScreen extends ConsumerWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Daftar Target Saving (${goals.length})',
+                    isPro
+                        ? s.tr(
+                            'Daftar Target Saving (${goals.length})',
+                            'Saving Goals (${goals.length})',
+                          )
+                        : s.tr(
+                            'Daftar Target Saving (${goals.length}/${AppPlanLimits.freeMaxSavingGoals} • Free)',
+                            'Saving Goals (${goals.length}/${AppPlanLimits.freeMaxSavingGoals} • Free)',
+                          ),
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium
                         ?.copyWith(fontWeight: FontWeight.w700),
@@ -149,9 +180,26 @@ class SavingScreen extends ConsumerWidget {
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
-                  onPressed: () => _openGoalForm(ctx, ref),
+                  key: const Key('saving_add_goal_btn'),
+                  onPressed: () {
+                    if (!AppPlanLimits.canAddSavingGoal(
+                      goals.length,
+                      isPro: isPro,
+                    )) {
+                      showProUpgradeSheet(
+                        ctx,
+                        ref,
+                        reason: s.tr(
+                          'Paket Free maksimal ${AppPlanLimits.freeMaxSavingGoals} target tabungan. Upgrade ke fimo Pro untuk membuat target tabungan tanpa batas.',
+                          'Free plan allows up to ${AppPlanLimits.freeMaxSavingGoals} saving goals. Upgrade to fimo Pro for unlimited saving goals.',
+                        ),
+                      );
+                      return;
+                    }
+                    _openGoalForm(ctx, ref);
+                  },
                   icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Buat Target'),
+                  label: Text(s.tr('Buat Target', 'Create Goal')),
                 ),
               ],
             ),
@@ -585,13 +633,82 @@ class SavingScreen extends ConsumerWidget {
     final notesCtrl = TextEditingController(text: existing?.notes ?? '');
     var selectedColor = existing?.colorHex ?? IconCatalog.colorPalette[3];
     final formKey = GlobalKey<FormState>();
+    final initialName = (existing?.name ?? '').trim();
+    final initialTarget = existing?.targetAmount ?? 0;
+    final initialNotes = (existing?.notes ?? '').trim();
+    final initialColor = selectedColor;
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(
-              existing == null ? 'Buat Target Saving' : 'Edit Target Saving'),
+        builder: (ctx, setDialogState) {
+          bool hasGoalChanges() =>
+              nameCtrl.text.trim() != initialName ||
+              Formatters.parseRupiah(targetCtrl.text) != initialTarget ||
+              notesCtrl.text.trim() != initialNotes ||
+              selectedColor != initialColor;
+
+          Future<void> saveGoal() async {
+            if (!formKey.currentState!.validate()) return;
+            final repo = ref.read(financeRepositoryProvider);
+            final amount = Formatters.parseRupiah(targetCtrl.text);
+            if (existing == null) {
+              final isPro = ref.read(isProPlanProvider);
+              final existingGoals = await repo.getSavingGoals();
+              if (!AppPlanLimits.canAddSavingGoal(
+                existingGoals.length,
+                isPro: isPro,
+              )) {
+                final s = ref.read(appStringsProvider);
+                if (ctx.mounted) {
+                  await showProUpgradeSheet(
+                    ctx,
+                    ref,
+                    reason: s.tr(
+                      'Paket Free maksimal ${AppPlanLimits.freeMaxSavingGoals} target tabungan. Upgrade ke fimo Pro untuk membuat target tabungan tanpa batas.',
+                      'Free plan allows up to ${AppPlanLimits.freeMaxSavingGoals} saving goals. Upgrade to fimo Pro for unlimited saving goals.',
+                    ),
+                  );
+                }
+                return;
+              }
+              await repo.createSavingGoal(
+                name: nameCtrl.text,
+                targetAmount: amount,
+                notes: notesCtrl.text,
+                colorHex: selectedColor,
+              );
+            } else {
+              await repo.updateSavingGoal(
+                id: existing.id,
+                name: nameCtrl.text,
+                targetAmount: amount,
+                notes: notesCtrl.text,
+                colorHex: selectedColor,
+              );
+            }
+            notifyDataChanged(
+              ref,
+              message: ref.read(appStringsProvider).tr(
+                    existing == null
+                        ? 'Target tabungan "${nameCtrl.text.trim()}" berhasil ditambahkan'
+                        : 'Target tabungan berhasil diperbarui',
+                    existing == null
+                        ? 'Savings goal "${nameCtrl.text.trim()}" created'
+                        : 'Savings goal updated',
+                  ),
+            );
+            if (ctx.mounted) Navigator.pop(ctx);
+          }
+
+          return UnsavedChangesScope(
+            hasUnsavedChanges: hasGoalChanges,
+            strings: ref.read(appStringsProvider),
+            isEdit: existing != null,
+            onSave: saveGoal,
+            child: AlertDialog(
+              title: Text(
+                  existing == null ? 'Buat Target Saving' : 'Edit Target Saving'),
           content: SingleChildScrollView(
             child: Form(
               key: formKey,
@@ -686,47 +803,17 @@ class SavingScreen extends ConsumerWidget {
                 child: const Text('Hapus'),
               ),
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: () => Navigator.maybePop(ctx),
               child: const Text('Batal'),
             ),
             FilledButton(
-              onPressed: () async {
-                if (!formKey.currentState!.validate()) return;
-                final repo = ref.read(financeRepositoryProvider);
-                final amount = Formatters.parseRupiah(targetCtrl.text);
-                if (existing == null) {
-                  await repo.createSavingGoal(
-                    name: nameCtrl.text,
-                    targetAmount: amount,
-                    notes: notesCtrl.text,
-                    colorHex: selectedColor,
-                  );
-                } else {
-                  await repo.updateSavingGoal(
-                    id: existing.id,
-                    name: nameCtrl.text,
-                    targetAmount: amount,
-                    notes: notesCtrl.text,
-                    colorHex: selectedColor,
-                  );
-                }
-                notifyDataChanged(
-                  ref,
-                  message: ref.read(appStringsProvider).tr(
-                        existing == null
-                            ? 'Target tabungan "${nameCtrl.text.trim()}" berhasil ditambahkan'
-                            : 'Target tabungan berhasil diperbarui',
-                        existing == null
-                            ? 'Savings goal "${nameCtrl.text.trim()}" created'
-                            : 'Savings goal updated',
-                      ),
-                );
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
+              onPressed: saveGoal,
               child: const Text('Simpan'),
             ),
           ],
         ),
+      );
+      },
       ),
     );
   }
@@ -779,6 +866,11 @@ class SavingScreen extends ConsumerWidget {
     final amountCtrl = TextEditingController(
       text: existing != null ? Formatters.plainNumber(existing.entry.amount) : '',
     );
+    final initialDateIso = Formatters.isoDate(selectedDate);
+    final initialGoalId = selectedGoalId;
+    final initialPmId = selectedPmId;
+    final initialDesc = descCtrl.text.trim();
+    final initialAmount = existing?.entry.amount ?? 0;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -795,38 +887,97 @@ class SavingScreen extends ConsumerWidget {
               enteredAmount > selectedBalance.freeBalance &&
               existing == null;
 
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          existing == null
-                              ? 'Catat Setoran Saving'
-                              : (isEditingWithdraw
-                                  ? 'Edit Withdraw Saving'
-                                  : 'Edit Setoran Saving'),
-                          style: Theme.of(ctx)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ],
+          bool hasEntryChanges() =>
+              Formatters.parseRupiah(amountCtrl.text) != initialAmount ||
+              descCtrl.text.trim() != initialDesc ||
+              Formatters.isoDate(selectedDate) != initialDateIso ||
+              selectedGoalId != initialGoalId ||
+              selectedPmId != initialPmId;
+
+          Future<void> saveEntry() async {
+            if (!formKey.currentState!.validate()) return;
+            try {
+              final repo = ref.read(financeRepositoryProvider);
+              final amt = Formatters.parseRupiah(amountCtrl.text);
+              if (existing == null) {
+                await repo.addSavingEntry(
+                  date: selectedDate,
+                  description: descCtrl.text,
+                  savingGoalId: selectedGoalId,
+                  amount: amt,
+                  paymentMethodId: selectedPmId,
+                );
+              } else {
+                await repo.updateSavingEntry(
+                  id: existing.entry.id,
+                  date: selectedDate,
+                  description: descCtrl.text,
+                  savingGoalId: selectedGoalId,
+                  amount: amt,
+                  paymentMethodId: selectedPmId,
+                );
+              }
+              notifyDataChanged(
+                ref,
+                message: ref.read(appStringsProvider).tr(
+                      existing == null
+                          ? 'Setoran tabungan ${Formatters.rupiah(amt)} berhasil disimpan'
+                          : 'Perubahan catatan tabungan berhasil disimpan',
+                      existing == null
+                          ? 'Savings deposit ${Formatters.rupiah(amt)} saved'
+                          : 'Savings record updated',
                     ),
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
+            } on FinanceValidationException catch (e) {
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(
+                    content: Text(e.message),
+                    backgroundColor: AppColors.expense,
+                  ),
+                );
+              }
+            }
+          }
+
+          return UnsavedChangesScope(
+            hasUnsavedChanges: hasEntryChanges,
+            strings: ref.read(appStringsProvider),
+            isEdit: existing != null,
+            onSave: saveEntry,
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            existing == null
+                                ? 'Catat Setoran Saving'
+                                : (isEditingWithdraw
+                                    ? 'Edit Withdraw Saving'
+                                    : 'Edit Setoran Saving'),
+                            style: Theme.of(ctx)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => Navigator.maybePop(ctx),
+                          ),
+                        ],
+                      ),
                     const SizedBox(height: 10),
                     InkWell(
                       borderRadius: BorderRadius.circular(12),
@@ -945,52 +1096,7 @@ class SavingScreen extends ConsumerWidget {
                     ],
                     const SizedBox(height: 18),
                     FilledButton.icon(
-                      onPressed: () async {
-                        if (!formKey.currentState!.validate()) return;
-                        try {
-                          final repo = ref.read(financeRepositoryProvider);
-                          final amt = Formatters.parseRupiah(amountCtrl.text);
-                          if (existing == null) {
-                            await repo.addSavingEntry(
-                              date: selectedDate,
-                              description: descCtrl.text,
-                              savingGoalId: selectedGoalId,
-                              amount: amt,
-                              paymentMethodId: selectedPmId,
-                            );
-                          } else {
-                            await repo.updateSavingEntry(
-                              id: existing.entry.id,
-                              date: selectedDate,
-                              description: descCtrl.text,
-                              savingGoalId: selectedGoalId,
-                              amount: amt,
-                              paymentMethodId: selectedPmId,
-                            );
-                          }
-                          notifyDataChanged(
-                            ref,
-                            message: ref.read(appStringsProvider).tr(
-                                  existing == null
-                                      ? 'Setoran tabungan ${Formatters.rupiah(amt)} berhasil disimpan'
-                                      : 'Perubahan catatan tabungan berhasil disimpan',
-                                  existing == null
-                                      ? 'Savings deposit ${Formatters.rupiah(amt)} saved'
-                                      : 'Savings record updated',
-                                ),
-                          );
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        } on FinanceValidationException catch (e) {
-                          if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
-                                content: Text(e.message),
-                                backgroundColor: AppColors.expense,
-                              ),
-                            );
-                          }
-                        }
-                      },
+                      onPressed: saveEntry,
                       icon: const Icon(Icons.check_rounded),
                       label: Text(
                         existing == null ? 'Simpan Saving' : 'Simpan Perubahan',
@@ -999,6 +1105,7 @@ class SavingScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+            ),
             ),
           );
         },
@@ -1086,38 +1193,110 @@ class SavingScreen extends ConsumerWidget {
             }
           }
 
-          return DraggableScrollableSheet(
-            expand: false,
-            initialChildSize: 0.8,
-            maxChildSize: 0.95,
-            builder: (ctx, scrollCtrl) => Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                14,
-                20,
-                MediaQuery.viewInsetsOf(ctx).bottom + 20,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Withdraw Saldo Saving',
-                          style: Theme.of(ctx)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+          bool hasWithdrawChanges() {
+            if (descCtrl.text.trim().isNotEmpty) return true;
+            for (final c in amountControllers.values) {
+              if (Formatters.parseRupiah(c.text) > 0) return true;
+            }
+            return false;
+          }
+
+          Future<void> saveWithdraw() async {
+            if (hasOverflowError) return;
+            final splits = <SavingWithdrawSplitInput>[];
+            for (final split in currentGoalSummary.methodSplits) {
+              final pmId = split.paymentMethod.id;
+              if (!selectedMethodIds.contains(pmId)) continue;
+              final amt = Formatters.parseRupiah(
+                amountControllers[pmId]?.text ?? '',
+              );
+              if (amt <= 0) {
+                setSheetState(() {
+                  inlineError =
+                      'Isi nominal withdraw (> 0) untuk ${split.paymentMethod.name} atau hapus centangnya.';
+                });
+                return;
+              }
+              splits.add(
+                SavingWithdrawSplitInput(
+                  paymentMethodId: pmId,
+                  amount: amt,
+                ),
+              );
+            }
+
+            if (splits.isEmpty) {
+              setSheetState(() {
+                inlineError = 'Pilih minimal 1 dompet keuangan untuk withdraw.';
+              });
+              return;
+            }
+
+            try {
+              await ref.read(financeRepositoryProvider).addSavingWithdraws(
+                    date: selectedDate,
+                    description: descCtrl.text,
+                    savingGoalId: selectedGoalId,
+                    splits: splits,
+                    deductsRealBalance: deductsRealBalance,
+                    destinationPaymentMethodId: deductsRealBalance
+                        ? null
+                        : destinationPaymentMethodId,
+                  );
+              notifyDataChanged(
+                ref,
+                message: ref.read(appStringsProvider).tr(
+                      deductsRealBalance
+                          ? 'Penarikan tabungan berhasil disimpan'
+                          : 'Saldo tabungan berhasil dipindahkan ke saldo bebas',
+                      deductsRealBalance
+                          ? 'Savings withdrawal saved'
+                          : 'Savings moved back to free balance',
+                    ),
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
+            } on FinanceValidationException catch (e) {
+              setSheetState(() => inlineError = e.message);
+            }
+          }
+
+          return UnsavedChangesScope(
+            hasUnsavedChanges: hasWithdrawChanges,
+            strings: ref.read(appStringsProvider),
+            isEdit: false,
+            onSave: saveWithdraw,
+            child: DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.8,
+              maxChildSize: 0.95,
+              builder: (ctx, scrollCtrl) => Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  14,
+                  20,
+                  MediaQuery.viewInsetsOf(ctx).bottom + 20,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Withdraw Saldo Saving',
+                            style: Theme.of(ctx)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => Navigator.maybePop(ctx),
+                        ),
+                      ],
+                    ),
                   // 2 Mode Withdraw Jelas: Pengeluaran vs Pindah ke Saldo Bebas
                   SegmentedButton<bool>(
                     showSelectedIcon: false,
@@ -1482,74 +1661,13 @@ class SavingScreen extends ConsumerWidget {
                       backgroundColor: AppColors.warning,
                       foregroundColor: Colors.white,
                     ),
-                    onPressed: hasOverflowError
-                        ? null
-                        : () async {
-                            final splits = <SavingWithdrawSplitInput>[];
-                            for (final split
-                                in currentGoalSummary.methodSplits) {
-                              final pmId = split.paymentMethod.id;
-                              if (!selectedMethodIds.contains(pmId)) continue;
-                              final amt = Formatters.parseRupiah(
-                                  amountControllers[pmId]?.text ?? '');
-                              if (amt <= 0) {
-                                setSheetState(() {
-                                  inlineError =
-                                      'Isi nominal withdraw (> 0) untuk ${split.paymentMethod.name} atau hapus centangnya.';
-                                });
-                                return;
-                              }
-                              splits.add(
-                                SavingWithdrawSplitInput(
-                                  paymentMethodId: pmId,
-                                  amount: amt,
-                                ),
-                              );
-                            }
-
-                            if (splits.isEmpty) {
-                              setSheetState(() {
-                                inlineError =
-                                    'Pilih minimal 1 dompet keuangan untuk withdraw.';
-                              });
-                              return;
-                            }
-
-                            try {
-                              await ref
-                                  .read(financeRepositoryProvider)
-                                  .addSavingWithdraws(
-                                    date: selectedDate,
-                                    description: descCtrl.text,
-                                    savingGoalId: selectedGoalId,
-                                    splits: splits,
-                                    deductsRealBalance: deductsRealBalance,
-                                    destinationPaymentMethodId:
-                                        deductsRealBalance
-                                            ? null
-                                            : destinationPaymentMethodId,
-                                  );
-                              notifyDataChanged(
-                                ref,
-                                message: ref.read(appStringsProvider).tr(
-                                      deductsRealBalance
-                                          ? 'Penarikan tabungan berhasil disimpan'
-                                          : 'Saldo tabungan berhasil dipindahkan ke saldo bebas',
-                                      deductsRealBalance
-                                          ? 'Savings withdrawal saved'
-                                          : 'Savings moved back to free balance',
-                                    ),
-                              );
-                              if (ctx.mounted) Navigator.pop(ctx);
-                            } on FinanceValidationException catch (e) {
-                              setSheetState(() => inlineError = e.message);
-                            }
-                          },
+                    onPressed: hasOverflowError ? null : saveWithdraw,
                     icon: const Icon(Icons.output_rounded),
                     label: const Text('Simpan Withdraw'),
                   ),
                 ],
               ),
+            ),
             ),
           );
         },
@@ -1634,36 +1752,77 @@ class SavingScreen extends ConsumerWidget {
             toMethodId = destCandidates.first.id;
           }
 
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Pindah Saldo Saving antar Kartu',
-                            style: Theme.of(ctx)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ],
+          bool hasTransferChanges() =>
+              Formatters.parseRupiah(amountCtrl.text) > 0 ||
+              descCtrl.text.trim().isNotEmpty;
+
+          Future<void> saveTransfer() async {
+            if (!formKey.currentState!.validate()) return;
+            try {
+              await repo.transferSavingBetweenMethods(
+                date: selectedDate,
+                description: descCtrl.text,
+                savingGoalId: selectedGoalId,
+                fromPaymentMethodId: fromMethodId,
+                toPaymentMethodId: toMethodId,
+                amount: Formatters.parseRupiah(amountCtrl.text),
+                moveRealBalance: moveRealBalance,
+              );
+              notifyDataChanged(
+                ref,
+                message: ref.read(appStringsProvider).tr(
+                      'Saldo tabungan berhasil dipindahkan antar dompet',
+                      'Savings balance moved between wallets',
                     ),
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
+            } on FinanceValidationException catch (e) {
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(
+                    content: Text(e.message),
+                    backgroundColor: AppColors.expense,
+                  ),
+                );
+              }
+            }
+          }
+
+          return UnsavedChangesScope(
+            hasUnsavedChanges: hasTransferChanges,
+            strings: ref.read(appStringsProvider),
+            isEdit: false,
+            onSave: saveTransfer,
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Pindah Saldo Saving antar Kartu',
+                              style: Theme.of(ctx)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => Navigator.maybePop(ctx),
+                          ),
+                        ],
+                      ),
                     Text(
                       'Pindahkan lokasi penyimpanan saldo saving dari satu dompet keuangan ke dompet keuangan lain.',
                       style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
@@ -1871,43 +2030,14 @@ class SavingScreen extends ConsumerWidget {
                     const SizedBox(height: 18),
 
                     FilledButton.icon(
-                      onPressed: () async {
-                        if (!formKey.currentState!.validate()) return;
-                        try {
-                          await repo.transferSavingBetweenMethods(
-                            date: selectedDate,
-                            description: descCtrl.text,
-                            savingGoalId: selectedGoalId,
-                            fromPaymentMethodId: fromMethodId,
-                            toPaymentMethodId: toMethodId,
-                            amount: Formatters.parseRupiah(amountCtrl.text),
-                            moveRealBalance: moveRealBalance,
-                          );
-                          notifyDataChanged(
-                            ref,
-                            message: ref.read(appStringsProvider).tr(
-                                  'Saldo tabungan berhasil dipindahkan antar dompet',
-                                  'Savings balance moved between wallets',
-                                ),
-                          );
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        } on FinanceValidationException catch (e) {
-                          if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
-                                content: Text(e.message),
-                                backgroundColor: AppColors.expense,
-                              ),
-                            );
-                          }
-                        }
-                      },
+                      onPressed: saveTransfer,
                       icon: const Icon(Icons.swap_horiz_rounded),
                       label: const Text('Simpan Pindah Saving'),
                     ),
                   ],
                 ),
               ),
+            ),
             ),
           );
         },
@@ -2195,23 +2325,35 @@ class _SavingGoalCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    Formatters.rupiah(summary.currentSaved),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: accent,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        Formatters.rupiah(summary.currentSaved),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: accent,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
                   ),
-                  Text(
-                    summary.isCompleted
-                        ? 'Tercapai (100%)'
-                        : 'Sisa ${Formatters.rupiah(summary.remainingTarget)} ($pct%)',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: summary.isCompleted
-                          ? AppColors.income
-                          : theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      summary.isCompleted
+                          ? 'Tercapai (100%)'
+                          : 'Sisa ${Formatters.rupiah(summary.remainingTarget)} ($pct%)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: summary.isCompleted
+                            ? AppColors.income
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],

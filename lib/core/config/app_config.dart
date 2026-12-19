@@ -102,6 +102,33 @@ class AppConfig {
     defaultValue: 'https://wms.daysheet.id/api/public/fimo/ads',
   );
 
+  /// URL halaman informasi & fallback upgrade paket Pro fimo by daysheet
+  static const String proUpgradeUrl = String.fromEnvironment(
+    'PRO_UPGRADE_URL',
+    defaultValue: 'https://daysheet.id',
+  );
+
+  /// URL konfigurasi harga & promo fimo Pro yang dikelola dari panel admin `wms.daysheet.id`
+  /// (termasuk mode Bayar Seikhlasnya / Pay What You Want & minimal harga Lynk.id).
+  static const String proConfigUrl = String.fromEnvironment(
+    'PRO_CONFIG_URL',
+    defaultValue: 'https://wms.daysheet.id/api/public/fimo/pro-config',
+  );
+
+  /// URL inisiasi checkout Pro lewat backend `wms.daysheet.id` (server-side Lynk.id API).
+  /// CATATAN KEAMANAN: `LYNK_API_KEY` & `LYNK_MERCHANT_KEY` HANYA disimpan di secret server WMS,
+  /// tidak pernah dimasukkan ke kode aplikasi Flutter / APK.
+  static const String proCheckoutUrl = String.fromEnvironment(
+    'PRO_CHECKOUT_URL',
+    defaultValue: 'https://wms.daysheet.id/api/public/fimo/pro-checkout',
+  );
+
+  /// URL verifikasi status pembayaran & aktivasi lisensi fimo Pro (email / kode lisensi / install_id).
+  static const String proVerifyUrl = String.fromEnvironment(
+    'PRO_VERIFY_URL',
+    defaultValue: 'https://wms.daysheet.id/api/public/fimo/verify-pro',
+  );
+
   static bool _isSecureHttpsUrl(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return false;
@@ -117,4 +144,7 @@ class AppConfig {
       _isSecureHttpsUrl(updateManifestFallbackUrl);
 
   static bool get isAdsFeedConfigured => _isSecureHttpsUrl(adsFeedUrl);
+
+  static bool get isProApiConfigured =>
+      _isSecureHttpsUrl(proConfigUrl) && _isSecureHttpsUrl(proVerifyUrl);
 }

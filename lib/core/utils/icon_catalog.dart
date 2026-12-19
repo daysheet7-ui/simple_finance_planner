@@ -12,6 +12,7 @@ class IconCatalog {
     'card': Icons.credit_card_rounded,
     'ewallet': Icons.smartphone_rounded,
     'savings': Icons.savings_rounded,
+    'transfer': Icons.swap_horiz_rounded,
     'work': Icons.work_rounded,
     'business': Icons.storefront_rounded,
     'gift': Icons.card_giftcard_rounded,

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/app_providers.dart';
 import '../theme/app_theme.dart';
 import 'card_image_helper.dart' as img_helper;
+import 'pro_upgrade_sheet.dart';
+import 'unsaved_changes_guard.dart';
 
 /// 3 Pilihan Cepat Avatar bergaya ilustrasi modern (acuan Livin' by Mandiri)
 class LivinAvatarPreset {
@@ -377,9 +379,13 @@ Future<void> showEditProfileSheet(
   WidgetRef ref,
 ) async {
   final current = ref.read(userProfileProvider);
+  final isPro = ref.read(isProPlanProvider);
+  final s = ref.read(appStringsProvider);
   final nameCtrl = TextEditingController(text: current.displayName);
   String? draftAvatarPath = current.avatarPath;
   var pickingPhoto = false;
+  final initialName = current.displayName.trim();
+  final initialAvatar = current.avatarPath;
 
   await showModalBottomSheet<void>(
     context: context,
@@ -393,7 +399,41 @@ Future<void> showEditProfileSheet(
           avatarPath: draftAvatarPath,
         );
 
+        bool hasProfileChanges() =>
+            nameCtrl.text.trim() != initialName ||
+            draftAvatarPath != initialAvatar;
+
+        Future<void> saveProfile() async {
+          final finalName = nameCtrl.text.trim().isEmpty
+              ? 'fimo by daysheet'
+              : nameCtrl.text.trim();
+          await ref.read(userProfileProvider.notifier).updateProfile(
+                displayName: finalName,
+                avatarPath: draftAvatarPath,
+                clearAvatar: draftAvatarPath == null,
+              );
+          showActionFeedback(
+            ref,
+            ref.read(appStringsProvider).tr(
+                  'Profil berhasil disimpan',
+                  'Profile saved',
+                ),
+          );
+          if (ctx.mounted) Navigator.pop(ctx);
+        }
+
         Future<void> pickFromGallery() async {
+          if (!isPro) {
+            await showProUpgradeSheet(
+              ctx,
+              ref,
+              reason: s.tr(
+                'Upload foto profil sendiri dari galeri khusus pengguna fimo Pro. Pada paket Free, Anda dapat menggunakan 3 pilihan avatar bawaan atau inisial.',
+                'Uploading a custom profile photo from your gallery is exclusive to fimo Pro. On Free, you can use the 3 built-in avatars or initials.',
+              ),
+            );
+            return;
+          }
           setSheetState(() => pickingPhoto = true);
           try {
             final picked = await FilePicker.platform.pickFiles(
@@ -417,13 +457,18 @@ Future<void> showEditProfileSheet(
           }
         }
 
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            4,
-            20,
-            MediaQuery.viewInsetsOf(ctx).bottom + 20,
-          ),
+        return UnsavedChangesScope(
+          hasUnsavedChanges: hasProfileChanges,
+          strings: ref.read(appStringsProvider),
+          isEdit: true,
+          onSave: saveProfile,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              MediaQuery.viewInsetsOf(ctx).bottom + 20,
+            ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -445,9 +490,10 @@ Future<void> showEditProfileSheet(
                         borderColor: AppColors.primary.withValues(alpha: 0.45),
                       ),
                       Material(
-                        color: AppColors.primary,
+                        color: isPro ? AppColors.primary : const Color(0xFFD97706),
                         shape: const CircleBorder(),
                         child: InkWell(
+                          key: const Key('profile_camera_upload_btn'),
                           customBorder: const CircleBorder(),
                           onTap: pickingPhoto ? null : pickFromGallery,
                           child: Padding(
@@ -461,8 +507,10 @@ Future<void> showEditProfileSheet(
                                       color: Colors.white,
                                     ),
                                   )
-                                : const Icon(
-                                    Icons.camera_alt_rounded,
+                                : Icon(
+                                    isPro
+                                        ? Icons.camera_alt_rounded
+                                        : Icons.lock_rounded,
                                     size: 16,
                                     color: Colors.white,
                                   ),
@@ -560,9 +608,19 @@ Future<void> showEditProfileSheet(
                   runSpacing: 2,
                   children: [
                     TextButton.icon(
+                      key: const Key('profile_gallery_upload_btn'),
                       onPressed: pickingPhoto ? null : pickFromGallery,
                       icon: const Icon(Icons.photo_library_outlined, size: 17),
-                      label: const Text('Foto Galeri'),
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(s.tr('Foto Galeri', 'Gallery Photo')),
+                          if (!isPro) ...[
+                            const SizedBox(width: 6),
+                            const ProLockBadge(compact: true),
+                          ],
+                        ],
+                      ),
                     ),
                     if (draftAvatarPath != null &&
                         draftAvatarPath!.isNotEmpty)
@@ -590,29 +648,13 @@ Future<void> showEditProfileSheet(
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: () async {
-                    final finalName = nameCtrl.text.trim().isEmpty
-                        ? 'fimo by daysheet'
-                        : nameCtrl.text.trim();
-                    await ref.read(userProfileProvider.notifier).updateProfile(
-                          displayName: finalName,
-                          avatarPath: draftAvatarPath,
-                          clearAvatar: draftAvatarPath == null,
-                        );
-                    showActionFeedback(
-                      ref,
-                      ref.read(appStringsProvider).tr(
-                            'Profil berhasil disimpan',
-                            'Profile saved',
-                          ),
-                    );
-                    if (ctx.mounted) Navigator.pop(ctx);
-                  },
+                  onPressed: saveProfile,
                   icon: const Icon(Icons.check_rounded),
                   label: const Text('Simpan Profil'),
                 ),
               ],
             ),
+          ),
           ),
         );
       },

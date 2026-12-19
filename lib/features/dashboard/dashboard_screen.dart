@@ -21,6 +21,7 @@ import '../saving/saving_screen.dart';
 import '../statement/bank_statement_screen.dart';
 import '../transactions/activity_detail_sheet.dart';
 import '../transactions/transaction_form_sheet.dart';
+import '../transactions/wallet_transfer_sheet.dart';
 import 'home_accounts_config_screen.dart';
 import 'widgets/category_bar_chart.dart';
 import 'widgets/planned_actual_bar_chart.dart';
@@ -35,6 +36,9 @@ class DashboardScreen extends ConsumerStatefulWidget {
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   String _selectedAccountTab = 'Semua';
   final _recentActivitiesScrollCtrl = ScrollController();
+  DashboardSummary? _cachedSummary;
+  List<PaymentMethodBalanceSummary>? _cachedBalances;
+  List<PaymentMethodSavingInfoRow>? _cachedSavingsRows;
 
   @override
   void dispose() {
@@ -65,6 +69,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  Future<void> _openWalletTransfer(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => const WalletTransferSheet(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final activeBrightness = Theme.of(context).brightness;
@@ -75,6 +88,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final hideBalances = ref.watch(hideBalancesProvider);
     final pinnedIds = ref.watch(pinnedHomeAccountIdsProvider);
     final userProfile = ref.watch(userProfileProvider);
+    final isPro = ref.watch(isProPlanProvider);
     final s = ref.watch(appStringsProvider);
     final isWide = ResponsiveLayout.isTabletOrLarger(context);
     final hPad = ResponsiveLayout.horizontalPadding(context);
@@ -83,8 +97,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         filter.selectedExpenseCategoryIds.length +
         (filter.expenseSubTypeFilter != null ? 1 : 0);
 
-    final balances =
-        balancesAsync.valueOrNull ?? const <PaymentMethodBalanceSummary>[];
+    final latestBalances = balancesAsync.valueOrNull;
+    if (latestBalances != null) _cachedBalances = latestBalances;
+    final effectiveBalances = latestBalances ?? _cachedBalances;
+
+    final latestSummary = summaryAsync.valueOrNull;
+    if (latestSummary != null) _cachedSummary = latestSummary;
+    final effectiveSummary = latestSummary ?? _cachedSummary;
+
+    final latestSavingsRows = savingsInfoAsync.valueOrNull;
+    if (latestSavingsRows != null) _cachedSavingsRows = latestSavingsRows;
+    final effectiveSavingsRows = latestSavingsRows ?? _cachedSavingsRows;
+
+    final balances = effectiveBalances ?? const <PaymentMethodBalanceSummary>[];
 
     final dashboardItems = <Widget Function(BuildContext)>[
       (ctx) => _buildVeloraTopBar(
@@ -93,23 +118,30 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
       (ctx) => Padding(
             padding: const EdgeInsets.only(top: 16),
-            child: balancesAsync.when(
-              data: (list) => _buildRekeningDeckCard(
-                ctx,
-                balances: list,
-                pinnedIds: pinnedIds,
-                hideBalances: hideBalances,
-              ),
-              loading: () => Container(
-                height: 240,
-                decoration: BoxDecoration(
-                  color: Theme.of(ctx).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: const Center(child: FimoLogoLoader(width: 84)),
-              ),
-              error: (e, _) => _ErrorBox(message: '$e'),
-            ),
+            child: effectiveBalances != null
+                ? _buildRekeningDeckCard(
+                    ctx,
+                    balances: effectiveBalances,
+                    pinnedIds: pinnedIds,
+                    hideBalances: hideBalances,
+                  )
+                : balancesAsync.when(
+                    data: (list) => _buildRekeningDeckCard(
+                      ctx,
+                      balances: list,
+                      pinnedIds: pinnedIds,
+                      hideBalances: hideBalances,
+                    ),
+                    loading: () => Container(
+                      height: 240,
+                      decoration: BoxDecoration(
+                        color: Theme.of(ctx).colorScheme.surface,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: const Center(child: FimoLogoLoader(width: 84)),
+                    ),
+                    error: (e, _) => _ErrorBox(message: '$e'),
+                  ),
           ),
       (ctx) => Padding(
             padding: const EdgeInsets.only(top: 18),
@@ -127,148 +159,140 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               activeCatFilterCount: activeCatFilterCount,
             ),
           ),
-      ...summaryAsync.when<List<Widget Function(BuildContext)>>(
-        data: (summary) => [
-          (ctx) => Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: _buildBentoKpis(
-                  ctx,
-                  summary: summary,
-                  hideBalances: hideBalances,
-                  isWide: isWide,
-                ),
+      if (effectiveSummary != null) ...[
+        (ctx) => Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: _buildBentoKpis(
+                ctx,
+                summary: effectiveSummary,
+                hideBalances: hideBalances,
+                isWide: isWide,
               ),
-          (ctx) => savingsInfoAsync.when(
-                data: (rows) => Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: _buildSavingsInformationTable(
-                    ctx,
-                    rows: rows,
-                    hideBalances: hideBalances,
-                  ),
-                ),
-                loading: () => const SizedBox.shrink(),
-                error: (_, _) => const SizedBox.shrink(),
-              ),
+            ),
+        if (effectiveSavingsRows != null)
           (ctx) => Padding(
                 padding: const EdgeInsets.only(top: 16),
-                child: PlannedActualBarChart(
-                  plannedNeeds: summary.plannedNeeds,
-                  actualNeeds: summary.totalNeedsExpense,
-                  plannedWants: summary.plannedWants,
-                  actualWants: summary.totalWantsExpense,
-                  plannedSavings: summary.plannedSavings,
-                  actualSavings: summary.periodNetSaving > 0
-                      ? summary.periodNetSaving
-                      : 0,
+                child: _buildSavingsInformationTable(
+                  ctx,
+                  rows: effectiveSavingsRows,
                   hideBalances: hideBalances,
-                  onManageBudgetTap: () =>
-                      ref.read(selectedNavIndexProvider.notifier).state = 2,
                 ),
               ),
-          if (isWide)
-            (ctx) => Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: CategoryRankingBarChart(
-                          title: s.tr('Pengeluaran Terboros', 'Top Expenses'),
-                          subtitle: s.tr(
-                            'Diurutkan dari terbesar hingga terkecil',
-                            'Sorted from highest to lowest',
-                          ),
-                          items: summary.expenseByCategoryDesc,
-                          emptyMessage: s.tr(
-                            'Belum ada pengeluaran di periode ini',
-                            'No expenses in this period',
-                          ),
-                          defaultBarColor: AppColors.expense,
-                          showExpenseSubBadge: true,
+        (ctx) => Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: PlannedActualBarChart(
+                plannedNeeds: effectiveSummary.plannedNeeds,
+                actualNeeds: effectiveSummary.totalNeedsExpense,
+                plannedWants: effectiveSummary.plannedWants,
+                actualWants: effectiveSummary.totalWantsExpense,
+                plannedSavings: effectiveSummary.plannedSavings,
+                actualSavings: effectiveSummary.periodNetSaving > 0
+                    ? effectiveSummary.periodNetSaving
+                    : 0,
+                hideBalances: hideBalances,
+                onManageBudgetTap: () =>
+                    ref.read(selectedNavIndexProvider.notifier).state = 2,
+              ),
+            ),
+        if (isPro && isWide)
+          (ctx) => Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: CategoryRankingBarChart(
+                        title: s.tr('Pengeluaran Terboros', 'Top Expenses'),
+                        subtitle: s.tr(
+                          'Diurutkan dari terbesar hingga terkecil',
+                          'Sorted from highest to lowest',
                         ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: CategoryRankingBarChart(
-                          title: s.tr('Pendapatan Terbesar', 'Top Income'),
-                          subtitle: s.tr(
-                            'Diurutkan dari terbesar hingga terkecil',
-                            'Sorted from highest to lowest',
-                          ),
-                          items: summary.incomeByCategoryDesc,
-                          emptyMessage: s.tr(
-                            'Belum ada pemasukan di periode ini',
-                            'No income in this period',
-                          ),
-                          defaultBarColor: AppColors.income,
+                        items: effectiveSummary.expenseByCategoryDesc,
+                        emptyMessage: s.tr(
+                          'Belum ada pengeluaran di periode ini',
+                          'No expenses in this period',
                         ),
+                        defaultBarColor: AppColors.expense,
+                        showExpenseSubBadge: true,
                       ),
-                    ],
-                  ),
-                )
-          else ...[
-            (ctx) => Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: CategoryRankingBarChart(
-                    title: s.tr('Pengeluaran Terboros', 'Top Expenses'),
-                    subtitle: s.tr(
-                      'Diurutkan dari terbesar hingga terkecil',
-                      'Sorted from highest to lowest',
                     ),
-                    items: summary.expenseByCategoryDesc,
-                    emptyMessage: s.tr(
-                      'Belum ada pengeluaran di periode ini',
-                      'No expenses in this period',
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: CategoryRankingBarChart(
+                        title: s.tr('Pendapatan Terbesar', 'Top Income'),
+                        subtitle: s.tr(
+                          'Diurutkan dari terbesar hingga terkecil',
+                          'Sorted from highest to lowest',
+                        ),
+                        items: effectiveSummary.incomeByCategoryDesc,
+                        emptyMessage: s.tr(
+                          'Belum ada pemasukan di periode ini',
+                          'No income in this period',
+                        ),
+                        defaultBarColor: AppColors.income,
+                      ),
                     ),
-                    defaultBarColor: AppColors.expense,
-                    showExpenseSubBadge: true,
-                  ),
+                  ],
                 ),
-            (ctx) => Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: CategoryRankingBarChart(
-                    title: s.tr('Pendapatan Terbesar', 'Top Income'),
-                    subtitle: s.tr(
-                      'Diurutkan dari terbesar hingga terkecil',
-                      'Sorted from highest to lowest',
-                    ),
-                    items: summary.incomeByCategoryDesc,
-                    emptyMessage: s.tr(
-                      'Belum ada pemasukan di periode ini',
-                      'No income in this period',
-                    ),
-                    defaultBarColor: AppColors.income,
+              )
+        else if (isPro) ...[
+          (ctx) => Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: CategoryRankingBarChart(
+                  title: s.tr('Pengeluaran Terboros', 'Top Expenses'),
+                  subtitle: s.tr(
+                    'Diurutkan dari terbesar hingga terkecil',
+                    'Sorted from highest to lowest',
                   ),
+                  items: effectiveSummary.expenseByCategoryDesc,
+                  emptyMessage: s.tr(
+                    'Belum ada pengeluaran di periode ini',
+                    'No expenses in this period',
+                  ),
+                  defaultBarColor: AppColors.expense,
+                  showExpenseSubBadge: true,
                 ),
-          ],
+              ),
           (ctx) => Padding(
                 padding: const EdgeInsets.only(top: 14),
-                child: _buildRecentActivitiesCard(
-                  ctx,
-                  summary.recentActivities,
-                ),
-              ),
-          (_) => const Padding(
-                padding: EdgeInsets.only(top: 14),
-                child: DaysheetCopyrightFooter(),
-              ),
-        ],
-        loading: () => [
-          (_) => const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: CircularProgressIndicator(),
+                child: CategoryRankingBarChart(
+                  title: s.tr('Pendapatan Terbesar', 'Top Income'),
+                  subtitle: s.tr(
+                    'Diurutkan dari terbesar hingga terkecil',
+                    'Sorted from highest to lowest',
+                  ),
+                  items: effectiveSummary.incomeByCategoryDesc,
+                  emptyMessage: s.tr(
+                    'Belum ada pemasukan di periode ini',
+                    'No income in this period',
+                  ),
+                  defaultBarColor: AppColors.income,
                 ),
               ),
         ],
-        error: (e, _) => [
-          (_) => Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: _ErrorBox(message: '$e'),
+        (ctx) => Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: _buildRecentActivitiesCard(
+                ctx,
+                effectiveSummary.recentActivities,
               ),
-        ],
-      ),
+            ),
+        (_) => const Padding(
+              padding: EdgeInsets.only(top: 14),
+              child: DaysheetCopyrightFooter(),
+            ),
+      ] else if (summaryAsync.hasError)
+        (_) => Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: _ErrorBox(message: '${summaryAsync.error}'),
+            )
+      else
+        (_) => const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: FimoLogoLoader(width: 72),
+              ),
+            ),
     ];
 
     return Scaffold(
@@ -436,31 +460,42 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final actions = [
       (
         s.tr('Masuk', 'Income'),
-        const Icon(Icons.south_west_rounded, color: AppColors.income, size: 22),
+        const Icon(Icons.south_west_rounded, color: AppColors.income, size: 21),
         AppColors.income,
         () => _openQuickTransaction(context, 'income'),
+        const Key('dashboard_quick_income_btn'),
       ),
       (
         s.tr('Keluar', 'Expense'),
-        const Icon(Icons.north_east_rounded, color: AppColors.expense, size: 22),
+        const Icon(Icons.north_east_rounded, color: AppColors.expense, size: 21),
         AppColors.expense,
         () => _openQuickTransaction(context, 'expense'),
+        const Key('dashboard_quick_expense_btn'),
+      ),
+      (
+        s.tr('Pindah', 'Transfer'),
+        const Icon(Icons.swap_horiz_rounded, color: Color(0xFF0284C7), size: 21),
+        const Color(0xFF0284C7),
+        () => _openWalletTransfer(context),
+        const Key('dashboard_quick_transfer_btn'),
       ),
       (
         s.tr('Tabungan', 'Savings'),
-        const RoosterBankIcon(color: AppColors.saving, size: 23),
+        const RoosterBankIcon(color: AppColors.saving, size: 21),
         AppColors.saving,
         () => _openSavingScreen(context),
+        const Key('dashboard_quick_saving_btn'),
       ),
       (
         s.tr('Rek. Koran', 'Statement'),
-        const Icon(Icons.receipt_long_rounded, color: AppColors.cyan, size: 22),
+        const Icon(Icons.receipt_long_rounded, color: AppColors.cyan, size: 20),
         AppColors.cyan,
         () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => const BankStatementScreen(),
           ),
         ),
+        const Key('dashboard_quick_statement_btn'),
       ),
     ];
 
@@ -517,15 +552,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             children: actions.map((item) {
               return Expanded(
                 child: InkWell(
+                  key: item.$5,
                   onTap: item.$4,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
                     child: Column(
                       children: [
                         Container(
-                          width: 50,
-                          height: 50,
+                          width: 44,
+                          height: 44,
                           decoration: BoxDecoration(
                             color: item.$3.withValues(alpha: isDark ? 0.18 : 0.11),
                             shape: BoxShape.circle,
@@ -539,6 +575,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           overflow: TextOverflow.ellipsis,
                           style:
                               Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
                                     color:
                                         Theme.of(context).colorScheme.onSurface,
@@ -1055,6 +1092,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           SlidingPillControl<DashboardTimeFilterMode>(
             height: 42,
             selectedValue: filter.timeMode,
+            deferChangeUntilRelease: true,
             options: [
               SlidingPillOption(
                 value: DashboardTimeFilterMode.dateRange,
@@ -1075,140 +1113,151 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             },
           ),
           const SizedBox(height: 10),
-          if (filter.timeMode == DashboardTimeFilterMode.dateRange)
-            OutlinedButton.icon(
-              onPressed: () async {
-                final picked = await showDateRangePicker(
-                  context: context,
-                  firstDate: DateTime(2000),
-                  lastDate: DateTime(2100),
-                  initialDateRange: DateTimeRange(
-                    start: filter.startDate,
-                    end: filter.endDate,
-                  ),
-                  locale: ref.read(appStringsProvider).locale,
-                );
-                if (picked != null) {
-                  ref.read(dashboardFilterProvider.notifier).state =
-                      filter.copyWith(
-                    startDate: picked.start,
-                    endDate: picked.end,
-                  );
-                }
-              },
-              icon: const Icon(Icons.date_range_rounded, size: 17),
-              label: Text(
-                '${Formatters.dateShort(filter.startDate, isEn: ref.watch(appStringsProvider).isEn)} - ${Formatters.dateShort(filter.endDate, isEn: ref.watch(appStringsProvider).isEn)}',
-              ),
-            )
-          else if (filter.timeMode == DashboardTimeFilterMode.monthYear)
-            Row(
-              children: [
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.chevron_left_rounded),
-                  onPressed: () {
-                    final prev = DateTime(
-                      filter.selectedYear,
-                      filter.selectedMonth - 1,
-                    );
-                    ref.read(dashboardFilterProvider.notifier).state =
-                        filter.copyWith(
-                      selectedYear: prev.year,
-                      selectedMonth: prev.month,
-                    );
-                  },
-                ),
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => _pickMonthYear(context, filter),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 9),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? AppColors.darkSurfaceElevated
-                            : AppColors.skyTint,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Text(
-                        Formatters.monthYear(
-                          filter.selectedYear,
-                          filter.selectedMonth,
-                          isEn: ref.watch(appStringsProvider).isEn,
+          SizedBox(
+            height: 44,
+            child: filter.timeMode == DashboardTimeFilterMode.dateRange
+                ? OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await showDateRangePicker(
+                        context: context,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                        initialDateRange: DateTimeRange(
+                          start: filter.startDate,
+                          end: filter.endDate,
                         ),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: isDark
-                              ? AppColors.primaryLight
-                              : AppColors.primary,
-                        ),
-                      ),
+                        locale: ref.read(appStringsProvider).locale,
+                      );
+                      if (picked != null) {
+                        ref.read(dashboardFilterProvider.notifier).state =
+                            filter.copyWith(
+                          startDate: picked.start,
+                          endDate: picked.end,
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.date_range_rounded, size: 17),
+                    label: Text(
+                      '${Formatters.dateShort(filter.startDate, isEn: ref.watch(appStringsProvider).isEn)} - ${Formatters.dateShort(filter.endDate, isEn: ref.watch(appStringsProvider).isEn)}',
                     ),
-                  ),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.chevron_right_rounded),
-                  onPressed: () {
-                    final next = DateTime(
-                      filter.selectedYear,
-                      filter.selectedMonth + 1,
-                    );
-                    ref.read(dashboardFilterProvider.notifier).state =
-                        filter.copyWith(
-                      selectedYear: next.year,
-                      selectedMonth: next.month,
-                    );
-                  },
-                ),
-              ],
-            )
-          else
-            Row(
-              children: [
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.chevron_left_rounded),
-                  onPressed: () {
-                    ref.read(dashboardFilterProvider.notifier).state =
-                        filter.copyWith(selectedYear: filter.selectedYear - 1);
-                  },
-                ),
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? AppColors.darkSurfaceElevated
-                          : AppColors.skyTint,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      ref.watch(appStringsProvider).tr(
-                            'Tahun ${filter.selectedYear}',
-                            'Year ${filter.selectedYear}',
+                  )
+                : (filter.timeMode == DashboardTimeFilterMode.monthYear
+                    ? Row(
+                        children: [
+                          IconButton(
+                            key: const Key('dashboard_prev_month_btn'),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.chevron_left_rounded),
+                            onPressed: () {
+                              final prev = DateTime(
+                                filter.selectedYear,
+                                filter.selectedMonth - 1,
+                              );
+                              ref.read(dashboardFilterProvider.notifier).state =
+                                  filter.copyWith(
+                                selectedYear: prev.year,
+                                selectedMonth: prev.month,
+                              );
+                            },
                           ),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color:
-                            isDark ? AppColors.primaryLight : AppColors.primary,
-                      ),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.chevron_right_rounded),
-                  onPressed: () {
-                    ref.read(dashboardFilterProvider.notifier).state =
-                        filter.copyWith(selectedYear: filter.selectedYear + 1);
-                  },
-                ),
-              ],
-            ),
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => _pickMonthYear(context, filter),
+                              child: Container(
+                                height: 40,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? AppColors.darkSurfaceElevated
+                                      : AppColors.skyTint,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Text(
+                                  Formatters.monthYear(
+                                    filter.selectedYear,
+                                    filter.selectedMonth,
+                                    isEn: ref.watch(appStringsProvider).isEn,
+                                  ),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: isDark
+                                        ? AppColors.primaryLight
+                                        : AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            key: const Key('dashboard_next_month_btn'),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.chevron_right_rounded),
+                            onPressed: () {
+                              final next = DateTime(
+                                filter.selectedYear,
+                                filter.selectedMonth + 1,
+                              );
+                              ref.read(dashboardFilterProvider.notifier).state =
+                                  filter.copyWith(
+                                selectedYear: next.year,
+                                selectedMonth: next.month,
+                              );
+                            },
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          IconButton(
+                            key: const Key('dashboard_prev_year_btn'),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.chevron_left_rounded),
+                            onPressed: () {
+                              ref.read(dashboardFilterProvider.notifier).state =
+                                  filter.copyWith(
+                                selectedYear: filter.selectedYear - 1,
+                              );
+                            },
+                          ),
+                          Expanded(
+                            child: Container(
+                              height: 40,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? AppColors.darkSurfaceElevated
+                                    : AppColors.skyTint,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(
+                                ref.watch(appStringsProvider).tr(
+                                      'Tahun ${filter.selectedYear}',
+                                      'Year ${filter.selectedYear}',
+                                    ),
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: isDark
+                                      ? AppColors.primaryLight
+                                      : AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            key: const Key('dashboard_next_year_btn'),
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.chevron_right_rounded),
+                            onPressed: () {
+                              ref.read(dashboardFilterProvider.notifier).state =
+                                  filter.copyWith(
+                                selectedYear: filter.selectedYear + 1,
+                              );
+                            },
+                          ),
+                        ],
+                      )),
+          ),
           if (filter.selectedIncomeCategoryIds.isNotEmpty ||
               filter.selectedExpenseCategoryIds.isNotEmpty ||
               filter.expenseSubTypeFilter != null) ...[
@@ -1825,15 +1874,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final isSaving = item.activityType == ActivityType.saving;
     final isSavingWithdraw = item.activityType == ActivityType.savingWithdraw;
     final isSavingTransfer = item.activityType == ActivityType.savingTransfer;
+    final isWalletTransfer = item.activityType == ActivityType.walletTransfer;
     final amountColor = isIncome
         ? AppColors.income
         : (isSaving
             ? AppColors.saving
-            : (isSavingTransfer
-                ? const Color(0xFF0EA5E9)
+            : ((isSavingTransfer || isWalletTransfer)
+                ? const Color(0xFF0284C7)
                 : (isSavingWithdraw ? Color(item.colorHex) : AppColors.expense)));
-    final prefix =
-        isIncome ? '+' : ((isSaving || isSavingTransfer) ? '' : '-');
+    final prefix = isIncome
+        ? '+'
+        : ((isSaving || isSavingTransfer || isWalletTransfer) ? '' : '-');
 
     return Material(
       color: Colors.transparent,
@@ -1882,11 +1933,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
                 if (isSaving ||
                     isSavingTransfer ||
+                    isWalletTransfer ||
                     isSavingWithdraw ||
                     item.usedSavingGoalName != null ||
                     item.expenseSubType != null) ...[
                   const SizedBox(height: 3),
-                  if (isSaving)
+                  if (isWalletTransfer)
+                    _MiniTag(
+                      text: ref
+                          .watch(appStringsProvider)
+                          .tr('PINDAH SALDO', 'TRANSFER'),
+                      color: const Color(0xFF0284C7),
+                    )
+                  else if (isSaving)
                     _MiniTag(
                       text: ref
                           .watch(appStringsProvider)

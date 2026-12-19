@@ -280,7 +280,7 @@ class _PromoBannerSlide extends StatelessWidget {
                           ad.badge ?? 'Info',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 9.5,
+                            fontSize: 10.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -328,60 +328,60 @@ class _FallbackBannerBody extends StatelessWidget {
                     color: Colors.white.withValues(alpha: 0.24),
                     borderRadius: BorderRadius.circular(99),
                   ),
-                  child: Text(
-                    ad.badge ?? 'Promo',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
+                    child: Text(
+                      ad.badge ?? 'Promo',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (!portraitMode) ...[
-                const Spacer(),
-                Text(
-                  Formatters.dateShort(ad.publishedAt),
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
+                if (!portraitMode) ...[
+                  const Spacer(),
+                  Text(
+                    Formatters.dateShort(ad.publishedAt),
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
+                ],
               ],
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                ad.title,
-                maxLines: portraitMode ? 4 : 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: portraitMode ? 14 : 15,
-                  fontWeight: FontWeight.w800,
-                  height: 1.2,
-                ),
-              ),
-              if (ad.description.isNotEmpty) ...[
-                const SizedBox(height: 5),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  ad.description,
-                  maxLines: portraitMode ? 3 : 1,
+                  ad.title,
+                  maxLines: portraitMode ? 4 : 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.90),
-                    fontSize: portraitMode ? 11 : 11.5,
-                    fontWeight: FontWeight.w500,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
                     height: 1.25,
                   ),
                 ),
-              ],
+                if (ad.description.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    ad.description,
+                    maxLines: portraitMode ? 3 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.90),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
               if (portraitMode) ...[
                 const SizedBox(height: 6),
                 Text(

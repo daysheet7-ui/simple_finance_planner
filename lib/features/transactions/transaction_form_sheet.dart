@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
 import '../../core/widgets/sliding_pill_control.dart';
+import '../../core/widgets/unsaved_changes_guard.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
@@ -32,10 +34,49 @@ class TransactionFormSheet extends ConsumerStatefulWidget {
       _TransactionFormSheetState();
 }
 
+class _QueuedTransactionDraft {
+  const _QueuedTransactionDraft({
+    required this.type,
+    required this.expenseSubType,
+    required this.date,
+    required this.amount,
+    required this.categoryId,
+    required this.categoryName,
+    required this.description,
+    required this.paymentMethodId,
+    required this.paymentMethodName,
+    this.savingGoalId,
+    this.savingGoalName,
+  });
+
+  final String type;
+  final String expenseSubType;
+  final DateTime date;
+  final int amount;
+  final int categoryId;
+  final String categoryName;
+  final String description;
+  final int paymentMethodId;
+  final String paymentMethodName;
+  final int? savingGoalId;
+  final String? savingGoalName;
+
+  BatchTransactionInput toBatchInput() => BatchTransactionInput(
+        type: type,
+        date: date,
+        description: description,
+        categoryId: categoryId,
+        amount: amount,
+        paymentMethodId: paymentMethodId,
+        savingGoalId: savingGoalId,
+      );
+}
+
 class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   final _formKey = GlobalKey<FormState>();
   final _descCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
+  final List<_QueuedTransactionDraft> _queuedItems = [];
 
   late String _type;
   String _expenseSubType = 'needs';
@@ -49,6 +90,16 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   List<SavingGoalAllocationInMethod> _availableSavings = [];
   bool _loadingSavings = false;
   bool _submitting = false;
+
+  late final String _initialType;
+  late final String _initialExpenseSubType;
+  late final String _initialDateIso;
+  late final String _initialDesc;
+  late final String _initialAmount;
+  int? _initialCategoryId;
+  int? _initialPaymentMethodId;
+  late final bool _initialUseSaving;
+  int? _initialSavingGoalId;
 
   @override
   void initState() {
@@ -73,6 +124,83 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
       _type = widget.initialType;
       _selectedDate = widget.initialDate ?? DateTime.now();
     }
+    _initialType = _type;
+    _initialExpenseSubType = _expenseSubType;
+    _initialDateIso = Formatters.isoDate(_selectedDate);
+    _initialDesc = _descCtrl.text;
+    _initialAmount = _amountCtrl.text;
+    _initialCategoryId = _selectedCategoryId;
+    _initialPaymentMethodId = _selectedPaymentMethodId;
+    _initialUseSaving = _useSaving;
+    _initialSavingGoalId = _selectedSavingGoalId;
+  }
+
+  bool _hasCurrentFormInput() {
+    return _descCtrl.text.trim().isNotEmpty ||
+        Formatters.parseRupiah(_amountCtrl.text) > 0;
+  }
+
+  bool _hasUnsavedChanges() {
+    if (_submitting) return false;
+    final isEdit = widget.existingItem != null;
+    if (!isEdit) {
+      return _queuedItems.isNotEmpty ||
+          _hasCurrentFormInput() ||
+          _type != _initialType ||
+          _expenseSubType != _initialExpenseSubType ||
+          Formatters.isoDate(_selectedDate) != _initialDateIso ||
+          _useSaving != _initialUseSaving;
+    }
+    return _descCtrl.text.trim() != _initialDesc.trim() ||
+        Formatters.parseRupiah(_amountCtrl.text) !=
+            Formatters.parseRupiah(_initialAmount) ||
+        _type != _initialType ||
+        _expenseSubType != _initialExpenseSubType ||
+        Formatters.isoDate(_selectedDate) != _initialDateIso ||
+        _selectedCategoryId != _initialCategoryId ||
+        _selectedPaymentMethodId != _initialPaymentMethodId ||
+        _useSaving != _initialUseSaving ||
+        _selectedSavingGoalId != _initialSavingGoalId;
+  }
+
+  ({int realDelta, int freeDelta}) _queuedBalanceDeltas(
+    PaymentMethodBalanceSummary picked,
+  ) {
+    var realDelta = 0;
+    var freeDelta = 0;
+    for (final q in _queuedItems) {
+      if (q.paymentMethodId != picked.paymentMethod.id) continue;
+      if (Formatters.isoDate(q.date)
+              .compareTo(picked.paymentMethod.initialBalanceDate) <
+          0) {
+        continue;
+      }
+      if (q.type == 'income') {
+        realDelta += q.amount;
+        freeDelta += q.amount;
+      } else {
+        realDelta -= q.amount;
+        if (q.savingGoalId == null) {
+          freeDelta -= q.amount;
+        }
+      }
+    }
+    return (realDelta: realDelta, freeDelta: freeDelta);
+  }
+
+  int _queuedSavingUsed({
+    required int paymentMethodId,
+    required int savingGoalId,
+  }) {
+    var used = 0;
+    for (final q in _queuedItems) {
+      if (q.type == 'expense' &&
+          q.paymentMethodId == paymentMethodId &&
+          q.savingGoalId == savingGoalId) {
+        used += q.amount;
+      }
+    }
+    return used;
   }
 
   @override
@@ -171,36 +299,75 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
         .where((s) => s.goal.id == _selectedSavingGoalId)
         .firstOrNull;
 
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    widget.existingItem != null
-                        ? s.tr('Ubah Transaksi', 'Edit Transaction')
-                        : (_type == 'income'
-                            ? s.tr('Catat Pemasukan', 'Add Income')
-                            : s.tr('Catat Pengeluaran', 'Add Expense')),
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
+    return UnsavedChangesScope(
+      hasUnsavedChanges: _hasUnsavedChanges,
+      strings: s,
+      isEdit: widget.existingItem != null,
+      onSave: _submit,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              widget.existingItem != null
+                                  ? s.tr('Ubah Transaksi', 'Edit Transaction')
+                                  : (_type == 'income'
+                                      ? s.tr('Catat Pemasukan', 'Add Income')
+                                      : s.tr('Catat Pengeluaran', 'Add Expense')),
+                              style: theme.textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (widget.existingItem == null &&
+                              _queuedItems.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primary
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                s.tr(
+                                  '+${_queuedItems.length} antrean',
+                                  '+${_queuedItems.length} queued',
+                                ),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => Navigator.maybePop(context),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 10),
 
               // Switch Pemasukan vs Pengeluaran (slider kapsul hijau bisa digeser)
@@ -302,8 +469,16 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                   if (_type == 'expense' &&
                       _useSaving &&
                       selectedSavingBucket != null &&
-                      parsed > selectedSavingBucket.amount) {
-                    return 'Melebihi saldo saving tersedia (${Formatters.rupiah(selectedSavingBucket.amount)})';
+                      _selectedPaymentMethodId != null) {
+                    final queuedUsed = _queuedSavingUsed(
+                      paymentMethodId: _selectedPaymentMethodId!,
+                      savingGoalId: selectedSavingBucket.goal.id,
+                    );
+                    final remainSaving =
+                        selectedSavingBucket.amount - queuedUsed;
+                    if (parsed > remainSaving) {
+                      return 'Melebihi saldo saving tersedia (${Formatters.rupiah(remainSaving < 0 ? 0 : remainSaving)})';
+                    }
                   }
                   return null;
                 },
@@ -428,19 +603,22 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                             0) {
                       oldCredit = existingTx.amount;
                     }
-                    final availReal = picked.realBalance + oldCredit;
+                    final queuedDeltas = _queuedBalanceDeltas(picked);
+                    final availReal =
+                        picked.realBalance + oldCredit + queuedDeltas.realDelta;
                     final availFree = picked.freeBalance +
-                        (existingTx?.savingGoalId == null ? oldCredit : 0);
+                        (existingTx?.savingGoalId == null ? oldCredit : 0) +
+                        queuedDeltas.freeDelta;
 
                     String? warningMsg;
                     if (enteredAmount > availReal) {
                       final kurang = enteredAmount - availReal;
                       warningMsg =
-                          'Uang kurang ${Formatters.rupiah(kurang)}! Saldo ${picked.paymentMethod.name} hanya ${Formatters.rupiah(availReal)}.';
+                          'Uang kurang ${Formatters.rupiah(kurang)}! Saldo ${picked.paymentMethod.name} hanya ${Formatters.rupiah(availReal < 0 ? 0 : availReal)}.';
                     } else if (!_useSaving && enteredAmount > availFree) {
                       final kurang = enteredAmount - availFree;
                       warningMsg =
-                          'Saldo bebas ${picked.paymentMethod.name} hanya ${Formatters.rupiah(availFree)} (kurang ${Formatters.rupiah(kurang)}). Sisanya terkunci di Tabungan - aktifkan "Pakai Saldo Tabungan?" jika ingin memakainya.';
+                          'Saldo bebas ${picked.paymentMethod.name} hanya ${Formatters.rupiah(availFree < 0 ? 0 : availFree)} (kurang ${Formatters.rupiah(kurang)}). Sisanya terkunci di Tabungan - aktifkan "Pakai Saldo Tabungan?" jika ingin memakainya.';
                     }
                     if (warningMsg == null) return const SizedBox.shrink();
 
@@ -785,10 +963,16 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                 ),
               ],
 
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  if (widget.existingItem != null) ...[
+              // Daftar antrean transaksi (khusus mode tambah multi-input)
+              if (widget.existingItem == null && _queuedItems.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                _buildQueuedItemsCard(theme, s),
+              ],
+
+              const SizedBox(height: 18),
+              if (widget.existingItem != null)
+                Row(
+                  children: [
                     Expanded(
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
@@ -803,35 +987,450 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                         ),
                         onPressed: _submitting ? null : _confirmDeleteExisting,
                         icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                        label: const Text('Hapus'),
+                        label: Text(s.tr('Hapus', 'Delete')),
                       ),
                     ),
                     const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    flex: 2,
-                    child: FilledButton.icon(
-                      onPressed: _submitting ? null : _submit,
-                      icon: _submitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.check_rounded),
-                      label: Text(
-                        widget.existingItem != null
-                            ? 'Simpan Perubahan'
-                            : 'Simpan Transaksi',
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        key: const Key('tx_submit_btn'),
+                        onPressed: _submitting ? null : _submit,
+                        icon: _submitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.check_rounded),
+                        label: Text(
+                          s.tr('Simpan Perubahan', 'Save Changes'),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                )
+              else
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const Key('tx_add_another_btn'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: theme.colorScheme.primary,
+                        side: BorderSide(
+                          color: theme.colorScheme.primary.withValues(alpha: 0.5),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                      ),
+                      onPressed: _submitting
+                          ? null
+                          : () => _addCurrentToQueue(
+                                activeCats: activeCats,
+                                balances: balances,
+                                selectedSavingBucket: selectedSavingBucket,
+                              ),
+                      icon: const Icon(Icons.add_circle_outline_rounded, size: 19),
+                      label: Text(
+                        s.tr('Tambah Data Lagi', 'Add Another Entry'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    AnimatedBuilder(
+                      animation: Listenable.merge([_amountCtrl, _descCtrl]),
+                      builder: (context, _) {
+                        final totalToSave = _queuedItems.length +
+                            (_hasCurrentFormInput() ? 1 : 0);
+                        final submitLabel = _queuedItems.isEmpty
+                            ? s.tr('Simpan Transaksi', 'Save Transaction')
+                            : s.tr(
+                                'Simpan Semua ($totalToSave Data)',
+                                'Save All ($totalToSave Entries)',
+                              );
+                        return FilledButton.icon(
+                          key: const Key('tx_submit_btn'),
+                          onPressed: _submitting ? null : _submit,
+                          icon: _submitting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.check_rounded),
+                          label: Text(submitLabel),
+                        );
+                      },
+                    ),
+                  ],
+                ),
             ],
           ),
         ),
       ),
+      ),
+    );
+  }
+
+  Widget _buildQueuedItemsCard(ThemeData theme, AppStrings s) {
+    final totalIncome = _queuedItems
+        .where((e) => e.type == 'income')
+        .fold<int>(0, (sum, e) => sum + e.amount);
+    final totalExpense = _queuedItems
+        .where((e) => e.type != 'income')
+        .fold<int>(0, (sum, e) => sum + e.amount);
+
+    return Container(
+      key: const Key('tx_queued_list_card'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: theme.colorScheme.primary.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.playlist_add_check_rounded,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  s.tr(
+                    'Siap Disimpan (${_queuedItems.length} Data)',
+                    'Ready to Save (${_queuedItems.length} Entries)',
+                  ),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+              if (_queuedItems.length > 1)
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _submitting
+                      ? null
+                      : () => setState(() => _queuedItems.clear()),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    child: Text(
+                      s.tr('Kosongkan', 'Clear'),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: AppColors.expense,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (totalIncome > 0 || totalExpense > 0) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                if (totalIncome > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.income.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '+${Formatters.rupiah(totalIncome)}',
+                      style: const TextStyle(
+                        color: AppColors.income,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                if (totalExpense > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.expense.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '-${Formatters.rupiah(totalExpense)}',
+                      style: const TextStyle(
+                        color: AppColors.expense,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          ...List.generate(_queuedItems.length, (idx) {
+            final item = _queuedItems[idx];
+            final isIncome = item.type == 'income';
+            final accent = isIncome ? AppColors.income : AppColors.expense;
+            final metaParts = <String>[
+              item.categoryName,
+              item.paymentMethodName,
+              Formatters.dateShort(item.date),
+              if (item.savingGoalName != null)
+                '${s.tr('Tabungan', 'Saving')}: ${item.savingGoalName}',
+            ];
+
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: idx == _queuedItems.length - 1 ? 0 : 6,
+              ),
+              child: Material(
+                color: theme.colorScheme.surface,
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: _submitting ? null : () => _editQueuedItem(idx),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: theme.colorScheme.outlineVariant
+                            .withValues(alpha: 0.55),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            isIncome
+                                ? Icons.arrow_downward_rounded
+                                : Icons.arrow_upward_rounded,
+                            size: 16,
+                            color: accent,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.description,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                metaParts.join(' • '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${isIncome ? '+' : '-'}${Formatters.rupiah(item.amount)}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: accent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        IconButton(
+                          key: Key('queued_tx_remove_$idx'),
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 16,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          tooltip: s.tr('Hapus dari antrean', 'Remove'),
+                          onPressed: _submitting
+                              ? null
+                              : () => setState(() => _queuedItems.removeAt(idx)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+          const SizedBox(height: 6),
+          Text(
+            s.tr(
+              'Tap item untuk ubah lagi, atau isi form di atas untuk tambah data berikutnya.',
+              'Tap an item to edit it, or fill the form above to add another entry.',
+            ),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addCurrentToQueue({
+    required List<Category> activeCats,
+    required List<PaymentMethodBalanceSummary> balances,
+    required SavingGoalAllocationInMethod? selectedSavingBucket,
+  }) async {
+    FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) return;
+    final s = ref.read(appStringsProvider);
+    if (_type == 'expense' && _useSaving && _selectedSavingGoalId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.tr(
+              'Pilih lokasi saldo saving di atas terlebih dahulu.',
+              'Please select a savings balance location above first.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final amount = Formatters.parseRupiah(_amountCtrl.text);
+    final catMatch = activeCats.where((c) => c.id == _selectedCategoryId);
+    final pmMatch =
+        balances.where((b) => b.paymentMethod.id == _selectedPaymentMethodId);
+    if (catMatch.isEmpty || pmMatch.isEmpty) return;
+
+    final pickedCat = catMatch.first;
+    final pickedBalance = pmMatch.first;
+    final savingGoalId =
+        (_type == 'expense' && _useSaving) ? _selectedSavingGoalId : null;
+
+    // Cek saldo anti-minus termasuk antrean sebelumnya di dompet yang sama
+    if (_type == 'expense' &&
+        Formatters.isoDate(_selectedDate)
+                .compareTo(pickedBalance.paymentMethod.initialBalanceDate) >=
+            0) {
+      final deltas = _queuedBalanceDeltas(pickedBalance);
+      final availReal = pickedBalance.realBalance + deltas.realDelta;
+      final availFree = pickedBalance.freeBalance + deltas.freeDelta;
+
+      if (savingGoalId != null && selectedSavingBucket != null) {
+        final queuedSaving = _queuedSavingUsed(
+          paymentMethodId: pickedBalance.paymentMethod.id,
+          savingGoalId: savingGoalId,
+        );
+        final availSaving = selectedSavingBucket.amount - queuedSaving;
+        if (amount > availSaving) {
+          await _showValidationAlert(
+            title: s.tr('Saldo Tidak Mencukupi', 'Insufficient Balance'),
+            message: s.tr(
+              'Saldo saving "${selectedSavingBucket.goal.name}" di ${pickedBalance.paymentMethod.name} tersisa ${Formatters.rupiah(availSaving < 0 ? 0 : availSaving)} setelah antrean.',
+              'Savings balance "${selectedSavingBucket.goal.name}" in ${pickedBalance.paymentMethod.name} has ${Formatters.rupiah(availSaving < 0 ? 0 : availSaving)} left after queued items.',
+            ),
+          );
+          return;
+        }
+      }
+
+      if (amount > availReal) {
+        final kurang = amount - availReal;
+        await _showValidationAlert(
+          title: s.tr('Saldo Tidak Mencukupi', 'Insufficient Balance'),
+          message: s.tr(
+            'Uang kurang ${Formatters.rupiah(kurang)}! Sisa saldo ${pickedBalance.paymentMethod.name} (setelah antrean) hanya ${Formatters.rupiah(availReal < 0 ? 0 : availReal)}.',
+            'Short by ${Formatters.rupiah(kurang)}! Remaining ${pickedBalance.paymentMethod.name} balance (after queue) is ${Formatters.rupiah(availReal < 0 ? 0 : availReal)}.',
+          ),
+        );
+        return;
+      }
+
+      if (savingGoalId == null && amount > availFree) {
+        final kurang = amount - availFree;
+        await _showValidationAlert(
+          title: s.tr('Saldo Tidak Mencukupi', 'Insufficient Balance'),
+          message: s.tr(
+            'Saldo bebas ${pickedBalance.paymentMethod.name} (setelah antrean) hanya ${Formatters.rupiah(availFree < 0 ? 0 : availFree)} (kurang ${Formatters.rupiah(kurang)}).',
+            'Free balance in ${pickedBalance.paymentMethod.name} (after queue) is only ${Formatters.rupiah(availFree < 0 ? 0 : availFree)} (short by ${Formatters.rupiah(kurang)}).',
+          ),
+        );
+        return;
+      }
+    }
+
+    final draft = _QueuedTransactionDraft(
+      type: _type,
+      expenseSubType: _expenseSubType,
+      date: _selectedDate,
+      amount: amount,
+      categoryId: pickedCat.id,
+      categoryName: pickedCat.name,
+      description: _descCtrl.text.trim(),
+      paymentMethodId: pickedBalance.paymentMethod.id,
+      paymentMethodName: pickedBalance.paymentMethod.name,
+      savingGoalId: savingGoalId,
+      savingGoalName: savingGoalId != null ? selectedSavingBucket?.goal.name : null,
+    );
+
+    setState(() {
+      _queuedItems.add(draft);
+      _amountCtrl.clear();
+      _descCtrl.clear();
+    });
+  }
+
+  Future<void> _editQueuedItem(int index) async {
+    final item = _queuedItems[index];
+    setState(() {
+      _queuedItems.removeAt(index);
+      _type = item.type;
+      _expenseSubType = item.expenseSubType;
+      _selectedDate = item.date;
+      _amountCtrl.text = Formatters.plainNumber(item.amount);
+      _descCtrl.text = item.description;
+      _selectedCategoryId = item.categoryId;
+      _selectedPaymentMethodId = item.paymentMethodId;
+      _useSaving = item.savingGoalId != null;
+      _selectedSavingGoalId = item.savingGoalId;
+    });
+    await _loadAvailableSavings(
+      item.paymentMethodId,
+      preferredGoalId: item.savingGoalId,
     );
   }
 
@@ -880,15 +1479,26 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_type == 'expense' && _useSaving && _selectedSavingGoalId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Pilih lokasi saldo saving di atas terlebih dahulu.'),
-        ),
-      );
-      return;
+    final s = ref.read(appStringsProvider);
+    final isEdit = widget.existingItem != null;
+    final hasQueue = !isEdit && _queuedItems.isNotEmpty;
+    final includeCurrentForm = isEdit || !hasQueue || _hasCurrentFormInput();
+
+    if (includeCurrentForm) {
+      if (!_formKey.currentState!.validate()) return;
+      if (_type == 'expense' && _useSaving && _selectedSavingGoalId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.tr(
+                'Pilih lokasi saldo saving di atas terlebih dahulu.',
+                'Please select a savings balance location above first.',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
     }
 
     setState(() => _submitting = true);
@@ -898,7 +1508,8 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
       final savingGoalId =
           (_type == 'expense' && _useSaving) ? _selectedSavingGoalId : null;
 
-      if (widget.existingItem != null) {
+      String feedbackMsg;
+      if (isEdit) {
         await repo.updateTransaction(
           id: widget.existingItem!.transaction.id,
           type: _type,
@@ -909,6 +1520,51 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
           paymentMethodId: _selectedPaymentMethodId!,
           savingGoalId: savingGoalId,
         );
+        feedbackMsg = s.tr(
+          'Perubahan transaksi berhasil disimpan',
+          'Transaction changes saved',
+        );
+      } else if (hasQueue) {
+        final batch = <BatchTransactionInput>[
+          ..._queuedItems.map((e) => e.toBatchInput()),
+          if (includeCurrentForm)
+            BatchTransactionInput(
+              type: _type,
+              date: _selectedDate,
+              description: _descCtrl.text,
+              categoryId: _selectedCategoryId!,
+              amount: amount,
+              paymentMethodId: _selectedPaymentMethodId!,
+              savingGoalId: savingGoalId,
+            ),
+        ];
+        await repo.addTransactionsBatch(batch);
+
+        final incomeCount = batch.where((e) => e.type == 'income').length;
+        final expenseCount = batch.length - incomeCount;
+        final totalIncome = batch
+            .where((e) => e.type == 'income')
+            .fold<int>(0, (sum, e) => sum + e.amount);
+        final totalExpense = batch
+            .where((e) => e.type != 'income')
+            .fold<int>(0, (sum, e) => sum + e.amount);
+
+        if (expenseCount == 0) {
+          feedbackMsg = s.tr(
+            '$incomeCount pemasukan (${Formatters.rupiah(totalIncome)}) berhasil disimpan',
+            '$incomeCount income entries (${Formatters.rupiah(totalIncome)}) saved',
+          );
+        } else if (incomeCount == 0) {
+          feedbackMsg = s.tr(
+            '$expenseCount pengeluaran (${Formatters.rupiah(totalExpense)}) berhasil disimpan',
+            '$expenseCount expenses (${Formatters.rupiah(totalExpense)}) saved',
+          );
+        } else {
+          feedbackMsg = s.tr(
+            '${batch.length} transaksi berhasil disimpan',
+            '${batch.length} transactions saved',
+          );
+        }
       } else {
         await repo.addTransaction(
           type: _type,
@@ -919,37 +1575,31 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
           paymentMethodId: _selectedPaymentMethodId!,
           savingGoalId: savingGoalId,
         );
+        feedbackMsg = _type == 'income'
+            ? s.tr(
+                'Pemasukan ${Formatters.rupiah(amount)} berhasil disimpan',
+                'Income ${Formatters.rupiah(amount)} saved',
+              )
+            : s.tr(
+                'Pengeluaran ${Formatters.rupiah(amount)} berhasil disimpan',
+                'Expense ${Formatters.rupiah(amount)} saved',
+              );
       }
-      final s = ref.read(appStringsProvider);
-      final feedbackMsg = widget.existingItem != null
-          ? s.tr(
-              'Perubahan transaksi berhasil disimpan',
-              'Transaction changes saved',
-            )
-          : (_type == 'income'
-              ? s.tr(
-                  'Pemasukan ${Formatters.rupiah(amount)} berhasil disimpan',
-                  'Income ${Formatters.rupiah(amount)} saved',
-                )
-              : s.tr(
-                  'Pengeluaran ${Formatters.rupiah(amount)} berhasil disimpan',
-                  'Expense ${Formatters.rupiah(amount)} saved',
-                ));
       notifyDataChanged(ref, message: feedbackMsg);
       if (mounted) Navigator.pop(context);
     } on FinanceValidationException catch (e) {
       if (mounted) {
         await _showValidationAlert(
           title: e.message.toLowerCase().contains('saldo')
-              ? 'Saldo Tidak Mencukupi'
-              : 'Tidak Dapat Menyimpan',
+              ? s.tr('Saldo Tidak Mencukupi', 'Insufficient Balance')
+              : s.tr('Tidak Dapat Menyimpan', 'Cannot Save'),
           message: e.message,
         );
       }
     } catch (e) {
       if (mounted) {
         await _showValidationAlert(
-          title: 'Gagal Menyimpan Transaksi',
+          title: s.tr('Gagal Menyimpan Transaksi', 'Failed to Save Transaction'),
           message: '$e',
         );
       }

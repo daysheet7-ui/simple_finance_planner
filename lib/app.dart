@@ -22,6 +22,7 @@ import 'features/settings/settings_screen.dart';
 import 'features/statement/bank_statement_screen.dart';
 import 'features/transactions/transaction_form_sheet.dart';
 import 'features/transactions/transactions_screen.dart';
+import 'features/transactions/wallet_transfer_sheet.dart';
 import 'providers/app_providers.dart';
 import 'services/device_tracker_service.dart';
 import 'services/home_widget_service.dart';
@@ -57,9 +58,35 @@ class SimpleFinancialPlannerApp extends ConsumerWidget {
           minScaleFactor: 0.85,
           maxScaleFactor: maxScale,
         );
-        Widget wrapped = MediaQuery(
-          data: mq.copyWith(textScaler: clampedScaler),
-          child: child ?? const SizedBox.shrink(),
+        Widget wrapped = Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (PointerDownEvent event) {
+            final currentFocus = FocusManager.instance.primaryFocus;
+            if (currentFocus == null ||
+                !currentFocus.hasPrimaryFocus ||
+                currentFocus.context == null) {
+              return;
+            }
+            final renderObject = currentFocus.context!.findRenderObject();
+            if (renderObject is RenderBox && renderObject.hasSize) {
+              final topLeft = renderObject.localToGlobal(Offset.zero);
+              final focusRect = Rect.fromLTWH(
+                topLeft.dx - 48,
+                topLeft.dy - 18,
+                renderObject.size.width + 96,
+                renderObject.size.height + 36,
+              );
+              if (!focusRect.contains(event.position)) {
+                currentFocus.unfocus();
+              }
+            } else {
+              currentFocus.unfocus();
+            }
+          },
+          child: MediaQuery(
+            data: mq.copyWith(textScaler: clampedScaler),
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
         return applyWebPreviewAppBuilder(context, wrapped);
       },
@@ -345,28 +372,53 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
                       child: _QuickCatatTile(
                         title: ref
                             .read(appStringsProvider)
-                            .tr('Rekening Koran', 'Bank Statement'),
+                            .tr('Pindah Saldo', 'Transfer Balance'),
                         subtitle: ref
                             .read(appStringsProvider)
-                            .tr('Unduh PDF / Excel', 'Download PDF / Excel'),
+                            .tr('Antar dompet (bukan keluar)', 'Wallet-to-wallet'),
                         iconWidget: const Icon(
-                          Icons.receipt_long_rounded,
-                          color: AppColors.primary,
+                          Icons.swap_horiz_rounded,
+                          color: Color(0xFF0284C7),
                           size: 22,
                         ),
-                        color: AppColors.primary,
+                        color: const Color(0xFF0284C7),
                         bgColor: AppColors.bentoBg(context, AppColors.bentoIce),
-                        onTap: () {
+                        onTap: () async {
                           Navigator.pop(sheetCtx);
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const BankStatementScreen(),
-                            ),
+                          await showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            useSafeArea: true,
+                            builder: (_) => const WalletTransferSheet(),
                           );
                         },
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                _QuickCatatTile(
+                  title: ref
+                      .read(appStringsProvider)
+                      .tr('Rekening Koran', 'Bank Statement'),
+                  subtitle: ref
+                      .read(appStringsProvider)
+                      .tr('Unduh PDF / Excel', 'Download PDF / Excel'),
+                  iconWidget: const Icon(
+                    Icons.receipt_long_rounded,
+                    color: AppColors.primary,
+                    size: 22,
+                  ),
+                  color: AppColors.primary,
+                  bgColor: AppColors.bentoBg(context, AppColors.bentoIce),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const BankStatementScreen(),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -422,6 +474,14 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
 
     ref.listen<AppLanguage>(appLanguageProvider, (prev, next) {
       if (prev != next) _syncHomeWidgets();
+    });
+
+    // Bila user mereset / menghapus data aplikasi, tampilkan ulang Welcome Splash & Onboarding
+    ref.listen<bool>(onboardingCompletedProvider, (prev, next) {
+      if (prev == true && !next && mounted) {
+        ref.read(selectedNavIndexProvider.notifier).state = 0;
+        setState(() => _showSplash = true);
+      }
     });
 
     final localizedNavItems = [

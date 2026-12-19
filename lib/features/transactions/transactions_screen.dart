@@ -12,8 +12,9 @@ import '../../providers/app_providers.dart';
 import '../saving/saving_screen.dart';
 import 'activity_detail_sheet.dart';
 import 'transaction_form_sheet.dart';
+import 'wallet_transfer_sheet.dart';
 
-enum _TxKindFilter { all, income, needs, wants }
+enum _TxKindFilter { all, income, needs, wants, transfer }
 
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
@@ -33,6 +34,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   bool _selectionMode = false;
   final Set<int> _selectedTxIds = {};
   final Set<int> _selectedSavingIds = {};
+  final Set<int> _selectedTransferIds = {};
   bool _bulkDeleting = false;
 
   void _exitSelectionMode() {
@@ -40,6 +42,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       _selectionMode = false;
       _selectedTxIds.clear();
       _selectedSavingIds.clear();
+      _selectedTransferIds.clear();
     });
   }
 
@@ -65,25 +68,42 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     });
   }
 
+  void _toggleTransferSelection(int id) {
+    setState(() {
+      _selectionMode = true;
+      if (_selectedTransferIds.contains(id)) {
+        _selectedTransferIds.remove(id);
+      } else {
+        _selectedTransferIds.add(id);
+      }
+    });
+  }
+
   void _toggleSelectAll(
     List<TransactionViewItem> visibleTx,
     List<SavingEntryViewItem> visibleSavings,
+    List<WalletTransferViewItem> visibleTransfers,
   ) {
     final visibleTxIdSet = visibleTx.map((e) => e.transaction.id).toSet();
     final visibleSavIdSet = visibleSavings.map((e) => e.entry.id).toSet();
+    final visibleTrIdSet = visibleTransfers.map((e) => e.transfer.id).toSet();
     final selectedVisibleCount =
         _selectedTxIds.intersection(visibleTxIdSet).length +
-            _selectedSavingIds.intersection(visibleSavIdSet).length;
-    final totalVisible = visibleTxIdSet.length + visibleSavIdSet.length;
+            _selectedSavingIds.intersection(visibleSavIdSet).length +
+            _selectedTransferIds.intersection(visibleTrIdSet).length;
+    final totalVisible =
+        visibleTxIdSet.length + visibleSavIdSet.length + visibleTrIdSet.length;
 
     setState(() {
       _selectionMode = true;
       if (totalVisible > 0 && selectedVisibleCount == totalVisible) {
         _selectedTxIds.removeAll(visibleTxIdSet);
         _selectedSavingIds.removeAll(visibleSavIdSet);
+        _selectedTransferIds.removeAll(visibleTrIdSet);
       } else {
         _selectedTxIds.addAll(visibleTxIdSet);
         _selectedSavingIds.addAll(visibleSavIdSet);
+        _selectedTransferIds.addAll(visibleTrIdSet);
       }
     });
   }
@@ -112,6 +132,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       _selectionMode = false;
       _selectedTxIds.clear();
       _selectedSavingIds.clear();
+      _selectedTransferIds.clear();
     });
   }
 
@@ -121,12 +142,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final incomesAsync = ref.watch(allIncomeTransactionsProvider);
     final expensesAsync = ref.watch(allExpenseTransactionsProvider);
     final savingEntriesAsync = ref.watch(allSavingEntriesProvider);
+    final walletTransfersAsync = ref.watch(allWalletTransfersProvider);
 
     final allIncomes = incomesAsync.valueOrNull ?? const <TransactionViewItem>[];
     final allExpenses =
         expensesAsync.valueOrNull ?? const <TransactionViewItem>[];
     final allSavings =
         savingEntriesAsync.valueOrNull ?? const <SavingEntryViewItem>[];
+    final allTransfers =
+        walletTransfersAsync.valueOrNull ?? const <WalletTransferViewItem>[];
 
     final monthPrefix =
         '${_viewYear.toString().padLeft(4, '0')}-${_viewMonth.toString().padLeft(2, '0')}-';
@@ -143,6 +167,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     final monthSavings = allSavings
         .where((s) => s.entry.date.startsWith(monthPrefix))
+        .toList();
+
+    final monthTransfers = allTransfers
+        .where((tr) => tr.transfer.date.startsWith(monthPrefix))
         .toList();
 
     // Petakan indikator titik per tanggal pada kalender (income, expense, saving)
@@ -168,6 +196,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       if (s.entry.entryType == 'withdraw' && s.entry.deductsRealBalance) {
         dayHasExpense.add(day);
       }
+      dayCounts[day] = (dayCounts[day] ?? 0) + 1;
+    }
+    for (final tr in monthTransfers) {
+      final day = int.tryParse(tr.transfer.date.substring(8, 10));
+      if (day == null) continue;
+      dayHasSaving.add(day);
       dayCounts[day] = (dayCounts[day] ?? 0) + 1;
     }
 
@@ -196,6 +230,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         case _TxKindFilter.wants:
           return item.transaction.type == 'expense' &&
               item.category.expenseSubType == 'wants';
+        case _TxKindFilter.transfer:
+          return false;
       }
     }).toList();
 
@@ -205,6 +241,21 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       if (needle.isNotEmpty &&
           !s.entry.description.toLowerCase().contains(needle) &&
           !s.goal.name.toLowerCase().contains(needle)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    final visibleTransfers = monthTransfers.where((tr) {
+      if (_kindFilter != _TxKindFilter.all &&
+          _kindFilter != _TxKindFilter.transfer) {
+        return false;
+      }
+      if (selectedIso != null && tr.transfer.date != selectedIso) return false;
+      if (needle.isNotEmpty &&
+          !tr.transfer.description.toLowerCase().contains(needle) &&
+          !tr.fromMethod.name.toLowerCase().contains(needle) &&
+          !tr.toMethod.name.toLowerCase().contains(needle)) {
         return false;
       }
       return true;
@@ -231,7 +282,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final activeDateForAdd = _selectedDate ?? DateTime(_viewYear, _viewMonth, 1);
     final selectedDayCount = _selectedDate != null
         ? (dayCounts[_selectedDate!.day] ?? 0)
-        : (monthTx.length + monthSavings.length);
+        : (monthTx.length + monthSavings.length + monthTransfers.length);
 
     final isWide = ResponsiveLayout.isTabletOrLarger(context);
     final isSmall = ResponsiveLayout.isSmallPhone(context);
@@ -342,6 +393,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             initialType: 'expense',
             initialDate: activeDateForAdd,
           ),
+          onAddTransfer: () => _openTransferForm(
+            context,
+            initialDate: activeDateForAdd,
+          ),
         ),
       ),
       body: RefreshIndicator(
@@ -396,6 +451,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 context,
                                 visibleTx: visibleTx,
                                 visibleSavings: visibleSavings,
+                                visibleTransfers: visibleTransfers,
                                 activeDateForAdd: activeDateForAdd,
                                 periodIncome: periodIncome,
                                 periodExpense: periodExpense,
@@ -418,6 +474,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 periodIncome: periodIncome,
                 visibleTx: visibleTx,
                 visibleSavings: visibleSavings,
+                visibleTransfers: visibleTransfers,
                 activeDateForAdd: activeDateForAdd,
               ),
       ),
@@ -456,13 +513,19 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     required int periodIncome,
     required List<TransactionViewItem> visibleTx,
     required List<SavingEntryViewItem> visibleSavings,
+    required List<WalletTransferViewItem> visibleTransfers,
     required DateTime activeDateForAdd,
   }) {
     final hasSearch = _showSearch;
     final headerCount = hasSearch ? 4 : 3;
-    final isEmpty = visibleTx.isEmpty && visibleSavings.isEmpty;
+    final isEmpty =
+        visibleTx.isEmpty && visibleSavings.isEmpty && visibleTransfers.isEmpty;
     final totalCount = headerCount +
-        (isEmpty ? 1 : (visibleTx.length + visibleSavings.length));
+        (isEmpty
+            ? 1
+            : (visibleTx.length +
+                visibleSavings.length +
+                visibleTransfers.length));
 
     return ListView.builder(
       physics: const ClampingScrollPhysics(
@@ -518,6 +581,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 activeDateForAdd,
                 visibleTx: visibleTx,
                 visibleSavings: visibleSavings,
+                visibleTransfers: visibleTransfers,
               ),
             );
           }
@@ -546,7 +610,27 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               ),
             );
           }
-          final savItem = visibleSavings[rowIdx - visibleTx.length];
+          if (rowIdx < visibleTx.length + visibleTransfers.length) {
+            final trItem = visibleTransfers[rowIdx - visibleTx.length];
+            final isTrSelected =
+                _selectedTransferIds.contains(trItem.transfer.id);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _ActivityTransferTile(
+                item: trItem,
+                selectionMode: _selectionMode,
+                isSelected: isTrSelected,
+                onToggleSelect: () =>
+                    _toggleTransferSelection(trItem.transfer.id),
+                onLongPress: () => _toggleTransferSelection(trItem.transfer.id),
+                onTap: () => showWalletTransferDetailSheet(itemCtx, ref, trItem),
+                onEdit: () => _openTransferForm(itemCtx, existing: trItem),
+                onDelete: () => _confirmDeleteTransfer(itemCtx, trItem),
+              ),
+            );
+          }
+          final savItem =
+              visibleSavings[rowIdx - visibleTx.length - visibleTransfers.length];
           final isSavSelected = _selectedSavingIds.contains(savItem.entry.id);
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -993,6 +1077,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     DateTime activeDateForAdd, {
     required List<TransactionViewItem> visibleTx,
     required List<SavingEntryViewItem> visibleSavings,
+    required List<WalletTransferViewItem> visibleTransfers,
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -1003,10 +1088,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     final visibleTxIdSet = visibleTx.map((e) => e.transaction.id).toSet();
     final visibleSavIdSet = visibleSavings.map((e) => e.entry.id).toSet();
-    final totalVisible = visibleTxIdSet.length + visibleSavIdSet.length;
+    final visibleTrIdSet = visibleTransfers.map((e) => e.transfer.id).toSet();
+    final totalVisible =
+        visibleTxIdSet.length + visibleSavIdSet.length + visibleTrIdSet.length;
     final selectedCount =
         _selectedTxIds.intersection(visibleTxIdSet).length +
-            _selectedSavingIds.intersection(visibleSavIdSet).length;
+            _selectedSavingIds.intersection(visibleSavIdSet).length +
+            _selectedTransferIds.intersection(visibleTrIdSet).length;
     final allSelected = totalVisible > 0 && selectedCount == totalVisible;
 
     return Column(
@@ -1043,6 +1131,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 onSelected: (_) =>
                     setState(() => _kindFilter = _TxKindFilter.wants),
               ),
+              const SizedBox(width: 6),
+              ChoiceChip(
+                label: Text(s.tr('Pindah Saldo', 'Transfer')),
+                selected: _kindFilter == _TxKindFilter.transfer,
+                onSelected: (_) =>
+                    setState(() => _kindFilter = _TxKindFilter.transfer),
+              ),
             ],
           ),
         ),
@@ -1065,7 +1160,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     borderRadius: BorderRadius.circular(12),
                     onTap: _bulkDeleting
                         ? null
-                        : () => _toggleSelectAll(visibleTx, visibleSavings),
+                        : () => _toggleSelectAll(
+                              visibleTx,
+                              visibleSavings,
+                              visibleTransfers,
+                            ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 2,
@@ -1091,6 +1190,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                   : (_) => _toggleSelectAll(
                                         visibleTx,
                                         visibleSavings,
+                                        visibleTransfers,
                                       ),
                             ),
                           ),
@@ -1156,6 +1256,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             context,
                             visibleTx,
                             visibleSavings,
+                            visibleTransfers,
                           ),
                   icon: _bulkDeleting
                       ? const SizedBox(
@@ -1383,6 +1484,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     BuildContext context, {
     required List<TransactionViewItem> visibleTx,
     required List<SavingEntryViewItem> visibleSavings,
+    required List<WalletTransferViewItem> visibleTransfers,
     required DateTime activeDateForAdd,
     required int periodIncome,
     required int periodExpense,
@@ -1395,9 +1497,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           activeDateForAdd,
           visibleTx: visibleTx,
           visibleSavings: visibleSavings,
+          visibleTransfers: visibleTransfers,
         ),
         const SizedBox(height: 8),
-        if (visibleTx.isEmpty && visibleSavings.isEmpty)
+        if (visibleTx.isEmpty &&
+            visibleSavings.isEmpty &&
+            visibleTransfers.isEmpty)
           _buildEmptyDayCard(context, activeDateForAdd)
         else ...[
           ...visibleTx.map(
@@ -1409,12 +1514,28 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 isSelected: _selectedTxIds.contains(item.transaction.id),
                 onToggleSelect: () => _toggleTxSelection(item.transaction.id),
                 onLongPress: () => _toggleTxSelection(item.transaction.id),
-                onTap: () => _openForm(
+                onTap: () => showTransactionDetailSheet(context, ref, item),
+                onEdit: () => _openForm(
                   context,
                   initialType: item.transaction.type,
                   existing: item,
                 ),
                 onDelete: () => _confirmDelete(context, item),
+              ),
+            ),
+          ),
+          ...visibleTransfers.map(
+            (tr) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _ActivityTransferTile(
+                item: tr,
+                selectionMode: _selectionMode,
+                isSelected: _selectedTransferIds.contains(tr.transfer.id),
+                onToggleSelect: () => _toggleTransferSelection(tr.transfer.id),
+                onLongPress: () => _toggleTransferSelection(tr.transfer.id),
+                onTap: () => showWalletTransferDetailSheet(context, ref, tr),
+                onEdit: () => _openTransferForm(context, existing: tr),
+                onDelete: () => _confirmDeleteTransfer(context, tr),
               ),
             ),
           ),
@@ -1522,6 +1643,65 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
+  Future<void> _openTransferForm(
+    BuildContext context, {
+    DateTime? initialDate,
+    WalletTransferViewItem? existing,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => WalletTransferSheet(
+        initialDate: initialDate,
+        existingItem: existing,
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteTransfer(
+    BuildContext context,
+    WalletTransferViewItem item,
+  ) async {
+    final s = ref.read(appStringsProvider);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.tr('Hapus Pindah Saldo?', 'Delete Wallet Transfer?')),
+        content: Text(
+          s.tr(
+            'Hapus pindah saldo ${Formatters.rupiah(item.transfer.amount)} (${item.fromMethod.name} → ${item.toMethod.name})? Saldo kedua dompet akan disesuaikan otomatis.',
+            'Delete transfer of ${Formatters.rupiah(item.transfer.amount)} (${item.fromMethod.name} → ${item.toMethod.name})? Both wallet balances will adjust automatically.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.tr('Batal', 'Cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.tr('Hapus', 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await ref
+          .read(financeRepositoryProvider)
+          .deleteWalletTransfer(item.transfer.id);
+      notifyDataChanged(
+        ref,
+        message: s.tr(
+          'Riwayat pindah saldo berhasil dihapus',
+          'Wallet transfer deleted',
+        ),
+        type: ActionFeedbackType.deleted,
+      );
+    }
+  }
+
   Future<void> _confirmDelete(
     BuildContext context,
     TransactionViewItem item,
@@ -1615,6 +1795,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     BuildContext context,
     List<TransactionViewItem> visibleTx,
     List<SavingEntryViewItem> visibleSavings,
+    List<WalletTransferViewItem> visibleTransfers,
   ) async {
     final s = ref.read(appStringsProvider);
     final txToDelete = visibleTx
@@ -1623,7 +1804,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final savToDelete = visibleSavings
         .where((e) => _selectedSavingIds.contains(e.entry.id))
         .toList();
-    final total = txToDelete.length + savToDelete.length;
+    final trToDelete = visibleTransfers
+        .where((e) => _selectedTransferIds.contains(e.transfer.id))
+        .toList();
+    final total = txToDelete.length + savToDelete.length + trToDelete.length;
     if (total == 0) return;
 
     final ok = await showDialog<bool>(
@@ -1662,6 +1846,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         await repo.deleteTransaction(tx.transaction.id);
         deletedCount++;
       }
+      for (final tr in trToDelete) {
+        await repo.deleteWalletTransfer(tr.transfer.id);
+        deletedCount++;
+      }
       for (final sav in savToDelete) {
         try {
           await repo.deleteSavingEntry(sav.entry.id);
@@ -1688,6 +1876,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           _selectionMode = false;
           _selectedTxIds.clear();
           _selectedSavingIds.clear();
+          _selectedTransferIds.clear();
         });
       }
     } finally {
@@ -2191,6 +2380,205 @@ class _ActivitySavingTile extends ConsumerWidget {
   }
 }
 
+class _ActivityTransferTile extends ConsumerWidget {
+  const _ActivityTransferTile({
+    required this.item,
+    required this.onTap,
+    required this.onDelete,
+    this.onEdit,
+    this.selectionMode = false,
+    this.isSelected = false,
+    this.onToggleSelect,
+    this.onLongPress,
+  });
+
+  final WalletTransferViewItem item;
+  final VoidCallback onTap;
+  final VoidCallback? onEdit;
+  final VoidCallback onDelete;
+  final bool selectionMode;
+  final bool isSelected;
+  final VoidCallback? onToggleSelect;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProvider);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    const accent = Color(0xFF0284C7);
+
+    final cardWidget = Card(
+      color: isSelected
+          ? (isDark ? const Color(0xFF10342C) : AppColors.skySoftCard)
+          : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(
+          color: isSelected
+              ? AppColors.primary
+              : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+          width: isSelected ? 1.5 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: selectionMode ? onToggleSelect : onTap,
+        onLongPress: selectionMode ? null : onLongPress,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+          child: Row(
+            children: [
+              if (selectionMode) ...[
+                SizedBox(
+                  width: 26,
+                  height: 26,
+                  child: Checkbox(
+                    value: isSelected,
+                    activeColor: AppColors.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    onChanged: (_) => onToggleSelect?.call(),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.swap_horiz_rounded,
+                  color: accent,
+                  size: 21,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.transfer.description,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 3,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _PillTag(
+                          text: s.tr('PINDAH SALDO', 'TRANSFER'),
+                          color: accent,
+                        ),
+                        Text(
+                          '${item.fromMethod.name} → ${item.toMethod.name} • ${item.transfer.date}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 11.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    Formatters.rupiah(item.transfer.amount),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                      color: accent,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (!selectionMode)
+                    PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      iconSize: 18,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      onSelected: (v) {
+                        if (v == 'edit') {
+                          onEdit?.call();
+                        } else if (v == 'delete') {
+                          onDelete();
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'edit',
+                          child: Text(s.tr('Ubah', 'Edit')),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Text(
+                            s.tr('Hapus', 'Delete'),
+                            style: const TextStyle(color: AppColors.expense),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (selectionMode) return cardWidget;
+    return Dismissible(
+      key: ValueKey('dismiss_transfer_${item.transfer.id}'),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) async {
+        onDelete();
+        return false;
+      },
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: AppColors.expense,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            const Icon(Icons.delete_outline_rounded, color: Colors.white),
+            const SizedBox(width: 6),
+            Text(
+              s.tr('Hapus', 'Delete'),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      ),
+      child: cardWidget,
+    );
+  }
+}
+
 class _PillTag extends StatelessWidget {
   const _PillTag({required this.text, required this.color});
   final String text;
@@ -2223,11 +2611,13 @@ class _TxMiniSpeedDialFab extends StatefulWidget {
     required this.dateSuffix,
     required this.onAddIncome,
     required this.onAddExpense,
+    required this.onAddTransfer,
   });
 
   final String? dateSuffix;
   final VoidCallback onAddIncome;
   final VoidCallback onAddExpense;
+  final VoidCallback onAddTransfer;
 
   @override
   State<_TxMiniSpeedDialFab> createState() => _TxMiniSpeedDialFabState();
@@ -2317,6 +2707,13 @@ class _TxMiniSpeedDialFabState extends State<_TxMiniSpeedDialFab> {
                         icon: Icons.north_east_rounded,
                         color: AppColors.expense,
                         onTap: widget.onAddExpense,
+                      ),
+                      const SizedBox(height: 8),
+                      _pill(
+                        label: 'Pindah Saldo$suffix',
+                        icon: Icons.swap_horiz_rounded,
+                        color: const Color(0xFF0284C7),
+                        onTap: widget.onAddTransfer,
                       ),
                     ],
                   ),

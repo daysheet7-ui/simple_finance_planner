@@ -10,6 +10,7 @@ import '../../data/repositories/finance_repository.dart';
 import '../../providers/app_providers.dart';
 import '../saving/saving_screen.dart';
 import 'transaction_form_sheet.dart';
+import 'wallet_transfer_sheet.dart';
 
 /// Membuka bottom sheet Detail Aktivitas dari item [ActivityFeedItem] (Beranda -> Aktivitas Terbaru),
 /// lengkap dengan tombol **Ubah** dan **Hapus**.
@@ -30,6 +31,16 @@ Future<void> showActivityDetailByFeedItem(
       return;
     }
     await showTransactionDetailSheet(context, ref, tx);
+  } else if (item.activityType == ActivityType.walletTransfer) {
+    final tr = await repo.getWalletTransferViewItemById(item.id);
+    if (!context.mounted) return;
+    if (tr == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Data pindah saldo tidak ditemukan.')),
+      );
+      return;
+    }
+    await showWalletTransferDetailSheet(context, ref, tr);
   } else {
     final sav = await repo.getSavingEntryViewItemById(item.id);
     if (!context.mounted) return;
@@ -155,6 +166,101 @@ Future<void> showTransactionDetailSheet(
         message: s.tr(
           'Transaksi "${tx.description}" berhasil dihapus',
           'Transaction "${tx.description}" deleted',
+        ),
+        type: ActionFeedbackType.deleted,
+      );
+    },
+  );
+}
+
+/// Membuka bottom sheet Detail Pindah Saldo antar Dompet + tombol Ubah & Hapus.
+Future<void> showWalletTransferDetailSheet(
+  BuildContext context,
+  WidgetRef ref,
+  WalletTransferViewItem item,
+) async {
+  final tr = item.transfer;
+  final s = ref.read(appStringsProvider);
+  const accentColor = Color(0xFF0284C7);
+  final parsedDate = DateTime.tryParse(tr.date);
+  final formattedDate =
+      parsedDate != null ? Formatters.dateFull(parsedDate) : tr.date;
+
+  final rows = <_DetailInfoRowData>[
+    _DetailInfoRowData(
+      icon: Icons.notes_rounded,
+      label: s.tr('Catatan', 'Notes'),
+      value: tr.description,
+    ),
+    _DetailInfoRowData(
+      icon: Icons.calendar_today_rounded,
+      label: s.tr('Tanggal', 'Date'),
+      value: formattedDate,
+    ),
+    _DetailInfoRowData(
+      icon: Icons.call_made_rounded,
+      label: s.tr('Dompet Asal', 'From Wallet'),
+      value: item.fromMethod.name,
+    ),
+    _DetailInfoRowData(
+      icon: Icons.call_received_rounded,
+      label: s.tr('Dompet Tujuan', 'To Wallet'),
+      value: item.toMethod.name,
+      valueColor: accentColor,
+    ),
+    _DetailInfoRowData(
+      icon: Icons.info_outline_rounded,
+      label: s.tr('Pengaruh Laporan', 'Report Impact'),
+      value: s.tr(
+        'Hanya memindahkan saldo antar dompet (tidak masuk Pengeluaran maupun Pemasukan).',
+        'Only moves balance between wallets (not counted as Expense or Income).',
+      ),
+    ),
+  ];
+
+  await _showDetailModal(
+    context: context,
+    ref: ref,
+    title: s.tr('Detail Pindah Saldo', 'Transfer Detail'),
+    typeBadge: s.tr('PINDAH SALDO', 'WALLET TRANSFER'),
+    typeBadgeColor: accentColor,
+    amountText: Formatters.rupiah(tr.amount),
+    amountColor: accentColor,
+    leadingIcon: Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        color: accentColor.withValues(alpha: 0.15),
+        shape: BoxShape.circle,
+      ),
+      child: const Icon(
+        Icons.swap_horiz_rounded,
+        color: accentColor,
+        size: 24,
+      ),
+    ),
+    rows: rows,
+    canEdit: true,
+    onEdit: () async {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => WalletTransferSheet(existingItem: item),
+      );
+    },
+    confirmDeleteTitle: s.tr('Hapus Pindah Saldo?', 'Delete Wallet Transfer?'),
+    confirmDeleteMessage: s.tr(
+      'Yakin ingin menghapus pindah saldo ${Formatters.rupiah(tr.amount)} (${item.fromMethod.name} → ${item.toMethod.name})? Saldo kedua dompet akan otomatis dikembalikan.',
+      'Delete transfer of ${Formatters.rupiah(tr.amount)} (${item.fromMethod.name} → ${item.toMethod.name})? Both wallet balances will be restored automatically.',
+    ),
+    onDelete: () async {
+      await ref.read(financeRepositoryProvider).deleteWalletTransfer(tr.id);
+      notifyDataChanged(
+        ref,
+        message: s.tr(
+          'Riwayat pindah saldo berhasil dihapus',
+          'Wallet transfer deleted',
         ),
         type: ActionFeedbackType.deleted,
       );

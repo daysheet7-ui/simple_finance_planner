@@ -62,6 +62,7 @@ android/local.properties
 .env
 .env.*
 env.local.json
+.wrangler/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

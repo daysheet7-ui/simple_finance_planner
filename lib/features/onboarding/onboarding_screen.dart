@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/app_plan.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../providers/app_providers.dart';
 
 /// Onboarding 2 tahap yang tampil 1x saat aplikasi pertama kali dibuka pasca-install:
@@ -25,7 +27,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     with SingleTickerProviderStateMixin {
-  static const int _slideCount = 2;
+  static const int _slideCount = 3;
   static const Duration _storyDuration = Duration(milliseconds: 5200);
 
   late final PageController _pageCtrl;
@@ -207,6 +209,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
         ),
         imageAsset: 'assets/images/onboard_offline_report.jpg',
       ),
+      _OnboardingSlideData(
+        title: s.tr(
+          'Coba gratis, atau naik ke Pro.',
+          'Try for free, or upgrade to Pro.',
+        ),
+        subtitle: s.tr(
+          'Paket Free gratis tanpa batas waktu dengan pembatasan di beberapa fitur. Upgrade ke Pro kapan saja untuk membuka semuanya.',
+          'Free plan has no time limit with a few feature caps. Upgrade to Pro anytime to unlock everything.',
+        ),
+        isPlanSlide: true,
+      ),
     ];
     final isLastSlide = _currentSlide >= _slideCount - 1;
 
@@ -356,26 +369,32 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                   height: 1.44,
                                 ),
                               ),
-                              SizedBox(height: isCompact ? 16 : 26),
+                              SizedBox(height: isCompact ? 14 : 22),
                               Expanded(
-                                child: Center(
-                                  child: AspectRatio(
-                                    aspectRatio: 4 / 3,
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFE4F8F4),
-                                        borderRadius: BorderRadius.circular(24),
+                                child: slide.isPlanSlide
+                                    ? _buildOnboardingPlanCards(
+                                        s,
+                                        isCompact: isCompact,
+                                      )
+                                    : Center(
+                                        child: AspectRatio(
+                                          aspectRatio: 4 / 3,
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFE4F8F4),
+                                              borderRadius:
+                                                  BorderRadius.circular(24),
+                                            ),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: Image.asset(
+                                              slide.imageAsset!,
+                                              fit: BoxFit.cover,
+                                              filterQuality: FilterQuality.high,
+                                              gaplessPlayback: true,
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: Image.asset(
-                                        slide.imageAsset,
-                                        fit: BoxFit.cover,
-                                        filterQuality: FilterQuality.high,
-                                        gaplessPlayback: true,
-                                      ),
-                                    ),
-                                  ),
-                                ),
                               ),
                               SizedBox(height: isCompact ? 12 : 20),
                             ],
@@ -412,11 +431,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                 letterSpacing: -0.2,
                               ),
                             ),
-                            onPressed: _goToNameStep,
+                            onPressed: isLastSlide
+                                ? _goToNameStep
+                                : (_currentSlide == 0
+                                    ? _goToNameStep
+                                    : () => _jumpToSlide(_currentSlide + 1)),
                             child: Text(
                               isLastSlide
-                                  ? s.tr('Mulai Sekarang', 'Get Started')
-                                  : s.tr('Mulai', 'Start'),
+                                  ? s.tr(
+                                      'Coba Gratis',
+                                      'Try Free',
+                                    )
+                                  : (_currentSlide == 0
+                                      ? s.tr('Mulai', 'Start')
+                                      : s.tr('Lanjut', 'Next')),
                             ),
                           ),
                         ),
@@ -438,6 +466,48 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                                   fontWeight: FontWeight.w800,
                                   color: Color(0xFF0D9488),
                                 ),
+                              ),
+                            ),
+                          ),
+                        ] else ...[
+                          SizedBox(height: isCompact ? 8 : 12),
+                          GestureDetector(
+                            key: const Key('onboarding_view_pro_btn'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () async {
+                              _storyCtrl.stop();
+                              await showProUpgradeSheet(context, ref);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.workspace_premium_rounded,
+                                    size: 16,
+                                    color: Color(0xFFD97706),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      s.tr(
+                                        'Lihat Detail Paket Pro',
+                                        'View Pro Plan Details',
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0D9488),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -703,18 +773,181 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
       ),
     );
   }
+  Widget _buildOnboardingPlanCards(AppStrings s, {required bool isCompact}) {
+    return SingleChildScrollView(
+      physics: const ClampingScrollPhysics(),
+      child: Column(
+        key: const Key('onboarding_plan_cards'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Kartu Paket Gratis Selamanya
+          Container(
+            padding: EdgeInsets.all(isCompact ? 12 : 14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FBF8),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: const Color(0xFF99E2D0),
+                width: 1.2,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0D9488),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        s.tr('PAKET GRATIS', 'FREE PLAN'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        s.tr('Tanpa batas waktu', 'No time limit'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF0F766E),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  s.tr(
+                    'Bebas pakai selamanya dengan batas: maks. ${AppPlanLimits.freeMaxWallets} dompet, ${AppPlanLimits.freeMaxSavingGoals} target tabungan, ${AppPlanLimits.freeMaxCardDesigns} desain kartu, avatar bawaan, serta ${AppPlanLimits.freeMaxNeedsCategories} Needs & ${AppPlanLimits.freeMaxWantsCategories} Wants.',
+                    'Use free forever with caps: max ${AppPlanLimits.freeMaxWallets} wallets, ${AppPlanLimits.freeMaxSavingGoals} saving goals, ${AppPlanLimits.freeMaxCardDesigns} card designs, built-in avatars, and ${AppPlanLimits.freeMaxNeedsCategories} Needs & ${AppPlanLimits.freeMaxWantsCategories} Wants.',
+                  ),
+                  style: TextStyle(
+                    color: const Color(0xFF1E293B),
+                    fontSize: isCompact ? 11.8 : 12.5,
+                    height: 1.38,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: isCompact ? 10 : 12),
+          // Kartu Paket fimo Pro
+          Container(
+            padding: EdgeInsets.all(isCompact ? 12 : 14),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF0A4F3B), Color(0xFF0F8A68)],
+              ),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.7),
+                width: 1.2,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.workspace_premium_rounded,
+                            size: 11,
+                            color: Colors.white,
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'FIMO PRO',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        s.tr('Buka semua tanpa batas', 'Unlock everything'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFFDE68A),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  s.tr(
+                    'Dompet, target tabungan, & kategori tanpa batas, 12+ desain kartu & gambar galeri, upload foto profil sendiri, serta grafik Pengeluaran Terboros & Pendapatan Terbesar.',
+                    'Unlimited wallets, saving goals & categories, 12+ card designs & gallery photos, custom profile photo upload, plus Top Expenses & Top Income charts.',
+                  ),
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.94),
+                    fontSize: isCompact ? 11.8 : 12.5,
+                    height: 1.38,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _OnboardingSlideData {
   const _OnboardingSlideData({
     required this.title,
     required this.subtitle,
-    required this.imageAsset,
+    this.imageAsset,
+    this.isPlanSlide = false,
   });
 
   final String title;
   final String subtitle;
-  final String imageAsset;
+  final String? imageAsset;
+  final bool isPlanSlide;
 }
 
 /// Toggle pill bahasa ID / EN modern (mint capsule dengan thumb putih geser mulus).

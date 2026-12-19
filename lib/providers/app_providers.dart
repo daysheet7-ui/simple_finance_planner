@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/config/app_plan.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/performance/device_performance.dart';
 import '../core/utils/formatters.dart';
 import '../data/database/app_database.dart';
 import '../data/models/finance_models.dart';
 import '../data/repositories/finance_repository.dart';
+import '../services/pro_license_service.dart';
 import '../services/update_service.dart';
 
 /// Instance SQLite database Drift. Bisa di-invalidate saat Restore DB.
@@ -332,11 +334,130 @@ class OnboardingCompletedNotifier extends StateNotifier<bool> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(prefKey, true);
   }
+
+  /// Mengembalikan status onboarding ke awal agar Welcome & Onboarding tampil lagi
+  /// setelah user menghapus data aplikasi tanpa harus uninstall APK.
+  Future<void> resetForFreshStart() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(prefKey);
+    state = false;
+  }
 }
 
 final onboardingCompletedProvider =
     StateNotifierProvider<OnboardingCompletedNotifier, bool>((ref) {
   return OnboardingCompletedNotifier();
+});
+
+/// Status paket pengguna (`Free` secara default, atau `Pro`).
+/// Tersimpan di SharedPreferences dan menjadi sumber kebenaran pembatasan fitur Free vs Pro.
+class AppPlanNotifier extends StateNotifier<AppPlanTier> {
+  AppPlanNotifier({AppPlanTier? initialTier})
+      : super(initialTier ?? AppPlanTier.free) {
+    if (initialTier == null) {
+      _load();
+    }
+  }
+
+  static const prefKey = 'fimo_app_plan_tier_v1';
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(prefKey);
+    if (saved == AppPlanTier.pro.name) {
+      state = AppPlanTier.pro;
+    } else {
+      state = AppPlanTier.free;
+    }
+  }
+
+  Future<void> setPlanTier(AppPlanTier tier) async {
+    state = tier;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(prefKey, tier.name);
+  }
+}
+
+final appPlanProvider =
+    StateNotifierProvider<AppPlanNotifier, AppPlanTier>((ref) {
+  return AppPlanNotifier();
+});
+
+final isProPlanProvider = Provider<bool>((ref) {
+  return ref.watch(appPlanProvider) == AppPlanTier.pro;
+});
+
+/// Menyimpan detail bukti lisensi Pro secara lokal (email / kode lisensi) agar tetap tampil offline.
+class ProLicenseRecordNotifier extends StateNotifier<ProLicenseRecord?> {
+  ProLicenseRecordNotifier({ProLicenseRecord? initialRecord})
+      : super(initialRecord) {
+    if (initialRecord == null) {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final loaded = await ProLicenseService.loadLocalLicense();
+    if (mounted) {
+      state = loaded;
+    }
+  }
+
+  Future<void> setRecord(ProLicenseRecord? record) async {
+    state = record;
+    await ProLicenseService.saveLocalLicense(record);
+  }
+}
+
+final proLicenseRecordProvider =
+    StateNotifierProvider<ProLicenseRecordNotifier, ProLicenseRecord?>((ref) {
+  return ProLicenseRecordNotifier();
+});
+
+/// Konfigurasi harga & link pembayaran fimo Pro dari panel admin `wms.daysheet.id`.
+final proPricingConfigProvider = FutureProvider<ProPricingConfig>((ref) async {
+  return ProLicenseService.fetchProConfig();
+});
+
+typedef ProCheckoutFn = Future<ProCheckoutResult> Function({
+  required String installId,
+  required ProPricingConfig config,
+  String? email,
+  int? amountIdr,
+  String? displayName,
+});
+
+typedef ProVerifyFn = Future<ProVerifyResult> Function({
+  required String installId,
+  String? emailOrCode,
+});
+
+final proCheckoutActionProvider = Provider<ProCheckoutFn>((ref) {
+  return ({
+    required String installId,
+    required ProPricingConfig config,
+    String? email,
+    int? amountIdr,
+    String? displayName,
+  }) =>
+      ProLicenseService.createCheckoutSession(
+        installId: installId,
+        config: config,
+        email: email,
+        amountIdr: amountIdr,
+        displayName: displayName,
+      );
+});
+
+final proVerifyActionProvider = Provider<ProVerifyFn>((ref) {
+  return ({
+    required String installId,
+    String? emailOrCode,
+  }) =>
+      ProLicenseService.verifyLicense(
+        installId: installId,
+        emailOrCode: emailOrCode,
+      );
 });
 
 // =============================================================================
@@ -482,6 +603,12 @@ final allSavingEntriesProvider =
     FutureProvider<List<SavingEntryViewItem>>((ref) async {
   ref.watch(dataRevisionProvider);
   return ref.watch(financeRepositoryProvider).getSavingEntryViewItems();
+});
+
+final allWalletTransfersProvider =
+    FutureProvider<List<WalletTransferViewItem>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(financeRepositoryProvider).getWalletTransferViewItems();
 });
 
 final updateCheckProvider = FutureProvider<AppUpdateInfo?>((ref) async {

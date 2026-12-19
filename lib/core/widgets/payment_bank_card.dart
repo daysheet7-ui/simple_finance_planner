@@ -79,6 +79,18 @@ class CardStyleCatalog {
       badgeLabel: 'BCA',
     ),
     CardStylePreset(
+      id: 'cash_matte',
+      label: 'Dompet Tunai',
+      defaultType: 'Tunai',
+      baseColor: Color(0xFF1F332B),
+      secondaryColor: Color(0xFF2A453B),
+      accentColor: Color(0xFF6EE7B7),
+      pattern: CardArtworkPattern.matteBrushed,
+      badgeLabel: 'TUNAI',
+      showChip: false,
+      showMasterCircles: false,
+    ),
+    CardStylePreset(
       id: 'mandiri_navy',
       label: 'Mandiri Gold',
       defaultType: 'Tabungan',
@@ -161,18 +173,6 @@ class CardStyleCatalog {
       accentColor: Color(0xFF93C5FD),
       pattern: CardArtworkPattern.sunsetArc,
       badgeLabel: 'DANA',
-      showChip: false,
-      showMasterCircles: false,
-    ),
-    CardStylePreset(
-      id: 'cash_matte',
-      label: 'Dompet Tunai',
-      defaultType: 'Tunai',
-      baseColor: Color(0xFF1F332B),
-      secondaryColor: Color(0xFF2A453B),
-      accentColor: Color(0xFF6EE7B7),
-      pattern: CardArtworkPattern.matteBrushed,
-      badgeLabel: 'TUNAI',
       showChip: false,
       showMasterCircles: false,
     ),
@@ -598,11 +598,13 @@ class CardStyleThumbnail extends StatelessWidget {
     required this.preset,
     required this.selected,
     required this.onTap,
+    this.locked = false,
   });
 
   final CardStylePreset preset;
   final bool selected;
   final VoidCallback onTap;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -634,7 +636,45 @@ class CardStyleThumbnail extends StatelessWidget {
                   CustomPaint(
                     painter: _BankCardArtworkPainter(preset: preset),
                   ),
-                  if (selected)
+                  if (locked)
+                    ColoredBox(
+                      color: Colors.black.withValues(alpha: 0.44),
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.lock_rounded,
+                                size: 10,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 3),
+                              Text(
+                                'PRO',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (selected && !locked)
                     Align(
                       alignment: Alignment.topRight,
                       child: Container(
@@ -739,6 +779,7 @@ class CustomCardStyleThumbnail extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.onDelete,
+    this.locked = false,
   });
 
   final String name;
@@ -746,6 +787,7 @@ class CustomCardStyleThumbnail extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback? onDelete;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -821,7 +863,45 @@ class CustomCardStyleThumbnail extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (selected)
+                  if (locked)
+                    ColoredBox(
+                      color: Colors.black.withValues(alpha: 0.44),
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.lock_rounded,
+                                size: 10,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 3),
+                              Text(
+                                'PRO',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (selected && !locked)
                     Align(
                       alignment: Alignment.topRight,
                       child: Container(

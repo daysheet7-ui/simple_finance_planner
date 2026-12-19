@@ -6,12 +6,14 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simple_financial_planner/app.dart';
 import 'package:simple_financial_planner/core/config/app_config.dart';
+import 'package:simple_financial_planner/core/config/app_plan.dart';
 import 'package:simple_financial_planner/core/l10n/app_strings.dart';
 import 'package:simple_financial_planner/core/utils/formatters.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_logo_loader.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_splash_overlay.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/payment_bank_card.dart';
+import 'package:simple_financial_planner/core/widgets/sliding_pill_control.dart';
 import 'package:simple_financial_planner/core/widgets/stacked_bank_card_deck.dart';
 import 'package:simple_financial_planner/data/database/app_database.dart';
 import 'package:simple_financial_planner/data/repositories/finance_repository.dart';
@@ -24,6 +26,7 @@ import 'package:simple_financial_planner/providers/ads_providers.dart';
 import 'package:simple_financial_planner/providers/app_providers.dart';
 import 'package:simple_financial_planner/services/ads_service.dart';
 import 'package:simple_financial_planner/services/export_service.dart';
+import 'package:simple_financial_planner/services/pro_license_service.dart';
 
 void main() {
   setUpAll(() async {
@@ -694,7 +697,7 @@ void main() {
     expect(find.text('Mulai'), findsOneWidget);
     expect(find.byKey(const Key('onboarding_slides_skip_btn')), findsOneWidget);
 
-    // 3. Uji toggle bahasa ID -> EN -> ID secara instan & pastikan Slide 2 adalah slide terakhir (tanpa Lewati)
+    // 3. Uji toggle bahasa ID -> EN -> ID, Slide 2 (offline/export), & Slide 3 (Gratis Selamanya vs Pro)
     await tester.tap(find.byKey(const Key('onboarding_lang_toggle')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('All wallets, one screen.'), findsOneWidget);
@@ -702,6 +705,8 @@ void main() {
     await tester.tap(find.byKey(const Key('onboarding_lang_toggle')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Mulai'), findsOneWidget);
+
+    // Geser ke Slide 2
     await tester.drag(find.byType(PageView), const Offset(-320, 0));
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Data aman di HP, ekspor rekap mudah.'), findsOneWidget);
@@ -711,12 +716,35 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Mulai Sekarang'), findsOneWidget);
-    expect(find.byKey(const Key('onboarding_slides_skip_btn')), findsNothing);
+    expect(find.text('Lanjut'), findsOneWidget);
+    expect(find.byKey(const Key('onboarding_slides_skip_btn')), findsOneWidget);
     expect(find.textContaining('struk'), findsNothing);
     expect(find.textContaining('Struk'), findsNothing);
 
-    // 4. Klik Mulai Sekarang -> masuk Tahap 2 (Input Nama) dengan headline baru
+    // Geser ke Slide 3 (terakhir): Gratis Selamanya vs Pro (tanpa tombol Lewati)
+    await tester.drag(find.byType(PageView), const Offset(-320, 0));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(
+      find.text('Coba gratis, atau naik ke Pro.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('onboarding_plan_cards')), findsOneWidget);
+    expect(find.text('PAKET GRATIS'), findsOneWidget);
+    expect(find.text('FIMO PRO'), findsOneWidget);
+    expect(find.text('Coba Gratis'), findsOneWidget);
+    expect(find.byKey(const Key('onboarding_slides_skip_btn')), findsNothing);
+    expect(find.byKey(const Key('onboarding_view_pro_btn')), findsOneWidget);
+
+    // Klik Lihat Detail Paket Pro -> muncul sheet perbandingan Free vs Pro
+    await tester.tap(find.byKey(const Key('onboarding_view_pro_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pro_upgrade_sheet_header')), findsOneWidget);
+    await tester.ensureVisible(find.text('Nanti Saja'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nanti Saja'));
+    await tester.pumpAndSettle();
+
+    // 4. Klik Coba Gratis Selamanya -> masuk Tahap 2 (Input Nama) dengan headline baru
     await tester.tap(find.byKey(const Key('onboarding_start_btn')));
     await tester.pumpAndSettle();
     expect(find.text('Atur batas belanja,\ncapai targetmu.'), findsOneWidget);
@@ -1001,5 +1029,773 @@ void main() {
     // Pastikan Formatters kembali ke default ID setelah tes selesai
     Formatters.setEnglish(false);
     expect(AppLanguage.id.name, 'id');
+  });
+
+  testWidgets(
+      'Tap outside dismisses focused keyboard and unsaved changes guard offers Simpan, Lanjut Edit, & Buang on Add & Edit forms',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final repo = FinanceRepository(testDb);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Buka form Catat Pemasukan dari Menu Cepat -> langsung tutup tanpa edit -> tutup seketika tanpa dialog
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Catat Pemasukan'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Catat Pemasukan'), findsNothing);
+    expect(find.text('Data belum disimpan'), findsNothing);
+
+    // 2. Buka lagi -> ketik deskripsi -> cek fokus aktif -> tap judul di luar TextField -> keyboard/fokus hilang!
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+    final descField = find.byType(TextFormField).at(1);
+    await tester.tap(descField);
+    await tester.pump();
+    await tester.enterText(descField, 'Gaji Tambahan');
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.hasPrimaryFocus, isTrue);
+
+    // Tap di luar input (pada teks judul 'Catat Pemasukan') -> fokus otomatis dilepas (keyboard turun)
+    await tester.tap(find.text('Catat Pemasukan'));
+    await tester.pump();
+    expect(
+      FocusManager.instance.primaryFocus?.context?.widget is EditableText,
+      isFalse,
+    );
+
+    // 3. Tutup saat sudah ada data -> muncul dialog konfirmasi (Simpan Data / Buang / Lanjut Edit)
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Data belum disimpan'), findsOneWidget);
+    expect(find.byKey(const Key('unsaved_dialog_save_btn')), findsOneWidget);
+    expect(find.byKey(const Key('unsaved_dialog_discard_btn')), findsOneWidget);
+    expect(find.byKey(const Key('unsaved_dialog_continue_btn')), findsOneWidget);
+
+    // Pilih "Lanjut Edit" -> form tetap terbuka dan teks tidak hilang
+    await tester.tap(find.byKey(const Key('unsaved_dialog_continue_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Catat Pemasukan'), findsOneWidget);
+    expect(find.text('Gaji Tambahan'), findsOneWidget);
+
+    // Tutup lagi lalu pilih "Buang" -> form tertutup & tidak tersimpan ke DB
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('unsaved_dialog_discard_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Catat Pemasukan'), findsNothing);
+    expect((await testDb.select(testDb.transactions).get()).isEmpty, isTrue);
+
+    // 4. Buka lagi, isi nominal + deskripsi -> tap X -> pilih "Simpan Data" -> tersimpan ke DB & form tutup!
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), '250000');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Bonus Freelance');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('unsaved_dialog_save_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Catat Pemasukan'), findsNothing);
+    final savedTxs = await testDb.select(testDb.transactions).get();
+    expect(savedTxs.length, 1);
+    expect(savedTxs.first.description, 'Bonus Freelance');
+    expect(savedTxs.first.amount, 250000);
+    expect(repo, isNotNull);
+  });
+
+  testWidgets(
+      'TransactionFormSheet multi-input supports queuing multiple Income & Expense entries, editing/removing queue, unsaved guard, and saving all at once',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Buka form Catat Pemasukan
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Catat Pemasukan'), findsOneWidget);
+    expect(find.byKey(const Key('tx_add_another_btn')), findsOneWidget);
+
+    // Input Pemasukan 1 -> tap "Tambah Data Lagi"
+    await tester.enterText(find.byType(TextFormField).at(0), '500000');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Gaji Harian');
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('tx_add_another_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tx_add_another_btn')));
+    await tester.pumpAndSettle();
+
+    // Cek kartu antrean muncul & form otomatis kosong siap input ke-2
+    expect(find.byKey(const Key('tx_queued_list_card')), findsOneWidget);
+    expect(find.text('Gaji Harian'), findsOneWidget);
+    expect(find.text('+1 antrean'), findsOneWidget);
+    expect(find.text('Simpan Semua (1 Data)'), findsOneWidget);
+
+    // Input Pemasukan 2 -> tap "Tambah Data Lagi"
+    await tester.ensureVisible(find.byType(TextFormField).at(0));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), '200000');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Bonus Klien');
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('tx_add_another_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tx_add_another_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('+2 antrean'), findsOneWidget);
+    expect(find.text('Simpan Semua (2 Data)'), findsOneWidget);
+
+    // Tutup saat form aktif kosong tapi antrean ada 2 -> dialog UnsavedChangesScope wajib muncul!
+    await tester.ensureVisible(find.byIcon(Icons.close_rounded).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.close_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Data belum disimpan'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('unsaved_dialog_continue_btn')));
+    await tester.pumpAndSettle();
+
+    // Isi item ke-3 (langsung di form aktif tanpa tap Tambah Data Lagi) lalu tap Simpan Semua (3 Data)!
+    await tester.ensureVisible(find.byType(TextFormField).at(0));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), '150000');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Cashback Promo');
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('tx_submit_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Simpan Semua (3 Data)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tx_submit_btn')));
+    await tester.pumpAndSettle();
+
+    // Pastikan seluruh 3 pemasukan tersimpan ke SQLite sekaligus!
+    var savedTxs = await testDb.select(testDb.transactions).get();
+    expect(savedTxs.length, 3);
+    expect(
+      savedTxs.map((t) => t.description).toSet(),
+      {'Gaji Harian', 'Bonus Klien', 'Cashback Promo'},
+    );
+
+    // 2. Uji multi-input Pengeluaran (saldo sekarang Rp 850.000) -> 2 pengeluaran disimpan sekaligus!
+    await tester.tap(find.text('Keluar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Catat Pengeluaran'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(0), '100000');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Makan Siang');
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('tx_add_another_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tx_add_another_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Makan Siang'), findsOneWidget);
+
+    await tester.ensureVisible(find.byType(TextFormField).at(0));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), '50000');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Parkir & Tol');
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('tx_submit_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Simpan Semua (2 Data)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tx_submit_btn')));
+    await tester.pumpAndSettle();
+
+    savedTxs = await testDb.select(testDb.transactions).get();
+    expect(savedTxs.length, 5);
+    expect(
+      savedTxs.where((t) => t.type == 'expense').map((t) => t.description).toSet(),
+      {'Makan Siang', 'Parkir & Tol'},
+    );
+  });
+
+  testWidgets(
+      'Dashboard period arrows & Rentang/Bulan/Tahun switching keep scroll position stable without flashing spinner dot',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Scroll ke bawah sampai Analisis & Ringkasan Periode + Uang Masuk/Keluar terlihat
+    final listFinder = find.byType(ListView).first;
+    final scrollableState = tester.state<ScrollableState>(
+      find.descendant(of: listFinder, matching: find.byType(Scrollable)).first,
+    );
+    scrollableState.position.jumpTo(320.0);
+    await tester.pumpAndSettle();
+
+    final posBefore = scrollableState.position.pixels;
+    expect(posBefore, greaterThanOrEqualTo(300.0));
+    expect(find.text('Uang Masuk'), findsOneWidget);
+    expect(find.text('Uang Keluar'), findsOneWidget);
+
+    // Tap panah bulan sebelumnya berulang kali -> tidak boleh ada CircularProgressIndicator & scroll tidak boleh meloncat!
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const Key('dashboard_prev_month_btn')));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Uang Masuk'), findsOneWidget);
+      expect(find.text('Uang Keluar'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect((scrollableState.position.pixels - posBefore).abs(), lessThanOrEqualTo(1.0));
+    }
+
+    // Pindah ke Tahun & Rentang -> tetap stabil tanpa titik loading & tanpa loncat scroll
+    await tester.tap(find.text('Tahun'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pumpAndSettle();
+    expect((scrollableState.position.pixels - posBefore).abs(), lessThanOrEqualTo(1.0));
+
+    await tester.tap(find.byKey(const Key('dashboard_next_year_btn')));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pumpAndSettle();
+    expect((scrollableState.position.pixels - posBefore).abs(), lessThanOrEqualTo(1.0));
+
+    await tester.tap(find.text('Rentang'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pumpAndSettle();
+    expect((scrollableState.position.pixels - posBefore).abs(), lessThanOrEqualTo(1.0));
+  });
+
+  testWidgets(
+      'Free plan enforces all 6 limits & shows Free status + Upgrade to Pro in Profile, while Pro unlocks everything',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final repo = FinanceRepository(testDb);
+
+    // Pastikan fresh seed kategori Needs = 5 & Wants = 5
+    expect((await repo.getCategories(type: 'expense', expenseSubType: 'needs')).length, 5);
+    expect((await repo.getCategories(type: 'expense', expenseSubType: 'wants')).length, 5);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+          appPlanProvider.overrideWith(
+            (ref) => AppPlanNotifier(initialTier: AppPlanTier.free),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Free Dashboard: Grafik Pengeluaran Terboros & Pendapatan Terbesar TIDAK tampil
+    final dashList = find.byType(ListView).first;
+    final dashScroll = tester.state<ScrollableState>(
+      find.descendant(of: dashList, matching: find.byType(Scrollable)).first,
+    );
+    dashScroll.position.jumpTo(dashScroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.text('Pengeluaran Terboros'), findsNothing);
+    expect(find.text('Pendapatan Terbesar'), findsNothing);
+
+    // 2. Tab Profil: tampil status FREE & tombol Upgrade Pro
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('profile_plan_status_badge')), findsOneWidget);
+    expect(find.byKey(const Key('settings_plan_card')), findsOneWidget);
+    expect(find.text('Status: Free'), findsOneWidget);
+    expect(find.byKey(const Key('settings_upgrade_pro_btn')), findsOneWidget);
+
+    Future<void> dismissProSheet() async {
+      await tester.ensureVisible(find.text('Nanti Saja'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nanti Saja'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const Key('settings_upgrade_pro_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pro_upgrade_sheet_header')), findsOneWidget);
+    expect(find.text('Upgrade ke fimo Pro'), findsOneWidget);
+    await dismissProSheet();
+
+    // 3. Edit Profil pada Free: upload foto galeri terkunci -> buka Upgrade Pro
+    await tester.tap(find.text('Ubah Foto'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('profile_gallery_upload_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pro_upgrade_sheet_header')), findsOneWidget);
+    await dismissProSheet();
+    // Tutup Edit Profil bottom sheet
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    // 4. Kelola Dompet pada Free: desain ke-4 terkunci & maks 4 dompet
+    await tester.tap(find.text('Kelola Dompet Keuangan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('wallets_add_fab')));
+    await tester.pumpAndSettle();
+    // Desain ke-4 (mandiri_navy) & Gambar Galeri memicu Upgrade Pro
+    await tester.tap(find.byKey(const Key('wallet_card_gallery_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pro_upgrade_sheet_header')), findsOneWidget);
+    await dismissProSheet();
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+
+    // Tambah 3 dompet lagi -> total 4 dompet (batas Free tercapai)
+    for (var i = 1; i <= 3; i++) {
+      await repo.createPaymentMethod(
+        name: 'Dompet $i',
+        initialBalance: 0,
+        initialBalanceDate: DateTime(2026, 12, 1),
+      );
+    }
+    ProviderScope.containerOf(
+      tester.element(find.byType(SimpleFinancialPlannerApp)),
+    ).read(dataRevisionProvider.notifier).state++;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('wallets_add_fab')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pro_upgrade_sheet_header')), findsOneWidget);
+    await dismissProSheet();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    // 5. Kelola Kategori pada Free: Needs (5/5) & Wants (5/5) memicu Upgrade Pro
+    await tester.tap(find.text('Kelola Kategori'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kebutuhan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('categories_add_fab')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pro_upgrade_sheet_header')), findsOneWidget);
+    await dismissProSheet();
+
+    await tester.tap(find.text('Keinginan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('categories_add_fab')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pro_upgrade_sheet_header')), findsOneWidget);
+    await dismissProSheet();
+
+    // 5b. Batas Free maks. 4 Target Tabungan (Saving Goals)
+    for (var i = 1; i <= 4; i++) {
+      await repo.createSavingGoal(
+        name: 'Target $i',
+        targetAmount: 1000000,
+      );
+    }
+    ProviderScope.containerOf(
+      tester.element(find.byType(SimpleFinancialPlannerApp)),
+    ).read(dataRevisionProvider.notifier).state++;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Beranda'),
+    ));
+    await tester.pumpAndSettle();
+    // Scroll kembali ke atas Beranda agar Menu Cepat -> Tabungan terlihat
+    final backTopScroll = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    backTopScroll.position.jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tabungan').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Tabungan & Target'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('saving_add_goal_appbar_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pro_upgrade_sheet_header')), findsOneWidget);
+    await dismissProSheet();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    // 6. Verifikasi Mode PRO secara reaktif (switch Free -> Pro langsung aktif tanpa restart!)
+    await ProviderScope.containerOf(
+      tester.element(find.byType(SimpleFinancialPlannerApp)),
+    ).read(appPlanProvider.notifier).setPlanTier(AppPlanTier.pro);
+    await tester.pumpAndSettle();
+
+    // Cek grafik Pengeluaran Terboros & Pendapatan Terbesar tampil penuh di Beranda Pro
+    final proScrollable = find
+        .descendant(
+          of: find.byType(ListView).first,
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Pengeluaran Terboros'),
+      260,
+      scrollable: proScrollable,
+    );
+    expect(find.text('Pengeluaran Terboros'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Pendapatan Terbesar'),
+      260,
+      scrollable: proScrollable,
+    );
+    expect(find.text('Pendapatan Terbesar'), findsOneWidget);
+
+    // Pindah ke tab Profil -> status fimo Pro aktif, lalu uji Hapus Data Aplikasi -> balik ke Welcome & Onboarding!
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Status: fimo Pro'), findsOneWidget);
+
+    final settingsScrollable = find
+        .descendant(
+          of: find.byKey(const PageStorageKey<String>('settings_list_scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_reset_all_data_btn')),
+      260,
+      scrollable: settingsScrollable,
+    );
+    await tester.ensureVisible(find.byKey(const Key('settings_reset_all_data_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_reset_all_data_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_reset_all_data_btn')));
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Welcome Splash + Onboarding langsung muncul kembali tanpa perlu uninstall!
+    expect(find.byType(FimoSplashOverlay), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 3600));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect((await repo.getSavingGoals()).isEmpty, isTrue);
+    expect((await repo.getPaymentMethods()).length, 1);
+  });
+
+  testWidgets(
+      'SlidingPillControl (Bahasa, Tema, Performa, Periode, dll) defers change until finger release on hovered slot',
+      (WidgetTester tester) async {
+    var selected = 'id';
+    final changes = <String>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 300,
+              child: StatefulBuilder(
+                builder: (ctx, setState) => SlidingPillControl<String>(
+                  selectedValue: selected,
+                  options: const [
+                    SlidingPillOption(value: 'id', label: 'Indonesia (ID)'),
+                    SlidingPillOption(value: 'en', label: 'English (EN)'),
+                  ],
+                  onChanged: (next) {
+                    changes.add(next);
+                    setState(() => selected = next);
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final rect = tester.getRect(find.byType(SlidingPillControl<String>));
+    // Mulai drag dari kiri (ID) ke kanan (EN) — selama jari masih nempel, onChanged BELUM terpanggil!
+    final gesture = await tester.startGesture(
+      Offset(rect.left + 40, rect.center.dy),
+    );
+    await gesture.moveTo(Offset(rect.right - 40, rect.center.dy));
+    await tester.pump();
+    expect(changes, isEmpty);
+    expect(selected, 'id');
+
+    // Geser balik ke kiri lalu ke kanan lagi saat jari masih menempel -> tetap belum berubah
+    await gesture.moveTo(Offset(rect.left + 40, rect.center.dy));
+    await tester.pump();
+    await gesture.moveTo(Offset(rect.right - 40, rect.center.dy));
+    await tester.pump();
+    expect(changes, isEmpty);
+
+    // Lepas jari di sisi kanan (EN) -> baru berubah 1x ke 'en'!
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(changes, ['en']);
+    expect(selected, 'en');
+  });
+
+  testWidgets(
+      'Menu Pindah Saldo di Beranda memindahkan dana antar dompet tanpa menambah Uang Keluar dan tampil di Aktivitas',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final repo = FinanceRepository(testDb);
+    final wallets = await repo.getPaymentMethods();
+    // Beri saldo awal Rp 1.000.000 pada dompet default & buat dompet kedua (GoPay)
+    await repo.updatePaymentMethod(
+      id: wallets.first.id,
+      name: 'BCA',
+      iconName: wallets.first.iconName,
+      colorHex: wallets.first.colorHex,
+      initialBalance: 1000000,
+      initialBalanceDate: DateTime(2026, 12, 1),
+    );
+    final gopayId = await repo.createPaymentMethod(
+      name: 'GoPay',
+      initialBalance: 0,
+      initialBalanceDate: DateTime(2026, 12, 1),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tap menu baru "Pindah" di Menu Cepat Beranda
+    expect(find.byKey(const Key('dashboard_quick_transfer_btn')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('dashboard_quick_transfer_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pindah Saldo'), findsOneWidget);
+
+    // Input nominal Rp 250.000 & catatan lalu Pindahkan Saldo
+    await tester.enterText(
+      find.byKey(const Key('transfer_amount_input')),
+      '250000',
+    );
+    await tester.enterText(
+      find.byKey(const Key('transfer_desc_input')),
+      'Isi GoPay Mingguan',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('transfer_submit_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('transfer_submit_btn')));
+    await tester.pumpAndSettle();
+
+    // Verifikasi saldo kedua dompet terupdate & TIDAK masuk transaksi pengeluaran/pemasukan
+    final balances = await repo.getPaymentMethodBalances();
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == wallets.first.id).realBalance,
+      750000,
+    );
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == gopayId).realBalance,
+      250000,
+    );
+    expect((await testDb.select(testDb.transactions).get()).isEmpty, isTrue);
+
+    // Verifikasi tampil di tab Aktivitas dengan chip Pindah Saldo & Uang Keluar tetap Rp 0
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Aktivitas'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Isi GoPay Mingguan'), findsOneWidget);
+    expect(find.text('PINDAH SALDO'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Upgrade ke Pro menampilkan harga dinamis WMS (Pay What You Want) dan aktivasi lisensi langsung membuka fimo Pro',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    final wmsConfig = ProPricingConfig.tryParse({
+      'enabled': true,
+      'currency': 'IDR',
+      'price_idr': 35000,
+      'original_price_idr': 79000,
+      'is_pay_what_you_want': true,
+      'min_price_idr': 1,
+      'suggested_price_idr': 35000,
+      'promo_badge': 'Bayar Seikhlasnya',
+      'promo_note': 'Bayar sekali seumur hidup via Lynk.id.',
+      'checkout_url': 'https://lynk.id/daysheet/fimo-pro',
+    });
+
+    String? receivedInput;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+          proPricingConfigProvider.overrideWith((ref) async => wmsConfig),
+          proVerifyActionProvider.overrideWithValue(
+            ({required String installId, String? emailOrCode}) async {
+              receivedInput = emailOrCode;
+              return ProVerifyResult(
+                active: true,
+                license: ProLicenseRecord(
+                  licenseCode: 'FIMO-LYNK-2026',
+                  email: 'dandi@daysheet.id',
+                  paidAmount: 35000,
+                  activatedAt: DateTime(2026, 12, 19),
+                ),
+                message: 'Lisensi fimo Pro aktif seumur hidup!',
+              );
+            },
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Pindah ke tab Profil -> klik tombol Upgrade ke Pro
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_upgrade_pro_btn')));
+    await tester.pumpAndSettle();
+
+    // Cek harga & badge dinamis dari WMS tampil rapi
+    expect(find.byKey(const Key('pro_pricing_highlight_box')), findsOneWidget);
+    expect(find.text('Bayar Seikhlasnya'), findsOneWidget);
+    expect(find.text('Rp 35.000'), findsOneWidget);
+    expect(find.textContaining('Min. Rp 1'), findsOneWidget);
+
+    // Buka panel aktivasi "Sudah Bayar? Aktifkan Pro", masukkan email, lalu verifikasi
+    await tester.ensureVisible(
+      find.byKey(const Key('pro_activation_toggle_btn')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pro_activation_toggle_btn')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('pro_activation_input')));
+    await tester.enterText(
+      find.byKey(const Key('pro_activation_input')),
+      'dandi@daysheet.id',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('pro_verify_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pro_verify_btn')));
+    await tester.pumpAndSettle();
+
+    expect(receivedInput, 'dandi@daysheet.id');
+    expect(find.text('STATUS: PRO AKTIF'), findsOneWidget);
+    expect(find.textContaining('FIMO-LYNK-2026'), findsOneWidget);
+    expect(find.textContaining('dandi@daysheet.id'), findsOneWidget);
   });
 }

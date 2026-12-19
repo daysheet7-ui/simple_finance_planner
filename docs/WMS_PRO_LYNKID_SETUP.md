@@ -1,0 +1,166 @@
+# Panduan Integrasi **fimo Pro** (`wms.daysheet.id` + Lynk.id API)
+
+Dokumen ini berisi panduan lengkap dan **prompt siap tempel** untuk membangun sistem pengaturan harga **fimo Pro**, pembayaran **Lynk.id (Pay What You Want / Fixed Price)**, dan verifikasi lisensi otomatis di sisi server **`wms.daysheet.id`**.
+
+> **KEAMANAN WAJIB ⚠️**
+>
+> - **JANGAN pernah menyimpan `LYNK_API_KEY` atau `LYNK_MERCHANT_KEY` di dalam kode Flutter/APK atau repository GitHub.**
+> - Simpan seluruh secret Lynk.id **HANYA di Cloudflare Worker Secrets** pada proyek `wms.daysheet.id`:
+>   ```bash
+>   npx wrangler secret put LYNK_API_KEY
+>   npx wrangler secret put LYNK_MERCHANT_KEY
+>   npx wrangler secret put LYNK_POOL_BLOCK_ID
+>   ```
+> - Jika `LYNK_API_KEY` pernah dibagikan di chat/screenshot, segera **Regenerate / Rotate API Key** di dashboard Lynk.id lalu masukkan key terbaru ke Cloudflare Worker Secret.
+
+---
+
+## 1. SQL Supabase (Jalankan di Supabase SQL Editor `wms.daysheet.id`)
+
+```sql
+-- 1. Konfigurasi Harga & Mode Pembayaran fimo Pro (1 baris aktif, diatur dari panel WMS)
+create table if not exists public.fimo_pro_config (
+  id integer primary key default 1 check (id = 1),
+  enabled boolean not null default true,
+  currency text not null default 'IDR',
+  price_idr integer not null default 49000,
+  original_price_idr integer null,
+  is_pay_what_you_want boolean not null default true,
+  min_price_idr integer not null default 1,
+  suggested_price_idr integer not null default 49000,
+  promo_badge text null default 'Bayar Seikhlasnya',
+  promo_note text null default 'Bayar sekali seumur hidup (Pay What You Want) melalui Lynk.id.',
+  checkout_url text not null default 'https://daysheet.id',
+  support_url text not null default 'https://daysheet.id',
+  updated_at timestamptz not null default now()
+);
+
+insert into public.fimo_pro_config (id) values (1)
+on conflict (id) do nothing;
+
+-- 2. Log Inisiasi Checkout dari APK (menghubungkan install_id + email sebelum bayar)
+create table if not exists public.fimo_pro_orders (
+  id uuid primary key default gen_random_uuid(),
+  order_ref text unique not null,
+  install_id text not null,
+  email text null,
+  display_name text null,
+  expected_amount_idr integer null,
+  status text not null default 'pending', -- pending | paid | expired
+  created_at timestamptz not null default now(),
+  paid_at timestamptz null
+);
+
+create index if not exists idx_fimo_pro_orders_email on public.fimo_pro_orders (lower(email));
+create index if not exists idx_fimo_pro_orders_install on public.fimo_pro_orders (install_id);
+
+-- 3. Daftar Lisensi Pro Aktif (terbit otomatis dari webhook Lynk.id atau dibuat manual dari admin WMS)
+create table if not exists public.fimo_pro_licenses (
+  id uuid primary key default gen_random_uuid(),
+  license_code text unique not null,
+  email text null,
+  paid_amount integer not null default 0,
+  currency text not null default 'IDR',
+  source text not null default 'lynk_webhook', -- lynk_webhook | admin_manual
+  lynk_ref_id text unique null,
+  lynk_block_id text null,
+  bound_install_ids text[] not null default '{}',
+  max_devices integer not null default 3,
+  status text not null default 'active', -- active | revoked
+  notes text null,
+  activated_at timestamptz not null default now(),
+  last_verified_at timestamptz null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_fimo_pro_licenses_email on public.fimo_pro_licenses (lower(email));
+create index if not exists idx_fimo_pro_licenses_code on public.fimo_pro_licenses (upper(license_code));
+
+-- Aktifkan RLS (akses hanya lewat Service Role / Backend Cloudflare Worker WMS)
+alter table public.fimo_pro_config enable row level security;
+alter table public.fimo_pro_orders enable row level security;
+alter table public.fimo_pro_licenses enable row level security;
+```
+
+---
+
+## 2. Kontrak Endpoint yang Sudah Terpasang di APK Flutter
+
+APK **fimo by daysheet** sudah otomatis memanggil 3 endpoint berikut di `wms.daysheet.id`:
+
+| Endpoint                        | Method | Fungsi                                                                                                                                                                                                                                                 |
+| ------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/api/public/fimo/pro-config`   | `GET`  | Mengambil harga Pro, status `is_pay_what_you_want`, `min_price_idr`, `suggested_price_idr`, `promo_badge`, `promo_note`, dan `checkout_url`.                                                                                                           |
+| `/api/public/fimo/pro-checkout` | `POST` | Mencatat `install_id`, `email`, `amount_idr`, `display_name` di `fimo_pro_orders` dan mengembalikan `{ ok: true, checkout_url, order_ref }`.                                                                                                           |
+| `/api/public/fimo/verify-pro`   | `POST` | Memeriksa `{ install_id, email?, license_code? }` pada `fimo_pro_licenses`. Jika aktif & dalam batas perangkat (`max_devices`), bind `install_id` lalu balas `{ active: true, plan: "pro", license_code, email, paid_amount, activated_at, message }`. |
+| `/api/webhooks/lynk`            | `POST` | Menerima webhook pembayaran sukses dari Lynk.id, memverifikasi signature dengan `LYNK_MERCHANT_KEY`, mengecek `amount >= min_price_idr`, lalu otomatis menerbitkan `license_code` (`FIMO-XXXX-XXXX`) di `fimo_pro_licenses`.                           |
+
+---
+
+## 3. Prompt Siap Tempel untuk Proyek `wms.daysheet.id` (`System_Daysheet`)
+
+Salin dan tempel prompt berikut ke AI / editor proyek **`wms.daysheet.id`**:
+
+```text
+Tambahkan modul manajemen paket "fimo Pro" (pengaturan harga dinamis + pembayaran Lynk.id Pay What You Want + verifikasi lisensi otomatis) ke sistem wms.daysheet.id yang sudah terhubung ke Supabase dan Cloudflare Workers.
+
+1. DATABASE (Supabase):
+Gunakan 3 tabel berikut (sudah tersedia/buatkan migrasi SQL-nya):
+- `fimo_pro_config` (id=1, enabled, currency, price_idr, original_price_idr, is_pay_what_you_want, min_price_idr, suggested_price_idr, promo_badge, promo_note, checkout_url, support_url, updated_at)
+- `fimo_pro_orders` (id, order_ref, install_id, email, display_name, expected_amount_idr, status, created_at, paid_at)
+- `fimo_pro_licenses` (id, license_code, email, paid_amount, currency, source, lynk_ref_id, lynk_block_id, bound_install_ids, max_devices, status, notes, activated_at, last_verified_at, created_at)
+
+2. ENVIRONMENT SECRETS (Cloudflare Worker Secrets - JANGAN hardcode di kode):
+- `LYNK_API_KEY`
+- `LYNK_MERCHANT_KEY`
+- `LYNK_POOL_BLOCK_ID` (contoh: `ooqwjdz4jp53`)
+
+3. PUBLIC API ENDPOINTS (dengan header CORS aman untuk web/mobile):
+- `GET /api/public/fimo/pro-config`
+  Ambil baris `id = 1` dari `fimo_pro_config` dan kembalikan JSON:
+  `{ enabled, currency, price_idr, original_price_idr, is_pay_what_you_want, min_price_idr, suggested_price_idr, promo_badge, promo_note, checkout_url, support_url }`.
+
+- `POST /api/public/fimo/pro-checkout`
+  Body: `{ install_id, email?, amount_idr?, display_name? }`.
+  Buat `order_ref` unik (mis. `FIMO-ORD-XXXXXX`), simpan ke `fimo_pro_orders` (`status = 'pending'`), lalu ambil `checkout_url` dari `fimo_pro_config` (jika `email` ada, tambahkan query `?email=...` bila belum ada). Kembalikan `{ ok: true, checkout_url, order_ref, min_price_idr, suggested_price_idr }`.
+
+- `POST /api/public/fimo/verify-pro`
+  Body: `{ install_id, email?, license_code? }`.
+  Cari di `fimo_pro_licenses` dengan `status = 'active'` berdasarkan:
+  a) `upper(license_code) = upper(body.license_code)` jika `license_code` diisi, ATAU
+  b) `lower(email) = lower(body.email)` jika `email` diisi, ATAU
+  c) `body.install_id = ANY(bound_install_ids)` jika keduanya kosong.
+  Jika ketemu:
+  - Cek jika `install_id` belum ada di `bound_install_ids`: jika `array_length(bound_install_ids, 1) < max_devices`, tambahkan `install_id` ke `bound_install_ids`, update `last_verified_at = now()`. Jika penuh, balas `{ active: false, plan: "free", message: "Batas perangkat untuk lisensi ini sudah penuh (maks. 3 HP). Hubungi admin." }`.
+  - Balas 200 JSON: `{ active: true, plan: "pro", license_code, email, paid_amount, activated_at, message: "Lisensi fimo Pro aktif seumur hidup!" }`.
+  Jika tidak ketemu:
+  - Balas 200 JSON: `{ active: false, plan: "free", message: "Pembayaran belum ditemukan. Pastikan email sama dengan yang dipakai saat bayar di Lynk.id atau masukkan kode lisensi Pro." }`.
+
+4. WEBHOOK LYNK.ID:
+- `POST /api/webhooks/lynk`
+  - Verifikasi signature webhook Lynk.id menggunakan `env.LYNK_MERCHANT_KEY` (tolak HTTP 401 jika tidak valid).
+  - Ambil payload pembayaran sukses (`event === 'payment.received'` atau status paid/settled): ekstrak `refId` (`lynk_ref_id`), email pembeli (`customer.email` / `email`), nominal bayar (`amount` / `grandTotal`), dan `blockId` (jika ada).
+  - Jika `env.LYNK_POOL_BLOCK_ID` di-set dan payload menyertakan block/product ID, pastikan cocok (atau terima jika cocok dengan produk fimo Pro).
+  - Cek `fimo_pro_config.min_price_idr`: jika `paid_amount < min_price_idr`, abaikan penerbitan Pro dan catat log.
+  - Idempotent berdasarkan `lynk_ref_id`: jika belum ada di `fimo_pro_licenses`, generate kode acak `FIMO-XXXX-XXXX`, cari `fimo_pro_orders` terbaru dengan email sama (jika ada, masukkan `install_id`-nya ke `bound_install_ids` dan tandai order `status = 'paid'`), lalu insert ke `fimo_pro_licenses` (`status = 'active'`).
+  - Balas 200 `{ ok: true }`.
+
+5. HALAMAN ADMIN WMS (`/fimo-pro`, terlindungi login admin WMS):
+- Tab 1: **Pengaturan Harga & Lynk.id** — form edit `fimo_pro_config` (toggle Aktif, toggle Mode Bayar Seikhlasnya / Pay What You Want, Harga Pro, Harga Coret/Original, Minimal Bayar IDR, Harga Saran IDR, Badge Promo, Catatan Promo, dan URL Produk Lynk.id).
+- Tab 2: **Daftar Lisensi Pro** — tabel `fimo_pro_licenses` (cari by email/kode, tombol "+ Buat Lisensi Manual" untuk giveaway/transfer manual, tombol "Revoke / Aktifkan", dan tombol "Reset Perangkat").
+- Tampilkan info Webhook URL siap salin: `https://wms.daysheet.id/api/webhooks/lynk`.
+```
+
+---
+
+## 4. Langkah Sambungkan di Dashboard Lynk.id
+
+1. Buka **Lynk.id → Settings → Integrations → Webhooks**.
+2. Isi **Webhook URL** dengan:
+   `https://wms.daysheet.id/api/webhooks/lynk`
+3. Salin **Merchant Key / Webhook Secret** dari halaman Lynk.id tersebut, lalu pasang ke Cloudflare Worker WMS lewat:
+   ```powershell
+   npx wrangler secret put LYNK_MERCHANT_KEY
+   ```
+4. Buka halaman admin **`https://wms.daysheet.id/fimo-pro`**, tempel link produk Lynk.id kamu (`https://lynk.id/...`) ke kolom **Checkout URL**, atur **Minimal Bayar** & **Harga Saran**, lalu klik **Simpan**.
+5. Selesai! APK akan otomatis menarik harga terbaru dari WMS dan mengaktifkan Pro seketika begitu pembeli selesai bayar di Lynk.id.

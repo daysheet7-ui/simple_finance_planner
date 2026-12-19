@@ -90,6 +90,22 @@ class SavingEntries extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
+/// Pindah saldo antar dompet (transfer internal):
+/// Memotong saldo bebas dompet asal dan menambah saldo bebas dompet tujuan,
+/// TIDAK dihitung sebagai Pengeluaran maupun Pemasukan.
+class WalletTransfers extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  /// Format ISO YYYY-MM-DD
+  TextColumn get date => text()();
+  TextColumn get description => text()();
+  IntColumn get fromPaymentMethodId =>
+      integer().references(PaymentMethods, #id)();
+  IntColumn get toPaymentMethodId =>
+      integer().references(PaymentMethods, #id)();
+  IntColumn get amount => integer()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
 class Budgets extends Table {
   IntColumn get id => integer().autoIncrement()();
   /// 'monthly' atau 'yearly'
@@ -132,6 +148,7 @@ class BudgetAllocations extends Table {
     SavingGoals,
     Transactions,
     SavingEntries,
+    WalletTransfers,
     Budgets,
     BudgetIncomeCategories,
     BudgetAllocations,
@@ -145,7 +162,7 @@ class AppDatabase extends _$AppDatabase {
   /// Tingkatkan angka ini setiap ada perubahan skema, dan tambahkan migrasi
   /// NON-DESTRUKTIF di onUpgrade agar data lama user tidak pernah hilang saat update APK.
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -176,6 +193,9 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(paymentMethods, paymentMethods.cardBadgeLabel);
             await m.addColumn(paymentMethods, paymentMethods.customDesignName);
           }
+          if (from < 7) {
+            await m.createTable(walletTransfers);
+          }
           // DILARANG keras melakukan drop/delete tabel saat upgrade!
         },
         beforeOpen: (details) async {
@@ -204,6 +224,9 @@ class AppDatabase extends _$AppDatabase {
       'CREATE INDEX IF NOT EXISTS idx_saving_entries_date ON saving_entries(date)',
       'CREATE INDEX IF NOT EXISTS idx_saving_entries_goal ON saving_entries(saving_goal_id)',
       'CREATE INDEX IF NOT EXISTS idx_saving_entries_pm ON saving_entries(payment_method_id)',
+      'CREATE INDEX IF NOT EXISTS idx_wallet_transfers_date ON wallet_transfers(date)',
+      'CREATE INDEX IF NOT EXISTS idx_wallet_transfers_from ON wallet_transfers(from_payment_method_id)',
+      'CREATE INDEX IF NOT EXISTS idx_wallet_transfers_to ON wallet_transfers(to_payment_method_id)',
       'CREATE INDEX IF NOT EXISTS idx_budgets_period ON budgets(period_type, year, month)',
     ];
     for (final sql in statements) {
@@ -246,14 +269,12 @@ class AppDatabase extends _$AppDatabase {
       );
     }
 
-    // Default Kategori Expenses - Needs
+    // Default Kategori Expenses - Needs (5 kategori inti agar selaras batas Free maks. 5)
     final defaultNeeds = [
+      ('Makan & Minum', 'food', 0xFF0D9488),
       ('Transportasi', 'transport', 0xFF0EA5E9),
       ('Kostan', 'home', 0xFF10B981),
-      ('Personal', 'favorite', 0xFF8B5CF6),
-      ('Kuota', 'bolt', 0xFFF59E0B),
-      ('Listrik', 'bolt', 0xFF06B6D4),
-      ('Makan & Minum', 'food', 0xFF0D9488),
+      ('Kuota & Listrik', 'bolt', 0xFFF59E0B),
       ('Kesehatan', 'health', 0xFFEF4444),
     ];
     for (final item in defaultNeeds) {
@@ -294,5 +315,22 @@ class AppDatabase extends _$AppDatabase {
     await deleteFileIfExists(destinationPath);
     final escaped = destinationPath.replaceAll("'", "''");
     await customStatement("VACUUM INTO '$escaped'");
+  }
+
+  /// Menghapus seluruh data pengguna secara bersih lalu mengisi ulang data awal
+  /// (digunakan oleh fitur Hapus Semua Data & Reset Aplikasi tanpa perlu uninstall APK).
+  Future<void> resetAllDataToFresh() async {
+    await transaction(() async {
+      await delete(budgetAllocations).go();
+      await delete(budgetIncomeCategories).go();
+      await delete(budgets).go();
+      await delete(savingEntries).go();
+      await delete(walletTransfers).go();
+      await delete(transactions).go();
+      await delete(savingGoals).go();
+      await delete(categories).go();
+      await delete(paymentMethods).go();
+      await _seedInitialData();
+    });
   }
 }

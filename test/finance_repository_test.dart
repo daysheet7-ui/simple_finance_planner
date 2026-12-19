@@ -741,4 +741,200 @@ void main() {
     expect(bca.realBalance, 600000);
     expect(bca.freeBalance, 0);
   });
+
+  test('addTransactionsBatch menyimpan multi pemasukan & pengeluaran atomik serta rollback penuh jika saldo kurang', () async {
+    final walletId = await repo.createPaymentMethod(
+      name: 'Dompet Utama',
+      initialBalance: 1000000,
+      initialBalanceDate: DateTime(2026, 12, 1),
+    );
+    final incomeCats = await repo.getCategories(type: 'income');
+    final needsCats =
+        await repo.getCategories(type: 'expense', expenseSubType: 'needs');
+    final wantsCats =
+        await repo.getCategories(type: 'expense', expenseSubType: 'wants');
+
+    // 1. Batch valid: 2 pemasukan + 2 pengeluaran -> semua 4 tersimpan sekaligus
+    final ids = await repo.addTransactionsBatch([
+      BatchTransactionInput(
+        type: 'income',
+        date: DateTime(2026, 12, 2),
+        description: 'Gaji Part 1',
+        categoryId: incomeCats.first.id,
+        amount: 500000,
+        paymentMethodId: walletId,
+      ),
+      BatchTransactionInput(
+        type: 'income',
+        date: DateTime(2026, 12, 2),
+        description: 'Bonus Proyek',
+        categoryId: incomeCats.last.id,
+        amount: 300000,
+        paymentMethodId: walletId,
+      ),
+      BatchTransactionInput(
+        type: 'expense',
+        date: DateTime(2026, 12, 3),
+        description: 'Belanja Dapur',
+        categoryId: needsCats.first.id,
+        amount: 400000,
+        paymentMethodId: walletId,
+      ),
+      BatchTransactionInput(
+        type: 'expense',
+        date: DateTime(2026, 12, 3),
+        description: 'Kopi & Snack',
+        categoryId: wantsCats.first.id,
+        amount: 100000,
+        paymentMethodId: walletId,
+      ),
+    ]);
+    expect(ids.length, 4);
+
+    // Saldo: 1.000.000 + 500.000 + 300.000 - 400.000 - 100.000 = 1.300.000
+    var wallet = (await repo.getPaymentMethodBalances())
+        .firstWhere((b) => b.paymentMethod.id == walletId);
+    expect(wallet.realBalance, 1300000);
+
+    // 2. Batch pengeluaran akumulatif (800rb + 600rb = 1.4jt > 1.3jt) -> HARUS ditolak & 0 item tersimpan (rollback!)
+    await expectLater(
+      repo.addTransactionsBatch([
+        BatchTransactionInput(
+          type: 'expense',
+          date: DateTime(2026, 12, 4),
+          description: 'Belanja Besar A',
+          categoryId: needsCats.first.id,
+          amount: 800000,
+          paymentMethodId: walletId,
+        ),
+        BatchTransactionInput(
+          type: 'expense',
+          date: DateTime(2026, 12, 4),
+          description: 'Belanja Besar B',
+          categoryId: wantsCats.first.id,
+          amount: 600000,
+          paymentMethodId: walletId,
+        ),
+      ]),
+      throwsA(isA<FinanceValidationException>()),
+    );
+
+    final allTxs = await db.select(db.transactions).get();
+    expect(allTxs.length, 4); // tetap 4, Belanja Besar A ikut di-rollback!
+    wallet = (await repo.getPaymentMethodBalances())
+        .firstWhere((b) => b.paymentMethod.id == walletId);
+    expect(wallet.realBalance, 1300000);
+  });
+
+  test('Pindah Saldo antar dompet memindahkan saldo tanpa masuk Pengeluaran/Pemasukan & muncul di Rekening Koran', () async {
+    final bcaId = await repo.createPaymentMethod(
+      name: 'BCA',
+      initialBalance: 1000000,
+      initialBalanceDate: DateTime(2026, 12, 1),
+    );
+    final gopayId = await repo.createPaymentMethod(
+      name: 'GoPay',
+      initialBalance: 200000,
+      initialBalanceDate: DateTime(2026, 12, 1),
+    );
+
+    // Anti-minus: pindah melebihi saldo bebas BCA -> ditolak!
+    await expectLater(
+      repo.addWalletTransfer(
+        date: DateTime(2026, 12, 5),
+        fromPaymentMethodId: bcaId,
+        toPaymentMethodId: gopayId,
+        amount: 1500000,
+      ),
+      throwsA(isA<FinanceValidationException>()),
+    );
+
+    // Pindah Rp 300.000 dari BCA -> GoPay
+    final trId = await repo.addWalletTransfer(
+      date: DateTime(2026, 12, 5),
+      fromPaymentMethodId: bcaId,
+      toPaymentMethodId: gopayId,
+      amount: 300000,
+      description: 'Top up GoPay',
+    );
+
+    var balances = await repo.getPaymentMethodBalances();
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == bcaId).realBalance,
+      700000,
+    );
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == gopayId).realBalance,
+      500000,
+    );
+
+    // Dashboard: TIDAK masuk totalExpense maupun totalIncome!
+    final summary = await repo.getDashboardSummary(
+      DashboardFilter(
+        timeMode: DashboardTimeFilterMode.monthYear,
+        startDate: DateTime(2026, 12, 1),
+        endDate: DateTime(2026, 12, 31),
+        selectedYear: 2026,
+        selectedMonth: 12,
+      ),
+    );
+    expect(summary.totalExpense, 0);
+    expect(summary.totalIncome, 0);
+    expect(summary.netCashflow, 0);
+    expect(
+      summary.recentActivities.any(
+        (a) =>
+            a.activityType == ActivityType.walletTransfer &&
+            a.description == 'Top up GoPay',
+      ),
+      isTrue,
+    );
+
+    // Rekening Koran: Debit di BCA, Kredit di GoPay
+    final bcaStmt = await repo.getMonthlyBankStatement(
+      year: 2026,
+      month: 12,
+      paymentMethodId: bcaId,
+    );
+    expect(bcaStmt.totalDebit, 300000);
+    expect(bcaStmt.closingBalance, 700000);
+
+    final gopayStmt = await repo.getMonthlyBankStatement(
+      year: 2026,
+      month: 12,
+      paymentMethodId: gopayId,
+    );
+    expect(gopayStmt.totalCredit, 300000);
+    expect(gopayStmt.closingBalance, 500000);
+
+    // Edit & Hapus mengembalikan saldo secara akurat
+    await repo.updateWalletTransfer(
+      id: trId,
+      date: DateTime(2026, 12, 5),
+      fromPaymentMethodId: bcaId,
+      toPaymentMethodId: gopayId,
+      amount: 400000,
+      description: 'Top up GoPay Revisi',
+    );
+    balances = await repo.getPaymentMethodBalances();
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == bcaId).realBalance,
+      600000,
+    );
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == gopayId).realBalance,
+      600000,
+    );
+
+    await repo.deleteWalletTransfer(trId);
+    balances = await repo.getPaymentMethodBalances();
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == bcaId).realBalance,
+      1000000,
+    );
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == gopayId).realBalance,
+      200000,
+    );
+  });
 }

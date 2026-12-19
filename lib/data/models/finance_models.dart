@@ -2,7 +2,14 @@ import '../database/app_database.dart';
 
 enum DashboardTimeFilterMode { dateRange, monthYear, yearOnly }
 
-enum ActivityType { income, expense, saving, savingWithdraw, savingTransfer }
+enum ActivityType {
+  income,
+  expense,
+  saving,
+  savingWithdraw,
+  savingTransfer,
+  walletTransfer,
+}
 
 class DashboardFilter {
   const DashboardFilter({
@@ -200,6 +207,19 @@ class SavingEntryViewItem {
   final PaymentMethod paymentMethod;
   /// Terisi jika withdraw memindahkan saldo saving ke payment method tujuan lain
   final PaymentMethod? destinationPaymentMethod;
+}
+
+/// View item untuk riwayat Pindah Saldo antar Dompet (tidak masuk pengeluaran/pemasukan).
+class WalletTransferViewItem {
+  const WalletTransferViewItem({
+    required this.transfer,
+    required this.fromMethod,
+    required this.toMethod,
+  });
+
+  final WalletTransfer transfer;
+  final PaymentMethod fromMethod;
+  final PaymentMethod toMethod;
 }
 
 class ActivityFeedItem {
@@ -431,4 +451,25 @@ class BudgetPeriodSummary {
   List<BudgetCategoryProgress> get wantsProgresses => categoryProgresses
       .where((c) => c.category.expenseSubType == 'wants')
       .toList();
+}
+
+/// Model input untuk penyimpanan banyak transaksi sekaligus (pemasukan dan/atau pengeluaran).
+class BatchTransactionInput {
+  const BatchTransactionInput({
+    required this.type,
+    required this.date,
+    required this.description,
+    required this.categoryId,
+    required this.amount,
+    required this.paymentMethodId,
+    this.savingGoalId,
+  });
+
+  final String type;
+  final DateTime date;
+  final String description;
+  final int categoryId;
+  final int amount;
+  final int paymentMethodId;
+  final int? savingGoalId;
 }
