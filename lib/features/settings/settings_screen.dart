@@ -953,8 +953,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         subtitle: Text(
                           s.tr(
-                            'Pulihkan seluruh data dari berkas cadangan .sqlite',
-                            'Restore all records from a .sqlite backup file',
+                            'Gabungkan atau timpa data dari berkas .sqlite',
+                            'Merge or replace records from a .sqlite file',
                           ),
                           style: itemSubtitleStyle,
                         ),
@@ -1462,47 +1462,187 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _restoreDb() async {
     final s = ref.read(appStringsProvider);
-    final confirm = await showDialog<bool>(
+    final selectedMode = await showDialog<RestoreDatabaseMode>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(s.tr('Pulihkan Data?', 'Restore Database?')),
-        content: Text(
-          s.tr(
-            'Data saat ini akan diganti dengan data dari file backup .sqlite yang dipilih. Pastikan Anda sudah membuat backup data saat ini bila perlu.',
-            'Current data will be replaced with the selected .sqlite backup file. Please back up your current data first if needed.',
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final isDark = theme.brightness == Brightness.dark;
+        return AlertDialog(
+          title: Text(
+            s.tr('Pilih Mode Pulihkan Data', 'Choose Restore Mode'),
+            style: const TextStyle(fontWeight: FontWeight.w800),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(s.tr('Batal', 'Cancel')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                s.tr(
+                  'Tentukan bagaimana data dari file .sqlite yang kamu pilih akan diterapkan:',
+                  'Choose how records from the selected .sqlite file should be applied:',
+                ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 14),
+              InkWell(
+                key: const Key('restore_mode_merge_btn'),
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => Navigator.pop(ctx, RestoreDatabaseMode.merge),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(
+                      alpha: isDark ? 0.16 : 0.08,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.45),
+                      width: 1.2,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.merge_type_rounded,
+                        color: isDark
+                            ? AppColors.primaryLight
+                            : AppColors.primaryDeep,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.tr(
+                                'Gabungkan Data (Tambahkan)',
+                                'Merge Data (Append)',
+                              ),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                color: isDark
+                                    ? AppColors.primaryLight
+                                    : AppColors.primaryDeep,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              s.tr(
+                                'Data lamamu tetap aman tersimpan. Dompet, transaksi, tabungan, pindah saldo & anggaran dari file .sqlite akan ditambahkan.',
+                                'Your existing data stays intact. Wallets, transactions, savings, transfers & budgets from the .sqlite file will be appended.',
+                              ),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 11.8,
+                                height: 1.35,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              InkWell(
+                key: const Key('restore_mode_replace_btn'),
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => Navigator.pop(ctx, RestoreDatabaseMode.replace),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.expense.withValues(
+                      alpha: isDark ? 0.12 : 0.05,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppColors.expense.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.swap_horiz_rounded,
+                        color: AppColors.expense,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.tr(
+                                'Timpa Semua Data (Ganti Total)',
+                                'Replace All Data',
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                color: AppColors.expense,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              s.tr(
+                                'Menghapus & mengganti seluruh data saat ini dengan isi file backup .sqlite yang dipilih.',
+                                'Replaces all current data with the selected .sqlite backup file.',
+                              ),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 11.8,
+                                height: 1.35,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(s.tr('Pilih File Backup', 'Select Backup File')),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s.tr('Batal', 'Cancel')),
+            ),
+          ],
+        );
+      },
     );
-    if (confirm != true) return;
+    if (selectedMode == null) return;
 
     setState(() => _busyBackup = true);
     try {
-      final restored = await runWithGlobalLoading(
+      final result = await runWithGlobalLoading(
         ref,
-        () => BackupService.restoreDatabase(ref),
-        message: s.tr('Memulihkan database...', 'Restoring database...'),
+        () => BackupService.restoreDatabase(ref, mode: selectedMode),
+        message: selectedMode == RestoreDatabaseMode.merge
+            ? s.tr('Menggabungkan data .sqlite...', 'Merging .sqlite data...')
+            : s.tr('Memulihkan database...', 'Restoring database...'),
       );
-      if (restored && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              s.tr(
+      if (result.restored && mounted) {
+        final msg = result.mode == RestoreDatabaseMode.merge
+            ? s.tr(
+                'Berhasil menggabungkan +${result.addedTransactions} transaksi, +${result.addedSavingEntries} tabungan & +${result.addedWalletTransfers} pindah saldo (data lama tetap aman)!',
+                'Merged +${result.addedTransactions} transactions, +${result.addedSavingEntries} savings & +${result.addedWalletTransfers} transfers (existing data preserved)!',
+              )
+            : s.tr(
                 'Database berhasil dipulihkan! Seluruh data telah diperbarui.',
                 'Database restored successfully! All data has been updated.',
-              ),
-            ),
-          ),
+              );
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
         );
       }
     } catch (e) {

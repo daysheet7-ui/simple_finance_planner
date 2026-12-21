@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database/app_database.dart';
+import 'backup_models.dart';
 import 'local_file_saver.dart';
 
 class BackupService {
@@ -12,7 +13,10 @@ class BackupService {
     );
   }
 
-  static Future<bool> restoreDatabase(WidgetRef ref) async {
+  static Future<RestoreDatabaseResult> restoreDatabase(
+    WidgetRef ref, {
+    RestoreDatabaseMode mode = RestoreDatabaseMode.replace,
+  }) async {
     throw Exception(
       'Restore file .sqlite tersedia saat dijalankan di APK Android / iOS.',
     );

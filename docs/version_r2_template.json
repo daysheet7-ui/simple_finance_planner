@@ -1,13 +1,12 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5040,
-  "latest_sub_version": "0011",
-  "release_date": "2026-12-20",
+  "latest_build_number": 5041,
+  "latest_sub_version": "0012",
+  "release_date": "2026-12-21",
   "force_update": false,
   "changelog": [
-    "Baru! Tour Aplikasi interaktif 29 langkah (Dompet, Pemasukan, Anggaran, Tabungan, Pengeluaran -> Progres Budget realtime) + animasi Selamat Datang & mini-tour fitur tambahan",
-    "Tema Aplikasi baru Ocean Mint & Neon Wave (masing-masing mode Terang & Gelap) dengan ikon & warna dinamis",
-    "Dropdown modern menempel rapi di bawah kolom (scrollable), tabel perbandingan Free vs Pro lebih bersih, tombol mata hanya menyembunyikan saldo dompet, serta tautan Grup Komunitas WhatsApp di Profil"
+    "Baru! Pilihan mode Pulihkan Data SQLite: Gabungkan Data (Tambahkan tanpa menghapus data lama & anti-duplikat) atau Timpa Semua Data",
+    "Termasuk contoh database dummy realistis Oktober–Desember 2026 siap uji & dokumen panduan landing page resmi"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {
