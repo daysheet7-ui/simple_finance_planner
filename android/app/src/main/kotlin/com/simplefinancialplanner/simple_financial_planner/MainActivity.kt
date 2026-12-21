@@ -15,6 +15,7 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -47,6 +48,8 @@ class MainActivity : FlutterActivity() {
     private var pendingWidgetAction: String? = null
     private var ignoreBottomEdgeTouchSequence: Boolean = false
     private var hasActiveFlutterTouch: Boolean = false
+    private var lastScreenshotGestureUptimeMs: Long = 0L
+    private var screenCaptureCallback: Any? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -170,6 +173,11 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // Deteksi gesture screenshot 3 jari (Xiaomi/OPPO/Vivo/Realme) atau telapak tangan
+        // agar onWindowFocusChanged(false) dari overlay screenshot TIDAK memunculkan layar hijau.
+        if (ev.pointerCount >= 3) {
+            lastScreenshotGestureUptimeMs = SystemClock.uptimeMillis()
+        }
         val action = ev.actionMasked
         if (action == MotionEvent.ACTION_DOWN) {
             val decorHeight = window?.decorView?.height ?: 0
@@ -241,7 +249,43 @@ class MainActivity : FlutterActivity() {
         super.onPause()
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Deteksi tombol screenshot fisik (Power + Volume Bawah / SysRq)
+        if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+            event.keyCode == KeyEvent.KEYCODE_SYSRQ
+        ) {
+            lastScreenshotGestureUptimeMs = SystemClock.uptimeMillis()
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun isRecentScreenshotGesture(): Boolean {
+        return (SystemClock.uptimeMillis() - lastScreenshotGestureUptimeMs) < 1800L
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            try {
+                val cb = android.app.Activity.ScreenCaptureCallback {
+                    lastScreenshotGestureUptimeMs = SystemClock.uptimeMillis()
+                    hidePrivacyShield()
+                }
+                registerScreenCaptureCallback(mainExecutor, cb)
+                screenCaptureCallback = cb
+            } catch (_: Throwable) {}
+        }
+    }
+
     override fun onStop() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            try {
+                (screenCaptureCallback as? android.app.Activity.ScreenCaptureCallback)?.let {
+                    unregisterScreenCaptureCallback(it)
+                }
+            } catch (_: Throwable) {}
+            screenCaptureCallback = null
+        }
         showPrivacyShield()
         super.onStop()
     }
@@ -252,13 +296,16 @@ class MainActivity : FlutterActivity() {
         enableHighestRefreshRate()
     }
 
-    // Jangan tampilkan privacy shield pada onWindowFocusChanged(false) karena
-    // tangkapan layar (screenshot), panel notifikasi, & dialog sistem memicu kehilangan
-    // fokus sementara. Cukup pastikan overlay disembunyikan saat fokus kembali.
+    // Tampilkan layar privasi hijau berlogo fimo by daysheet seketika saat kehilangan fokus
+    // (mis. klik tombol panah tiga / Recent Apps / pindah aplikasi), KECUALI bila baru saja
+    // terdeteksi gesture screenshot (3 jari atau Power + Volume Bawah) agar hasil SS tetap bersih!
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             hidePrivacyShield()
+        } else if (!isRecentScreenshotGesture()) {
+            cancelActiveFlutterTouchIfNeeded()
+            showPrivacyShield()
         }
     }
 
