@@ -154,6 +154,7 @@ class BudgetScreen extends ConsumerWidget {
     ];
 
     return ListView.builder(
+      key: const PageStorageKey<String>('budget_list_scroll'),
       physics: const ClampingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),

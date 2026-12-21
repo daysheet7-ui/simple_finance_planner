@@ -149,160 +149,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               : MediaQuery.paddingOf(context).bottom + 14,
         ),
         children: [
-          // Header Profil menyatu mulus dengan latar hijau Livin' (tanpa kotak pemisah kasar)
+          // Judul halaman Pengaturan rata kiri persis seperti sebelumnya
           SafeArea(
             bottom: false,
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1000),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.tr('Pengaturan', 'Settings'),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                        ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 12),
+                    child: Text(
+                      s.tr('Pengaturan', 'Settings'),
+                      textAlign: TextAlign.left,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
                       ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          GestureDetector(
-                            onTap: () => showEditProfileSheet(context, ref),
-                            child: UserAvatarWidget(
-                              profile: userProfile,
-                              size: 58,
-                              borderWidth: 2,
-                              borderColor:
-                                  Colors.white.withValues(alpha: 0.85),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 7,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      userProfile.displayName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 17.5,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    Container(
-                                      key: const Key('profile_plan_status_badge'),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: isPro
-                                            ? const Color(0xFFF59E0B)
-                                            : Colors.white.withValues(alpha: 0.22),
-                                        borderRadius: BorderRadius.circular(999),
-                                        border: Border.all(
-                                          color: isPro
-                                              ? const Color(0xFFFDE68A)
-                                              : Colors.white.withValues(alpha: 0.45),
-                                          width: 0.9,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (isPro) ...[
-                                            const Icon(
-                                              Icons.workspace_premium_rounded,
-                                              size: 11,
-                                              color: Colors.white,
-                                            ),
-                                            const SizedBox(width: 3),
-                                          ],
-                                          Text(
-                                            isPro ? 'PRO' : 'FREE',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 9.5,
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: 0.5,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${AppConfig.appName} • ${_formattedVersionLabel(s)}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.55),
-                              ),
-                              backgroundColor:
-                                  Colors.white.withValues(alpha: 0.16),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            onPressed: () =>
-                                showEditProfileSheet(context, ref),
-                            icon: const Icon(
-                              Icons.edit_rounded,
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                            label: Text(
-                              s.tr('Ubah Foto', 'Edit Photo'),
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-          // Kartu Status Paket (Free / Pro) + Tombol Upgrade to Pro
-          const SizedBox(height: 4),
+          // Kartu Profil (bentuk asli tetap utuh) menyatu di kotak putih bersama tombol Upgrade ke Pro
           sectionWrap(
             Container(
               key: const Key('settings_plan_card'),
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
               decoration: BoxDecoration(
                 gradient: isPro ? AppColors.proHeaderGradient(context) : null,
                 color: isPro
@@ -319,111 +195,155 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      if (isPro) ...[
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
-                            ),
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: const Icon(
-                            Icons.workspace_premium_rounded,
-                            color: Colors.white,
-                            size: 21,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                  InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => showEditProfileSheet(context, ref),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Stack(
+                          clipBehavior: Clip.none,
                           children: [
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 3,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  isPro
-                                      ? s.tr('Status: fimo Pro', 'Status: fimo Pro')
-                                      : s.tr('Status: Free', 'Status: Free'),
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.25,
+                            UserAvatarWidget(
+                              key: const Key('profile_avatar_edit_btn'),
+                              profile: userProfile,
+                              size: ResponsiveLayout.isSmallPhone(context)
+                                  ? 50
+                                  : 56,
+                              borderWidth: 2,
+                              borderColor: isPro
+                                  ? Colors.white.withValues(alpha: 0.85)
+                                  : theme.colorScheme.primary
+                                      .withValues(alpha: 0.35),
+                            ),
+                            Positioned(
+                              right: -2,
+                              bottom: -2,
+                              child: Container(
+                                width: 22,
+                                height: 22,
+                                decoration: BoxDecoration(
+                                  color: isPro
+                                      ? const Color(0xFFF59E0B)
+                                      : theme.colorScheme.primary,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
                                     color: isPro
                                         ? Colors.white
-                                        : theme.colorScheme.onSurface,
+                                        : (isDark
+                                            ? AppColors.darkSurface
+                                            : Colors.white),
+                                    width: 2,
                                   ),
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isPro
-                                        ? const Color(0xFFF59E0B)
-                                        : theme.colorScheme.primary
-                                            .withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    isPro
-                                        ? s.tr('AKTIF', 'ACTIVE')
-                                        : 'FREE',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.3,
-                                      color: isPro
-                                          ? Colors.white
-                                          : theme.colorScheme.primary,
-                                    ),
-                                  ),
+                                child: const Icon(
+                                  Icons.edit_rounded,
+                                  size: 11.5,
+                                  color: Colors.white,
                                 ),
-                              ],
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              isPro
-                                  ? s.tr(
-                                      'Semua fitur premium terbuka tanpa batas',
-                                      'All premium features unlocked without limits',
-                                    )
-                                  : s.tr(
-                                      'Maks. 4 dompet • 4 tabungan • 3 desain • 5 Needs & 5 Wants',
-                                      'Max 4 wallets • 4 goals • 3 designs • 5 Needs & 5 Wants',
-                                    ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                height: 1.3,
-                                color: isPro
-                                    ? Colors.white.withValues(alpha: 0.85)
-                                    : theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      userProfile.displayName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: isPro
+                                            ? Colors.white
+                                            : theme.colorScheme.onSurface,
+                                        fontSize: ResponsiveLayout.isSmallPhone(
+                                                context)
+                                            ? 15.5
+                                            : 17,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    key: const Key('profile_plan_status_badge'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isPro
+                                          ? const Color(0xFFF59E0B)
+                                          : theme.colorScheme.primary
+                                              .withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: isPro
+                                            ? const Color(0xFFFDE68A)
+                                            : theme.colorScheme.primary
+                                                .withValues(alpha: 0.35),
+                                        width: 0.9,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (isPro) ...[
+                                          const Icon(
+                                            Icons.workspace_premium_rounded,
+                                            size: 11,
+                                            color: Colors.white,
+                                          ),
+                                          const SizedBox(width: 3),
+                                        ],
+                                        Text(
+                                          isPro ? 'PRO' : 'FREE',
+                                          style: TextStyle(
+                                            color: isPro
+                                                ? Colors.white
+                                                : theme.colorScheme.primary,
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${AppConfig.appName} • ${_formattedVersionLabel(s)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: isPro
+                                      ? Colors.white70
+                                      : theme.colorScheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 11),
+                  const SizedBox(height: 12),
                   if (!isPro)
                     FilledButton.icon(
                       key: const Key('settings_upgrade_pro_btn'),
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
-                          vertical: 10,
+                          vertical: 11,
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -452,7 +372,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
-                          vertical: 9,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       onPressed: () => showProUpgradeSheet(context, ref),

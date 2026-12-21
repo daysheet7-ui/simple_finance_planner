@@ -1,12 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5041,
-  "latest_sub_version": "0012",
+  "latest_build_number": 5042,
+  "latest_sub_version": "0013",
   "release_date": "2026-12-21",
   "force_update": false,
   "changelog": [
-    "Baru! Pilihan mode Pulihkan Data SQLite: Gabungkan Data (Tambahkan tanpa menghapus data lama & anti-duplikat) atau Timpa Semua Data",
-    "Termasuk contoh database dummy realistis Oktober–Desember 2026 siap uji & dokumen panduan landing page resmi"
+    "Kartu Profil & tombol Upgrade ke Pro kini menyatu lebih bersih di satu kotak putih dengan ikon pensil langsung di lingkaran foto profil",
+    "Perbaikan bug scroll & salah sentuh saat berpindah aplikasi di mode navigasi layar penuh maupun tombol 3 navigasi Android",
+    "Tombol Back dari tab Profil, Anggaran, atau Aktivitas kini kembali ke Beranda terlebih dahulu, lalu muncul konfirmasi 'Ketuk 2 kali untuk keluar aplikasi'"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

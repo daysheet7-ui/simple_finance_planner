@@ -170,8 +170,8 @@ void main() {
       findsOneWidget,
     );
 
-    // Buka Edit Profil & pilih salah satu dari 3 avatar cepat
-    await tester.tap(find.text('Ubah Foto'));
+    // Buka Edit Profil lewat lingkaran avatar berikon pensil (tanpa tombol Ubah Foto)
+    await tester.tap(find.byKey(const Key('profile_avatar_edit_btn')));
     await tester.pumpAndSettle();
     expect(find.text('Pilihan Cepat Avatar'), findsOneWidget);
     expect(find.text('Kasual'), findsOneWidget);
@@ -1376,7 +1376,7 @@ void main() {
     expect(find.text('Pengeluaran Terboros'), findsNothing);
     expect(find.text('Pendapatan Terbesar'), findsNothing);
 
-    // 2. Tab Profil: tampil status FREE & tombol Upgrade Pro
+    // 2. Tab Profil: profil menyatu di dalam kotak putih bersama badge FREE & tombol Upgrade Pro
     await tester.tap(find.descendant(
       of: find.byType(ModernBottomNavBar),
       matching: find.text('Profil'),
@@ -1384,8 +1384,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('profile_plan_status_badge')), findsOneWidget);
     expect(find.byKey(const Key('settings_plan_card')), findsOneWidget);
-    expect(find.text('Status: Free'), findsOneWidget);
-    expect(find.byKey(const Key('settings_upgrade_pro_btn')), findsOneWidget);
+    expect(find.text('Status: Free'), findsNothing);
+    expect(find.textContaining('Maks. 4 dompet'), findsNothing);
+    expect(find.text('Ubah Foto'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('settings_plan_card')),
+        matching: find.byKey(const Key('profile_avatar_edit_btn')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('settings_plan_card')),
+        matching: find.byKey(const Key('settings_upgrade_pro_btn')),
+      ),
+      findsOneWidget,
+    );
 
     Future<void> dismissProSheet() async {
       await tester.ensureVisible(find.text('Nanti Saja'));
@@ -1401,7 +1416,7 @@ void main() {
     await dismissProSheet();
 
     // 3. Edit Profil pada Free: upload foto galeri terkunci -> buka Upgrade Pro
-    await tester.tap(find.text('Ubah Foto'));
+    await tester.tap(find.byKey(const Key('profile_avatar_edit_btn')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('profile_gallery_upload_btn')));
     await tester.pumpAndSettle();
@@ -1531,7 +1546,14 @@ void main() {
       matching: find.text('Profil'),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Status: fimo Pro'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('profile_plan_status_badge')),
+        matching: find.text('PRO'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Lihat Detail Paket Pro'), findsOneWidget);
 
     final settingsScrollable = find
         .descendant(
@@ -2625,5 +2647,73 @@ void main() {
       find.byKey(const Key('app_tour_step_card_mini_statement_guide')),
       findsNothing,
     );
+  });
+
+  testWidgets(
+      'Back button from Profil, Anggaran, & Aktivitas returns to Beranda; Back on Beranda shows double-back exit warning',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Pindah ke Profil -> tekan Back -> wajib kembali ke Beranda!
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings_plan_card')), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Dompet'), findsOneWidget);
+
+    // Pindah ke Anggaran -> tekan Back -> kembali ke Beranda!
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Anggaran'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Dompet'), findsOneWidget);
+
+    // Pindah ke Aktivitas -> tekan Back -> kembali ke Beranda!
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Aktivitas'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Dompet'), findsOneWidget);
+
+    // Di Beranda tekan Back 1x -> muncul warning "Ketuk 2 kali untuk keluar aplikasi"
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('double_back_exit_snackbar')), findsOneWidget);
+    expect(find.text('Ketuk 2 kali untuk keluar aplikasi'), findsOneWidget);
   });
 }

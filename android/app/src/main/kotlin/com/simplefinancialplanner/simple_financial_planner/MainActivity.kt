@@ -12,10 +12,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.ImageView
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -40,6 +43,8 @@ class MainActivity : FlutterActivity() {
     private var privacyShieldView: ImageView? = null
     private var homeWidgetChannel: MethodChannel? = null
     private var pendingWidgetAction: String? = null
+    private var ignoreBottomEdgeTouchSequence: Boolean = false
+    private var hasActiveFlutterTouch: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +112,82 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun computeBottomSystemEdgeGuardPx(): Int {
+        val density = resources.displayMetrics.density
+        var gestureBottom = 0
+        var navBarBottom = 0
+        try {
+            val insets = window?.decorView?.rootWindowInsets
+            if (insets != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    gestureBottom = insets.getInsets(WindowInsets.Type.systemGestures()).bottom
+                    navBarBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                } else {
+                    @Suppress("DEPRECATION")
+                    navBarBottom = insets.systemWindowInsetBottom
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        @Suppress("DEPRECATION")
+                        gestureBottom = insets.systemGestureInsets.bottom
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            // Aman fallback ke guard standar 20dp
+        }
+        val baseInset = maxOf(gestureBottom, navBarBottom)
+        return if (baseInset > 0) {
+            baseInset + (6f * density).toInt()
+        } else {
+            (20f * density).toInt()
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val action = ev.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            val decorHeight = window?.decorView?.height ?: 0
+            val guardPx = computeBottomSystemEdgeGuardPx()
+            if (decorHeight > 0 && ev.y >= (decorHeight - guardPx)) {
+                // Sentuhan dimulai tepat di zona tepi navigasi sistem (gesture swipe-up Recent Apps
+                // atau tombol 3 navigasi Android) -> cegah ListView / bottom bar ikut ter-scroll.
+                ignoreBottomEdgeTouchSequence = true
+                hasActiveFlutterTouch = false
+                return false
+            }
+            ignoreBottomEdgeTouchSequence = false
+            hasActiveFlutterTouch = true
+        } else if (ignoreBottomEdgeTouchSequence) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                ignoreBottomEdgeTouchSequence = false
+            }
+            return false
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            hasActiveFlutterTouch = false
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun cancelActiveFlutterTouchIfNeeded() {
+        if (!hasActiveFlutterTouch) return
+        hasActiveFlutterTouch = false
+        ignoreBottomEdgeTouchSequence = false
+        try {
+            val now = SystemClock.uptimeMillis()
+            val cancelEvent = MotionEvent.obtain(
+                now,
+                now,
+                MotionEvent.ACTION_CANCEL,
+                0f,
+                0f,
+                0
+            )
+            super.dispatchTouchEvent(cancelEvent)
+            cancelEvent.recycle()
+        } catch (_: Throwable) {
+            // Aman diabaikan
+        }
+    }
+
     // Dipanggil Android 10+ (API 29+) TEPAT saat pengguna berpindah ke Recent Apps / aplikasi lain,
     // tetapi TIDAK pernah terpanggil saat mengambil screenshot (karena screenshot bukan Activity).
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
@@ -114,18 +195,21 @@ class MainActivity : FlutterActivity() {
         if (isTopResumedActivity) {
             hidePrivacyShield()
         } else {
+            cancelActiveFlutterTouchIfNeeded()
             showPrivacyShield()
         }
     }
 
-    // Dipanggil Android TEPAT saat user menekan tombol Home (sebelum onPause),
-    // agar overlay hijau fimo by daysheet langsung digambar sebelum sistem mengambil thumbnail.
+    // Dipanggil Android TEPAT saat user menekan tombol Home / Recent Apps (sebelum onPause),
+    // agar sentuhan drag dibatalkan bersih & overlay hijau fimo by daysheet langsung digambar.
     override fun onUserLeaveHint() {
+        cancelActiveFlutterTouchIfNeeded()
         showPrivacyShield()
         super.onUserLeaveHint()
     }
 
     override fun onPause() {
+        cancelActiveFlutterTouchIfNeeded()
         showPrivacyShield()
         super.onPause()
     }

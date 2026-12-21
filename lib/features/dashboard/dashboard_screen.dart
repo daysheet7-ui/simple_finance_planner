@@ -301,6 +301,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: RefreshIndicator(
           onRefresh: () async => notifyDataChanged(ref, silent: true),
           child: ListView.builder(
+            key: const PageStorageKey<String>('dashboard_list_scroll'),
             physics: const ClampingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),

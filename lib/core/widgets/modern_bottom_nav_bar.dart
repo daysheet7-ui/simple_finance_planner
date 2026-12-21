@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -141,9 +143,12 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
     final alignX = count > 1 ? -1.0 + (2.0 * displayIndex / (count - 1)) : 0.0;
 
     final sysBottom = MediaQuery.paddingOf(context).bottom;
-    // Angkat kapsul bersih di atas garis gesture bar sistem (+8dp) agar tidak
-    // menimpa home indicator & tidak kepencet saat swipe-up ke Recent Apps.
-    final bottomInset = sysBottom > 0 ? (sysBottom + 8.0) : 14.0;
+    final gestureBottom = MediaQuery.systemGestureInsetsOf(context).bottom;
+    final effectiveBottom = math.max(sysBottom, gestureBottom);
+    // Angkat kapsul bersih di atas area gesture bar / tombol navigasi sistem (+10dp,
+    // minimal 22dp saat hint gesture disembunyikan OEM seperti Samsung) agar tidak
+    // pernah kepencet atau ikut ter-scroll saat berpindah ke Recent Apps.
+    final bottomInset = effectiveBottom > 0 ? (effectiveBottom + 10.0) : 22.0;
 
     return RepaintBoundary(
       child: Padding(

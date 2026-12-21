@@ -529,6 +529,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 visibleTransfers.length));
 
     return ListView.builder(
+      key: const PageStorageKey<String>('transactions_list_scroll'),
       physics: const ClampingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),

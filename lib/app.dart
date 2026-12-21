@@ -144,6 +144,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
   bool _precachedAssets = false;
   DateTime? _lastProRevalidateAt;
   bool _revalidatingPro = false;
+  DateTime? _lastBackPressAt;
 
   static const _screens = [
     DashboardScreen(),
@@ -522,6 +523,60 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     );
   }
 
+  void _handleRootBackPressed() {
+    if (_showSplash || !ref.read(onboardingCompletedProvider)) return;
+    if (ref.read(appTourProvider).isVisible) return;
+
+    final currentTab = ref.read(selectedNavIndexProvider);
+    if (currentTab != 0) {
+      // Dari Aktivitas (1), Anggaran (2), atau Profil (3) -> kembali dulu ke Beranda (0)
+      _lastBackPressAt = null;
+      ref.read(selectedNavIndexProvider.notifier).state = 0;
+      return;
+    }
+
+    // Sudah di Beranda (0): ketuk 2x dalam 2 detik untuk keluar aplikasi
+    final now = DateTime.now();
+    if (_lastBackPressAt != null &&
+        now.difference(_lastBackPressAt!) < const Duration(seconds: 2)) {
+      _lastBackPressAt = null;
+      SystemNavigator.pop();
+      return;
+    }
+
+    _lastBackPressAt = now;
+    final s = ref.read(appStringsProvider);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.clearSnackBars();
+    messenger?.showSnackBar(
+      SnackBar(
+        key: const Key('double_back_exit_snackbar'),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.fromLTRB(
+          24,
+          0,
+          24,
+          MediaQuery.paddingOf(context).bottom + 92,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+        content: Text(
+          s.tr(
+            'Ketuk 2 kali untuk keluar aplikasi',
+            'Press back again to exit app',
+          ),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final onboardingDone = ref.watch(onboardingCompletedProvider);
@@ -759,51 +814,58 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
       );
     }
 
-    return Stack(
-      children: [
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 340),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          child: onboardingDone
-              ? KeyedSubtree(
-                  key: const ValueKey<String>('main_navigation_shell_body'),
-                  child: shell,
-                )
-              : OnboardingScreen(
-                  key: const ValueKey<String>('first_launch_onboarding'),
-                  isActive: !_showSplash,
-                  onCompleted: () {
-                    unawaited(
-                      ref
-                          .read(appTourProvider.notifier)
-                          .offerAfterOnboarding(),
-                    );
-                  },
-                ),
-        ),
-        if (onboardingDone)
-          Positioned.fill(
-            child: FimoActionPulseToast(
-              controller: _syncPulseCtrl,
-              message: actionFeedback?.message ??
-                  s.tr('Data berhasil diperbarui', 'Data updated'),
-              type: actionFeedback?.type ?? ActionFeedbackType.success,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleRootBackPressed();
+      },
+      child: Stack(
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 340),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: onboardingDone
+                ? KeyedSubtree(
+                    key: const ValueKey<String>('main_navigation_shell_body'),
+                    child: shell,
+                  )
+                : OnboardingScreen(
+                    key: const ValueKey<String>('first_launch_onboarding'),
+                    isActive: !_showSplash,
+                    onCompleted: () {
+                      unawaited(
+                        ref
+                            .read(appTourProvider.notifier)
+                            .offerAfterOnboarding(),
+                      );
+                    },
+                  ),
+          ),
+          if (onboardingDone)
+            Positioned.fill(
+              child: FimoActionPulseToast(
+                controller: _syncPulseCtrl,
+                message: actionFeedback?.message ??
+                    s.tr('Data berhasil diperbarui', 'Data updated'),
+                type: actionFeedback?.type ?? ActionFeedbackType.success,
+              ),
             ),
-          ),
-        if (globalLoadingMsg != null)
-          Positioned.fill(
-            child: FimoLoadingOverlay(message: globalLoadingMsg),
-          ),
-        if (_showSplash)
-          Positioned.fill(
-            child: FimoSplashOverlay(
-              onFinished: () {
-                if (mounted) setState(() => _showSplash = false);
-              },
+          if (globalLoadingMsg != null)
+            Positioned.fill(
+              child: FimoLoadingOverlay(message: globalLoadingMsg),
             ),
-          ),
-      ],
+          if (_showSplash)
+            Positioned.fill(
+              child: FimoSplashOverlay(
+                onFinished: () {
+                  if (mounted) setState(() => _showSplash = false);
+                },
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
