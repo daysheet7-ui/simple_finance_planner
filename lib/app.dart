@@ -137,8 +137,13 @@ class MainNavigationShell extends ConsumerStatefulWidget {
 
 class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  static const _privacyChannel = MethodChannel(
+    'com.simplefinancialplanner.app/privacy_shield',
+  );
+
   bool _dismissedUpdateBanner = false;
   late bool _showSplash = widget.showSplash;
+  bool _showPrivacyShield = false;
   final Set<int> _activatedTabs = {0};
   late final AnimationController _syncPulseCtrl;
   bool _precachedAssets = false;
@@ -152,6 +157,15 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     BudgetScreen(),
     SettingsScreen(),
   ];
+
+  void _setPrivacyShield(bool visible) {
+    if (!mounted || _showPrivacyShield == visible) return;
+    setState(() => _showPrivacyShield = visible);
+    if (visible) {
+      // Paksa Flutter langsung commit frame hijau ke SurfaceView sebelum OS membekukan frame
+      WidgetsBinding.instance.scheduleForcedFrame();
+    }
+  }
 
   @override
   void initState() {
@@ -171,6 +185,12 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     _clearLegacyBudgetMemoryOnce();
     // Daftarkan handler aksi cepat Android Home Screen Widget (+ Masuk / - Keluar / Tabungan)
     HomeWidgetService.setActionHandler(_handleHomeWidgetAction);
+    // Terima sinyal layar privasi Recent Apps dari MainActivity (onTopResumedActivityChanged / onUserLeaveHint / onPause)
+    _privacyChannel.setMethodCallHandler((call) async {
+      if (call.method == 'setShield') {
+        _setPrivacyShield(call.arguments == true);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _syncHomeWidgets();
@@ -262,7 +282,13 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    if (state == AppLifecycleState.resumed) {
+    // Hanya tampilkan layar privasi hijau saat benar-benar pindah aplikasi (hidden/paused),
+    // JANGAN pada inactive agar tangkapan layar (screenshot) & panel notifikasi tetap normal.
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _setPrivacyShield(true);
+    } else if (state == AppLifecycleState.resumed) {
+      _setPrivacyShield(false);
       unawaited(_revalidateProLicenseInBackground());
     }
   }
@@ -328,6 +354,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     HomeWidgetService.setActionHandler(null);
+    _privacyChannel.setMethodCallHandler(null);
     _syncPulseCtrl.dispose();
     super.dispose();
   }
@@ -857,6 +884,39 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
                 onFinished: () {
                   if (mounted) setState(() => _showSplash = false);
                 },
+              ),
+            ),
+          if (_showPrivacyShield)
+            Positioned.fill(
+              key: const Key('fimo_recents_privacy_shield'),
+              child: IgnorePointer(
+                child: Semantics(
+                  label: 'fimo privacy shield',
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xFF14AB80),
+                          Color(0xFF3FC09A),
+                          Color(0xFF76D9BA),
+                        ],
+                      ),
+                    ),
+                    child: Center(
+                      child: Image.asset(
+                        'assets/images/fimo_logotype.png',
+                        width: (MediaQuery.sizeOf(context).width * 0.56)
+                            .clamp(160.0, 300.0),
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                        isAntiAlias: true,
+                        gaplessPlayback: true,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
         ],

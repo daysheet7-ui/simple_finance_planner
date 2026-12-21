@@ -36,12 +36,14 @@ class MainActivity : FlutterActivity() {
         private const val INSTALLER_CHANNEL = "com.simplefinancialplanner.app/apk_installer"
         private const val STORAGE_CHANNEL = "com.simplefinancialplanner.app/local_storage"
         private const val HOME_WIDGET_CHANNEL = "com.simplefinancialplanner.app/home_widget"
+        private const val PRIVACY_CHANNEL = "com.simplefinancialplanner.app/privacy_shield"
         private const val DOWNLOAD_NOTIF_CHANNEL_ID = "fimo_download_complete"
         private const val REQ_POST_NOTIFICATIONS = 9042
     }
 
     private var privacyShieldView: ImageView? = null
     private var homeWidgetChannel: MethodChannel? = null
+    private var privacyChannel: MethodChannel? = null
     private var pendingWidgetAction: String? = null
     private var ignoreBottomEdgeTouchSequence: Boolean = false
     private var hasActiveFlutterTouch: Boolean = false
@@ -111,6 +113,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun showPrivacyShield() {
+        try {
+            privacyChannel?.invokeMethod("setShield", true)
+        } catch (_: Throwable) {}
         privacyShieldView?.let { shield ->
             if (shield.visibility != View.VISIBLE) {
                 shield.visibility = View.VISIBLE
@@ -124,6 +129,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun hidePrivacyShield() {
+        try {
+            privacyChannel?.invokeMethod("setShield", false)
+        } catch (_: Throwable) {}
         privacyShieldView?.let { shield ->
             if (shield.alpha > 0f) {
                 shield.alpha = 0f
@@ -256,6 +264,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        privacyChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            PRIVACY_CHANNEL
+        )
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             INSTALLER_CHANNEL

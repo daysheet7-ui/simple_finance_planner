@@ -1,12 +1,11 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5044,
-  "latest_sub_version": "0015",
+  "latest_build_number": 5045,
+  "latest_sub_version": "0016",
   "release_date": "2026-12-21",
   "force_update": false,
   "changelog": [
-    "Layar privasi hijau berlogo fimo by daysheet kembali tampil penuh & instan saat pindah aplikasi (tidak lagi kotak putih polos, tetap bisa screenshot biasa)",
-    "Posisi pesan 'Ketuk 2 kali untuk keluar aplikasi' diturunkan agar duduk rapi tepat di atas navigasi bawah"
+    "Layar privasi hijau berlogo fimo by daysheet kini digambar langsung di kanvas Flutter + sinyal native saat pindah aplikasi (Recent Apps / tombol panah tiga), tampil instan tanpa mengganggu screenshot biasa"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

@@ -2715,5 +2715,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('double_back_exit_snackbar')), findsOneWidget);
     expect(find.text('Ketuk 2 kali untuk keluar aplikasi'), findsOneWidget);
+
+    // Cek layar privasi hijau Recent Apps:
+    // - inactive (screenshot / panel notif) -> TIDAK muncul
+    // - hidden (pindah aplikasi / Recent Apps, sebelum paused membekukan frame) -> MUNCUL layar hijau fimo by daysheet
+    // - resumed (balik ke apk) -> langsung hilang lagi
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.byKey(const Key('fimo_recents_privacy_shield')), findsNothing);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump();
+    expect(
+      find.byKey(const Key('fimo_recents_privacy_shield')),
+      findsOneWidget,
+    );
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.byKey(const Key('fimo_recents_privacy_shield')), findsNothing);
   });
 }
