@@ -48,6 +48,11 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android 13+ (API 33+): ganti thumbnail Recent Apps otomatis dengan windowBackground
+        // hijau fimo by daysheet (@drawable/recents_privacy_background) TANPA memblokir screenshot!
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
         captureWidgetAction(intent)
         enableHighestRefreshRate()
         setupPrivacyShieldOverlay()
@@ -212,6 +217,11 @@ class MainActivity : FlutterActivity() {
         cancelActiveFlutterTouchIfNeeded()
         showPrivacyShield()
         super.onPause()
+    }
+
+    override fun onStop() {
+        showPrivacyShield()
+        super.onStop()
     }
 
     override fun onResume() {
