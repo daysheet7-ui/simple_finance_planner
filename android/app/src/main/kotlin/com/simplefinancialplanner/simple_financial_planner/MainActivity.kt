@@ -48,11 +48,6 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Android 13+ (API 33+): ganti thumbnail Recent Apps otomatis dengan windowBackground
-        // hijau fimo by daysheet (@drawable/recents_privacy_background) TANPA memblokir screenshot!
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            setRecentsScreenshotEnabled(false)
-        }
         captureWidgetAction(intent)
         enableHighestRefreshRate()
         setupPrivacyShieldOverlay()
@@ -81,18 +76,34 @@ class MainActivity : FlutterActivity() {
         try {
             val shield = ImageView(this).apply {
                 setBackgroundResource(R.drawable.recents_privacy_background)
-                visibility = View.GONE
+                // Biarkan VISIBLE dengan alpha = 0f agar layout & bitmap sudah siap di GPU
+                // sejak awal -> saat pindah aplikasi, flip alpha = 1f terjadi instan (<1ms)
+                // tanpa delay measure/layout dan tanpa layar putih polos setRecentsScreenshotEnabled.
+                visibility = View.VISIBLE
+                alpha = 0f
                 elevation = 10000f
                 isClickable = false
                 isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            addContentView(
-                shield,
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
+            val decor = window?.decorView as? ViewGroup
+            if (decor != null) {
+                decor.addView(
+                    shield,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
                 )
-            )
+            } else {
+                addContentView(
+                    shield,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
             privacyShieldView = shield
         } catch (_: Throwable) {
             // Aman diabaikan bila resource tidak termuat pada perangkat tertentu
@@ -103,7 +114,10 @@ class MainActivity : FlutterActivity() {
         privacyShieldView?.let { shield ->
             if (shield.visibility != View.VISIBLE) {
                 shield.visibility = View.VISIBLE
+            }
+            if (shield.alpha < 1f) {
                 shield.bringToFront()
+                shield.alpha = 1f
                 shield.invalidate()
             }
         }
@@ -111,8 +125,8 @@ class MainActivity : FlutterActivity() {
 
     private fun hidePrivacyShield() {
         privacyShieldView?.let { shield ->
-            if (shield.visibility != View.GONE) {
-                shield.visibility = View.GONE
+            if (shield.alpha > 0f) {
+                shield.alpha = 0f
             }
         }
     }

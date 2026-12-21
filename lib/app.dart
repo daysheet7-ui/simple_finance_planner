@@ -553,12 +553,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
         key: const Key('double_back_exit_snackbar'),
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.fromLTRB(
-          24,
-          0,
-          24,
-          MediaQuery.paddingOf(context).bottom + 92,
-        ),
+        margin: const EdgeInsets.fromLTRB(28, 0, 28, 12),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
