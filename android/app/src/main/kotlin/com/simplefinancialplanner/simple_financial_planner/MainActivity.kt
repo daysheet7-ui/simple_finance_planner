@@ -263,6 +263,22 @@ class MainActivity : FlutterActivity() {
         return (SystemClock.uptimeMillis() - lastScreenshotGestureUptimeMs) < 1800L
     }
 
+    private fun isKeyboardVisible(): Boolean {
+        return try {
+            val insets = window?.decorView?.rootWindowInsets ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.isVisible(WindowInsets.Type.ime())
+            } else {
+                val decorHeight = window?.decorView?.height ?: 0
+                @Suppress("DEPRECATION")
+                val bottomInset = insets.systemWindowInsetBottom
+                decorHeight > 0 && bottomInset > (decorHeight * 0.15f)
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -297,13 +313,14 @@ class MainActivity : FlutterActivity() {
     }
 
     // Tampilkan layar privasi hijau berlogo fimo by daysheet seketika saat kehilangan fokus
-    // (mis. klik tombol panah tiga / Recent Apps / pindah aplikasi), KECUALI bila baru saja
-    // terdeteksi gesture screenshot (3 jari atau Power + Volume Bawah) agar hasil SS tetap bersih!
+    // (mis. klik tombol panah tiga / Recent Apps / pindah aplikasi), KECUALI bila:
+    // 1) baru saja terdeteksi gesture screenshot (3 jari / Power + Volume Bawah), ATAU
+    // 2) keyboard (IME) sedang terbuka (popup Autofill email / clipboard / pemilih teks).
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             hidePrivacyShield()
-        } else if (!isRecentScreenshotGesture()) {
+        } else if (!isRecentScreenshotGesture() && !isKeyboardVisible()) {
             cancelActiveFlutterTouchIfNeeded()
             showPrivacyShield()
         }
