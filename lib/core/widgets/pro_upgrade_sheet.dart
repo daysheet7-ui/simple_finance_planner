@@ -365,11 +365,17 @@ class _ProUpgradeSheetContentState
     final license = ref.watch(proLicenseRecordProvider);
     final s = ref.watch(appStringsProvider);
     final configAsync = ref.watch(proPricingConfigProvider);
+    final bool isWaitingServerPrice =
+        configAsync.isLoading && configAsync.valueOrNull == null;
     final config = configAsync.valueOrNull ?? ProPricingConfig.fallback();
     final methodsAsync = ref.watch(proPaymentMethodsProvider);
+    final bool isWaitingMethods =
+        methodsAsync.isLoading && methodsAsync.valueOrNull == null;
     final methods = methodsAsync.valueOrNull ?? ProPaymentMethodOption.defaults;
 
-    _syncFlashSaleTimer(config, isPro);
+    if (!isWaitingServerPrice) {
+      _syncFlashSaleTimer(config, isPro);
+    }
 
     if (methods.isNotEmpty &&
         (!_userPickedMethod ||
@@ -512,7 +518,7 @@ class _ProUpgradeSheetContentState
                           ],
                         ),
                       ),
-                      if (!isPro && discountPct != null)
+                      if (!isPro && !isWaitingServerPrice && discountPct != null)
                         Container(
                           key: const Key('pro_discount_badge'),
                           padding: const EdgeInsets.symmetric(
@@ -536,6 +542,7 @@ class _ProUpgradeSheetContentState
                           ),
                         )
                       else if (!isPro &&
+                          !isWaitingServerPrice &&
                           config.promoBadge != null &&
                           config.promoBadge!.isNotEmpty)
                         Container(
@@ -729,8 +736,11 @@ class _ProUpgradeSheetContentState
                       strikePrice: strikePrice,
                       promoNote: config.promoNote,
                       isLoading: configAsync.isLoading,
+                      hidePriceWhileLoading: isWaitingServerPrice,
                     ),
-                    if (isFlashSaleRunning && flashRemaining != null) ...[
+                    if (!isWaitingServerPrice &&
+                        isFlashSaleRunning &&
+                        flashRemaining != null) ...[
                       const SizedBox(height: 10),
                       _FlashSaleCountdownBanner(
                         key: const Key('pro_flash_sale_banner'),
@@ -867,49 +877,79 @@ class _ProUpgradeSheetContentState
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: methods.take(8).map((m) {
-                        final selected = m.code == _selectedMethodCode;
-                        final icon = m.paymentFlow == 'qr'
-                            ? Icons.qr_code_2_rounded
-                            : (m.paymentFlow == 'va_number'
-                                ? Icons.account_balance_rounded
-                                : Icons.account_balance_wallet_outlined);
-                        return ChoiceChip(
-                          key: Key('pro_method_chip_${m.code}'),
-                          selected: selected,
-                          visualDensity: VisualDensity.compact,
-                          avatar: Icon(
-                            icon,
-                            size: 15,
-                            color: selected
-                                ? Colors.white
-                                : theme.colorScheme.primary,
-                          ),
-                          label: Text(
-                            m.name,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: selected ? Colors.white : null,
+                    if (isWaitingMethods)
+                      Padding(
+                        key: const Key('pro_methods_loading_row'),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.cloud_sync_outlined,
+                              size: 16,
+                              color: theme.colorScheme.primary,
                             ),
-                          ),
-                          selectedColor: AppColors.primary,
-                          onSelected: (_) {
-                            setState(() {
-                              _userPickedMethod = true;
-                              _selectedMethodCode = m.code;
-                            });
-                          },
-                        );
-                      }).toList(),
-                    ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                s.tr(
+                                  'Memuat metode pembayaran...',
+                                  'Loading payment methods...',
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: methods.take(8).map((m) {
+                          final selected = m.code == _selectedMethodCode;
+                          final icon = m.paymentFlow == 'qr'
+                              ? Icons.qr_code_2_rounded
+                              : (m.paymentFlow == 'va_number'
+                                  ? Icons.account_balance_rounded
+                                  : Icons.account_balance_wallet_outlined);
+                          return ChoiceChip(
+                            key: Key('pro_method_chip_${m.code}'),
+                            selected: selected,
+                            visualDensity: VisualDensity.compact,
+                            avatar: Icon(
+                              icon,
+                              size: 15,
+                              color: selected
+                                  ? Colors.white
+                                  : theme.colorScheme.primary,
+                            ),
+                            label: Text(
+                              m.name,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: selected ? Colors.white : null,
+                              ),
+                            ),
+                            selectedColor: AppColors.primary,
+                            onSelected: (_) {
+                              setState(() {
+                                _userPickedMethod = true;
+                                _selectedMethodCode = m.code;
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
                     const SizedBox(height: 12),
                     FilledButton.icon(
                       key: const Key('pro_upgrade_cta_btn'),
-                      onPressed: _startingCheckout
+                      onPressed: (_startingCheckout || isWaitingServerPrice)
                           ? null
                           : () => _startCheckout(config),
                       icon: _startingCheckout
@@ -922,18 +962,23 @@ class _ProUpgradeSheetContentState
                               ),
                             )
                           : Icon(
-                              (activeMethod?.paymentFlow == 'qr')
-                                  ? Icons.qr_code_2_rounded
-                                  : Icons.workspace_premium_rounded,
+                              isWaitingServerPrice
+                                  ? Icons.cloud_sync_outlined
+                                  : ((activeMethod?.paymentFlow == 'qr')
+                                      ? Icons.qr_code_2_rounded
+                                      : Icons.workspace_premium_rounded),
                               size: 19,
                             ),
                       label: Text(
-                        _startingCheckout
-                            ? s.tr('Membuat Pembayaran...', 'Creating Payment...')
-                            : s.tr(
-                                'Bayar Sekarang (${Formatters.rupiah(effectivePrice)})',
-                                'Pay Now (${Formatters.rupiah(effectivePrice)})',
-                              ),
+                        isWaitingServerPrice
+                            ? s.tr('Memuat Harga...', 'Loading Price...')
+                            : (_startingCheckout
+                                ? s.tr('Membuat Pembayaran...',
+                                    'Creating Payment...')
+                                : s.tr(
+                                    'Bayar Sekarang (${Formatters.rupiah(effectivePrice)})',
+                                    'Pay Now (${Formatters.rupiah(effectivePrice)})',
+                                  )),
                       ),
                     ),
                   ],
@@ -1655,12 +1700,14 @@ class _ProPricingHighlightBox extends ConsumerWidget {
     required this.strikePrice,
     required this.promoNote,
     required this.isLoading,
+    this.hidePriceWhileLoading = false,
   });
 
   final int effectivePrice;
   final int? strikePrice;
   final String? promoNote;
   final bool isLoading;
+  final bool hidePriceWhileLoading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1678,48 +1725,81 @@ class _ProPricingHighlightBox extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      Formatters.rupiah(effectivePrice),
-                      key: const Key('pro_effective_price_text'),
+          if (hidePriceWhileLoading)
+            Padding(
+              key: const Key('pro_price_loading_indicator'),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.cloud_sync_outlined,
+                    size: 18,
+                    color: Colors.white.withValues(alpha: 0.9),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      s.tr(
+                        'Memuat harga paket Pro...',
+                        'Loading Pro pricing...',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.4,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    if (strikePrice != null && strikePrice! > effectivePrice) ...[
-                      const SizedBox(height: 1),
+                  ),
+                ],
+              ),
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        Formatters.rupiah(strikePrice!),
-                        key: const Key('pro_strike_price_text'),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.72),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          decoration: TextDecoration.lineThrough,
-                          decorationThickness: 1.8,
-                          decorationColor: Colors.white.withValues(alpha: 0.8),
+                        Formatters.rupiah(effectivePrice),
+                        key: const Key('pro_effective_price_text'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.4,
                         ),
                       ),
+                      if (strikePrice != null &&
+                          strikePrice! > effectivePrice) ...[
+                        const SizedBox(height: 1),
+                        Text(
+                          Formatters.rupiah(strikePrice!),
+                          key: const Key('pro_strike_price_text'),
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.72),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            decoration: TextDecoration.lineThrough,
+                            decorationThickness: 1.8,
+                            decorationColor:
+                                Colors.white.withValues(alpha: 0.8),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              if (isLoading)
-                Icon(
-                  Icons.cloud_sync_outlined,
-                  size: 15,
-                  color: Colors.white.withValues(alpha: 0.72),
-                ),
-            ],
-          ),
+                if (isLoading)
+                  Icon(
+                    Icons.cloud_sync_outlined,
+                    size: 15,
+                    color: Colors.white.withValues(alpha: 0.72),
+                  ),
+              ],
+            ),
           const SizedBox(height: 4),
           Text(
             promoNote?.isNotEmpty == true

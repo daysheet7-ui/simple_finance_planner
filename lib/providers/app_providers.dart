@@ -278,6 +278,47 @@ final autoDetectedLowEndProvider = FutureProvider<bool>((ref) async {
   return DevicePerformanceDetector.detectIsLowEndDevice();
 });
 
+/// Posisi ketinggian menubar bawah (adaptif di semua dimensi layar HP + bisa diatur user).
+enum AppNavBarPosition {
+  low(extraBottomOffset: 0.0),
+  standard(extraBottomOffset: 10.0),
+  high(extraBottomOffset: 24.0);
+
+  const AppNavBarPosition({required this.extraBottomOffset});
+  final double extraBottomOffset;
+}
+
+class NavBarPositionNotifier extends StateNotifier<AppNavBarPosition> {
+  NavBarPositionNotifier() : super(AppNavBarPosition.standard) {
+    _load();
+  }
+
+  static const _prefKey = 'sfp_nav_bar_position_v1';
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getString(_prefKey);
+    if (value == AppNavBarPosition.low.name) {
+      state = AppNavBarPosition.low;
+    } else if (value == AppNavBarPosition.high.name) {
+      state = AppNavBarPosition.high;
+    } else {
+      state = AppNavBarPosition.standard;
+    }
+  }
+
+  Future<void> setPosition(AppNavBarPosition position) async {
+    state = position;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefKey, position.name);
+  }
+}
+
+final navBarPositionProvider =
+    StateNotifierProvider<NavBarPositionNotifier, AppNavBarPosition>((ref) {
+  return NavBarPositionNotifier();
+});
+
 /// Menghasilkan true jika perangkat harus memakai jalur rendering ringan (anti-lag).
 final effectiveLowEndModeProvider = Provider<bool>((ref) {
   final mode = ref.watch(performanceModeProvider);

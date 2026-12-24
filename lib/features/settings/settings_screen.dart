@@ -109,6 +109,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     };
     final performanceMode = ref.watch(performanceModeProvider);
     final effectiveLowEnd = ref.watch(effectiveLowEndModeProvider);
+    final navBarPosition = ref.watch(navBarPositionProvider);
     final userProfile = ref.watch(userProfileProvider);
     final isPro = ref.watch(isProPlanProvider);
     final adsFeed = ref.watch(promoAdsProvider).valueOrNull;
@@ -1096,6 +1097,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ref
                                     .read(performanceModeProvider.notifier)
                                     .setMode(mode);
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              s.tr(
+                                'Posisi Menubar Bawah',
+                                'Bottom Menu Bar Position',
+                              ),
+                              style: itemTitleStyle,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              s.tr(
+                                'Sesuaikan tinggi menubar agar nyaman di dimensi layar HP Anda (tetap aman saat pindah aplikasi)',
+                                'Adjust menu bar height to match your screen dimensions (safe when switching apps)',
+                              ),
+                              style: itemSubtitleStyle,
+                            ),
+                            const SizedBox(height: 8),
+                            SlidingPillControl<AppNavBarPosition>(
+                              key: const Key('settings_navbar_position_control'),
+                              selectedValue: navBarPosition,
+                              options: [
+                                SlidingPillOption(
+                                  value: AppNavBarPosition.low,
+                                  label: s.tr('Rendah', 'Low'),
+                                ),
+                                SlidingPillOption(
+                                  value: AppNavBarPosition.standard,
+                                  label: s.tr('Standar', 'Standard'),
+                                ),
+                                SlidingPillOption(
+                                  value: AppNavBarPosition.high,
+                                  label: s.tr('Tinggi', 'High'),
+                                ),
+                              ],
+                              onChanged: (pos) {
+                                ref
+                                    .read(navBarPositionProvider.notifier)
+                                    .setPosition(pos);
                               },
                             ),
                           ],

@@ -1,11 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5047,
-  "latest_sub_version": "0018",
-  "release_date": "2026-12-22",
+  "latest_build_number": 5048,
+  "latest_sub_version": "0019",
+  "release_date": "2026-12-24",
   "force_update": false,
   "changelog": [
-    "Perbaikan bug layar privasi hijau yang sempat muncul saat mengetik / memilih saran Autofill email pada form (keyboard aktif kini otomatis mengecualikan layar privasi, sementara pindah aplikasi / Recent Apps tetap terlindungi)"
+    "Menubar bawah kini adaptif di berbagai dimensi layar HP + tambahan pengaturan Posisi Menubar Bawah (Rendah / Standar / Tinggi) di Pengaturan",
+    "Perbaikan bug harga Rp 99.000 yang sempat berkedip sebelum harga asli server dimuat pada halaman Upgrade ke Pro",
+    "Perbaikan bug screenshot pertama yang sempat menampilkan layar privasi hijau (pindah aplikasi / Recent Apps tetap terlindungi instan)"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2734,5 +2736,122 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     expect(find.byKey(const Key('fimo_recents_privacy_shield')), findsNothing);
+  });
+
+  testWidgets(
+      'ProUpgradeSheet tidak pernah berkedip Rp 99.000 saat memuat harga server & Pengaturan Posisi Menubar menggeser kapsul bawah',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final priceCompleter = Completer<ProPricingConfig>();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+          proPricingConfigProvider.overrideWith(
+            (ref) => priceCompleter.future,
+          ),
+          proPaymentMethodsProvider.overrideWith(
+            (ref) async {
+              await priceCompleter.future;
+              return ProPaymentMethodOption.defaults;
+            },
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Pindah ke Profil & buka Upgrade ke Pro saat harga server masih loading
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_upgrade_pro_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // WAJIB TIDAK berkedip Rp 99.000 / Rp 125.000 / Hemat 21%! Harus tampil indikator loading
+    expect(find.byKey(const Key('pro_price_loading_indicator')), findsOneWidget);
+    expect(find.text('Rp 99.000'), findsNothing);
+    expect(find.text('Rp 125.000'), findsNothing);
+    expect(find.text('Hemat 21%'), findsNothing);
+    expect(find.text('Memuat Harga...'), findsOneWidget);
+
+    // Selesaikan respons server (Rp 29.800 / coret Rp 35.000) -> langsung tampil akurat!
+    priceCompleter.complete(
+      ProPricingConfig.tryParse({
+        'enabled': true,
+        'currency': 'IDR',
+        'price_idr': 35000,
+        'discounted_price_idr': 29800,
+        'flash_sale_enabled': false,
+        'checkout_url': 'https://lynk.id/daysheet/fimo-pro',
+      }),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pro_price_loading_indicator')), findsNothing);
+    expect(find.text('Rp 29.800'), findsOneWidget);
+    expect(find.text('Rp 35.000'), findsOneWidget);
+    expect(find.text('Hemat 15%'), findsOneWidget);
+    expect(find.text('Rp 99.000'), findsNothing);
+
+    // Tutup sheet Upgrade ke Pro
+    Navigator.of(tester.element(find.byKey(const Key('pro_upgrade_sheet_header'))))
+        .pop();
+    await tester.pumpAndSettle();
+
+    // 2. Uji Pengaturan Posisi Menubar Bawah (Rendah / Standar / Tinggi) menggerakkan kapsul live
+    final settingsScrollable = find
+        .descendant(
+          of: find.byKey(const PageStorageKey<String>('settings_list_scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_navbar_position_control')),
+      240,
+      scrollable: settingsScrollable,
+    );
+    await tester.pumpAndSettle();
+
+    final standardY =
+        tester.getTopLeft(find.byKey(const Key('modern_bottom_nav_capsule'))).dy;
+
+    // Pilih "Tinggi" -> menubar naik (Y lebih kecil)
+    await tester.tap(find.descendant(
+      of: find.byKey(const Key('settings_navbar_position_control')),
+      matching: find.text('Tinggi'),
+    ));
+    await tester.pumpAndSettle();
+    final highY =
+        tester.getTopLeft(find.byKey(const Key('modern_bottom_nav_capsule'))).dy;
+    expect(highY, lessThan(standardY));
+
+    // Pilih "Rendah" -> menubar turun (Y lebih besar dari Standar)
+    await tester.tap(find.descendant(
+      of: find.byKey(const Key('settings_navbar_position_control')),
+      matching: find.text('Rendah'),
+    ));
+    await tester.pumpAndSettle();
+    final lowY =
+        tester.getTopLeft(find.byKey(const Key('modern_bottom_nav_capsule'))).dy;
+    expect(lowY, greaterThan(standardY));
   });
 }

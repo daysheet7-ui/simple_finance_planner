@@ -12,6 +12,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
@@ -50,6 +52,8 @@ class MainActivity : FlutterActivity() {
     private var hasActiveFlutterTouch: Boolean = false
     private var lastScreenshotGestureUptimeMs: Long = 0L
     private var screenCaptureCallback: Any? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingFocusLossShield: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,7 +119,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun cancelPendingFocusLossShield() {
+        pendingFocusLossShield?.let { mainHandler.removeCallbacks(it) }
+        pendingFocusLossShield = null
+    }
+
     private fun showPrivacyShield() {
+        cancelPendingFocusLossShield()
         try {
             privacyChannel?.invokeMethod("setShield", true)
         } catch (_: Throwable) {}
@@ -132,6 +142,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun hidePrivacyShield() {
+        cancelPendingFocusLossShield()
         try {
             privacyChannel?.invokeMethod("setShield", false)
         } catch (_: Throwable) {}
@@ -177,6 +188,7 @@ class MainActivity : FlutterActivity() {
         // agar onWindowFocusChanged(false) dari overlay screenshot TIDAK memunculkan layar hijau.
         if (ev.pointerCount >= 3) {
             lastScreenshotGestureUptimeMs = SystemClock.uptimeMillis()
+            hidePrivacyShield()
         }
         val action = ev.actionMasked
         if (action == MotionEvent.ACTION_DOWN) {
@@ -255,6 +267,7 @@ class MainActivity : FlutterActivity() {
             event.keyCode == KeyEvent.KEYCODE_SYSRQ
         ) {
             lastScreenshotGestureUptimeMs = SystemClock.uptimeMillis()
+            hidePrivacyShield()
         }
         return super.dispatchKeyEvent(event)
     }
@@ -312,18 +325,36 @@ class MainActivity : FlutterActivity() {
         enableHighestRefreshRate()
     }
 
-    // Tampilkan layar privasi hijau berlogo fimo by daysheet seketika saat kehilangan fokus
-    // (mis. klik tombol panah tiga / Recent Apps / pindah aplikasi), KECUALI bila:
-    // 1) baru saja terdeteksi gesture screenshot (3 jari / Power + Volume Bawah), ATAU
-    // 2) keyboard (IME) sedang terbuka (popup Autofill email / clipboard / pemilih teks).
+    // Tampilkan layar privasi hijau berlogo fimo by daysheet saat kehilangan fokus
+    // (mis. klik tombol panah tiga / Recent Apps / pindah aplikasi), dengan debounce 140ms
+    // khusus pada onWindowFocusChanged(false) agar tangkapan layar (termasuk SS pertama!)
+    // selesai menangkap layar bersih & sempat membatalkan timer lewat ScreenCaptureCallback /
+    // gesture 3 jari / fokus kembali. Sementara onTopResumedActivityChanged / onUserLeaveHint /
+    // onPause tetap memunculkan layar hijau secara INSTAN (0ms) saat pindah aplikasi.
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             hidePrivacyShield()
         } else if (!isRecentScreenshotGesture() && !isKeyboardVisible()) {
-            cancelActiveFlutterTouchIfNeeded()
-            showPrivacyShield()
+            cancelPendingFocusLossShield()
+            val task = Runnable {
+                pendingFocusLossShield = null
+                if (!hasWindowFocus() &&
+                    !isRecentScreenshotGesture() &&
+                    !isKeyboardVisible()
+                ) {
+                    cancelActiveFlutterTouchIfNeeded()
+                    showPrivacyShield()
+                }
+            }
+            pendingFocusLossShield = task
+            mainHandler.postDelayed(task, 140L)
         }
+    }
+
+    override fun onDestroy() {
+        cancelPendingFocusLossShield()
+        super.onDestroy()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

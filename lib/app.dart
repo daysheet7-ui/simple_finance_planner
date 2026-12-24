@@ -195,6 +195,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
       if (!mounted) return;
       _syncHomeWidgets();
       _checkPendingWidgetAction();
+      // Pre-warm harga Pro dari wms.daysheet.id secara senyap agar saat user membuka
+      // Upgrade ke Pro langsung menampilkan harga live terbaru tanpa berkedip Rp 99.000.
+      ref.read(proPricingConfigProvider);
       if (ref.read(onboardingCompletedProvider)) {
         requestDownloadNotificationPermissionIfNeeded();
       }
@@ -820,6 +823,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
       );
     } else {
       // Floating Telegram-style capsule bottom navigation bar (0 BackdropFilter, 120Hz mulus)
+      final navBarPosition = ref.watch(navBarPositionProvider);
       shell = AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
         child: Scaffold(
@@ -829,6 +833,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
             items: localizedNavItems,
             selectedIndex: selectedIndex,
             userProfile: userProfile,
+            extraBottomOffset: navBarPosition.extraBottomOffset,
             onSelected: (i) =>
                 ref.read(selectedNavIndexProvider.notifier).state = i,
           ),

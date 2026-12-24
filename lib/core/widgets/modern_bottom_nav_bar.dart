@@ -40,12 +40,14 @@ class ModernBottomNavBar extends StatefulWidget {
     required this.selectedIndex,
     required this.userProfile,
     required this.onSelected,
+    this.extraBottomOffset = 10.0,
   });
 
   final List<ModernNavItem> items;
   final int selectedIndex;
   final UserProfile userProfile;
   final ValueChanged<int> onSelected;
+  final double extraBottomOffset;
 
   @override
   State<ModernBottomNavBar> createState() => _ModernBottomNavBarState();
@@ -142,17 +144,25 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
     final displayIndex = _dragPreviewIndex ?? widget.selectedIndex;
     final alignX = count > 1 ? -1.0 + (2.0 * displayIndex / (count - 1)) : 0.0;
 
-    final sysBottom = MediaQuery.paddingOf(context).bottom;
-    final gestureBottom = MediaQuery.systemGestureInsetsOf(context).bottom;
-    final effectiveBottom = math.max(sysBottom, gestureBottom);
-    // Angkat kapsul bersih di atas area gesture bar / tombol navigasi sistem (+10dp,
-    // minimal 22dp saat hint gesture disembunyikan OEM seperti Samsung) agar tidak
-    // pernah kepencet atau ikut ter-scroll saat berpindah ke Recent Apps.
-    final bottomInset = effectiveBottom > 0 ? (effectiveBottom + 10.0) : 22.0;
+    final mq = MediaQuery.of(context);
+    final screenW = mq.size.width;
+    // Adaptif terhadap semua jenis layar HP (gesture bar transparan, bar hitam terpisah,
+    // maupun 3 tombol navigasi Android) dengan mengambil nilai terbesar dari padding,
+    // viewPadding, dan systemGestureInsets agar posisi selalu konsisten di setiap HP.
+    final safeBottom = math.max(
+      math.max(mq.padding.bottom, mq.viewPadding.bottom),
+      mq.systemGestureInsets.bottom,
+    );
+    final baseClearance = safeBottom > 0 ? (safeBottom + 6.0) : 14.0;
+    final bottomInset = baseClearance + widget.extraBottomOffset;
+    final sidePadding = screenW < 350 ? 10.0 : (screenW > 430 ? 18.0 : 14.0);
+    final barHeight = screenW < 350 ? 54.0 : 58.0;
 
     return RepaintBoundary(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(14, 0, 14, bottomInset),
+      child: AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.fromLTRB(sidePadding, 0, sidePadding, bottomInset),
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(
@@ -169,7 +179,8 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
                   onHorizontalDragEnd: _onHorizontalDragEnd,
                   onHorizontalDragCancel: _onHorizontalDragCancel,
                   child: Container(
-                    height: 58,
+                    key: const Key('modern_bottom_nav_capsule'),
+                    height: barHeight,
                     padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
                       color: isDark
