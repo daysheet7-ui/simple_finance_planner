@@ -557,6 +557,13 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     if (_showSplash || !ref.read(onboardingCompletedProvider)) return;
     if (ref.read(appTourProvider).isVisible) return;
 
+    if (ref.read(navBarRepositionModeProvider)) {
+      final currentOffset = ref.read(navBarBottomOffsetProvider);
+      ref.read(navBarBottomOffsetProvider.notifier).commitOffset(currentOffset);
+      ref.read(navBarRepositionModeProvider.notifier).state = false;
+      return;
+    }
+
     final currentTab = ref.read(selectedNavIndexProvider);
     if (currentTab != 0) {
       // Dari Aktivitas (1), Anggaran (2), atau Profil (3) -> kembali dulu ke Beranda (0)
@@ -823,7 +830,8 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
       );
     } else {
       // Floating Telegram-style capsule bottom navigation bar (0 BackdropFilter, 120Hz mulus)
-      final navBarPosition = ref.watch(navBarPositionProvider);
+      final navBarOffset = ref.watch(navBarBottomOffsetProvider);
+      final isRepositionMode = ref.watch(navBarRepositionModeProvider);
       shell = AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
         child: Scaffold(
@@ -833,7 +841,32 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
             items: localizedNavItems,
             selectedIndex: selectedIndex,
             userProfile: userProfile,
-            extraBottomOffset: navBarPosition.extraBottomOffset,
+            extraBottomOffset: navBarOffset,
+            isRepositionMode: isRepositionMode,
+            repositionHintLabel: s.tr('Tarik atas / bawah', 'Drag up / down'),
+            resetLabel: s.tr('Reset', 'Reset'),
+            doneLabel: s.tr('Simpan', 'Save'),
+            onRepositionDragUpdate: (next) => ref
+                .read(navBarBottomOffsetProvider.notifier)
+                .setPreviewOffset(next),
+            onRepositionDragEnd: (next) => ref
+                .read(navBarBottomOffsetProvider.notifier)
+                .commitOffset(next),
+            onRepositionReset: () =>
+                ref.read(navBarBottomOffsetProvider.notifier).resetDefault(),
+            onRepositionDone: () {
+              final cur = ref.read(navBarBottomOffsetProvider);
+              ref.read(navBarBottomOffsetProvider.notifier).commitOffset(cur);
+              ref.read(navBarRepositionModeProvider.notifier).state = false;
+              showActionFeedback(
+                ref,
+                s.tr(
+                  'Posisi menubar tersimpan (${cur.round()} dp)',
+                  'Menu bar position saved (${cur.round()} dp)',
+                ),
+                type: ActionFeedbackType.success,
+              );
+            },
             onSelected: (i) =>
                 ref.read(selectedNavIndexProvider.notifier).state = i,
           ),

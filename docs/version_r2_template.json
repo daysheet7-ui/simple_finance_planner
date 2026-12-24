@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5048,
-  "latest_sub_version": "0019",
+  "latest_build_number": 5049,
+  "latest_sub_version": "0020",
   "release_date": "2026-12-24",
   "force_update": false,
   "changelog": [
-    "Menubar bawah kini adaptif di berbagai dimensi layar HP + tambahan pengaturan Posisi Menubar Bawah (Rendah / Standar / Tinggi) di Pengaturan",
-    "Perbaikan bug harga Rp 99.000 yang sempat berkedip sebelum harga asli server dimuat pada halaman Upgrade ke Pro",
-    "Perbaikan bug screenshot pertama yang sempat menampilkan layar privasi hijau (pindah aplikasi / Recent Apps tetap terlindungi instan)"
+    "Posisi Menubar Bawah kini bisa ditarik langsung atas-bawah (0 dp mentok bawah layar hingga 72 dp) atau lewat slider halus di Pengaturan, serta terkunci otomatis agar 100% aman bagi gestur layar penuh Android",
+    "Sentuhan swipe-up pada kapsul menubar kini diserap aman di mode normal agar tidak salah pindah tab atau men-scroll halaman di belakangnya",
+    "Perbaikan bug kedip harga Rp 99.000 di Upgrade ke Pro & screenshot pertama layar privasi hijau tetap terjaga"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

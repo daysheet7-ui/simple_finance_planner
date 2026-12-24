@@ -2817,7 +2817,7 @@ void main() {
         .pop();
     await tester.pumpAndSettle();
 
-    // 2. Uji Pengaturan Posisi Menubar Bawah (Rendah / Standar / Tinggi) menggerakkan kapsul live
+    // 2. Uji Pengaturan Posisi Menubar Bawah: tarik langsung atas-bawah + kunci posisi aman gestur
     final settingsScrollable = find
         .descendant(
           of: find.byKey(const PageStorageKey<String>('settings_list_scroll')),
@@ -2825,7 +2825,7 @@ void main() {
         )
         .first;
     await tester.scrollUntilVisible(
-      find.byKey(const Key('settings_navbar_position_control')),
+      find.byKey(const Key('settings_navbar_reposition_btn')),
       240,
       scrollable: settingsScrollable,
     );
@@ -2834,24 +2834,60 @@ void main() {
     final standardY =
         tester.getTopLeft(find.byKey(const Key('modern_bottom_nav_capsule'))).dy;
 
-    // Pilih "Tinggi" -> menubar naik (Y lebih kecil)
-    await tester.tap(find.descendant(
-      of: find.byKey(const Key('settings_navbar_position_control')),
-      matching: find.text('Tinggi'),
-    ));
+    // Mode normal (terkunci): drag vertikal di kapsul TIDAK boleh menggeser menubar (aman untuk gestur layar penuh)
+    await tester.drag(
+      find.byKey(const Key('modern_bottom_nav_capsule')),
+      const Offset(0, -36),
+    );
     await tester.pumpAndSettle();
-    final highY =
-        tester.getTopLeft(find.byKey(const Key('modern_bottom_nav_capsule'))).dy;
-    expect(highY, lessThan(standardY));
+    expect(
+      tester.getTopLeft(find.byKey(const Key('modern_bottom_nav_capsule'))).dy,
+      closeTo(standardY, 0.5),
+    );
 
-    // Pilih "Rendah" -> menubar turun (Y lebih besar dari Standar)
-    await tester.tap(find.descendant(
-      of: find.byKey(const Key('settings_navbar_position_control')),
-      matching: find.text('Rendah'),
-    ));
+    // Aktifkan mode Geser Langsung Atas-Bawah
+    await tester.tap(find.byKey(const Key('settings_navbar_reposition_btn')));
     await tester.pumpAndSettle();
-    final lowY =
+    expect(find.byKey(const Key('navbar_reposition_toolbar')), findsOneWidget);
+
+    // Tarik kapsul ke atas 32px -> kapsul ikut naik (Y berkurang)
+    await tester.drag(
+      find.byKey(const Key('navbar_reposition_drag_surface')),
+      const Offset(0, -32),
+    );
+    await tester.pumpAndSettle();
+    final draggedUpY =
         tester.getTopLeft(find.byKey(const Key('modern_bottom_nav_capsule'))).dy;
-    expect(lowY, greaterThan(standardY));
+    expect(draggedUpY, lessThan(standardY - 15));
+
+    // Tarik kapsul jauh ke bawah -> benar-benar bisa sampai mentok bawah layar (4dp dari tepi bawah 844)
+    await tester.drag(
+      find.byKey(const Key('navbar_reposition_drag_surface')),
+      const Offset(0, 120),
+    );
+    await tester.pumpAndSettle();
+    final bottomEdgeY = tester
+        .getBottomLeft(find.byKey(const Key('modern_bottom_nav_capsule')))
+        .dy;
+    expect(bottomEdgeY, greaterThanOrEqualTo(838.0));
+
+    // Tekan Simpan -> toolbar hilang & posisi mentok bawah terkunci
+    await tester.tap(find.byKey(const Key('navbar_reposition_save_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('navbar_reposition_toolbar')), findsNothing);
+    expect(
+      tester
+          .getBottomLeft(find.byKey(const Key('modern_bottom_nav_capsule')))
+          .dy,
+      closeTo(bottomEdgeY, 1.5),
+    );
+
+    // Tekan Reset -> kembali ke posisi standar (+10 dp)
+    await tester.tap(find.byKey(const Key('settings_navbar_reset_btn')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.byKey(const Key('modern_bottom_nav_capsule'))).dy,
+      closeTo(standardY, 1.5),
+    );
   });
 }

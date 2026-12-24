@@ -155,31 +155,29 @@ class MainActivity : FlutterActivity() {
 
     private fun computeBottomSystemEdgeGuardPx(): Int {
         val density = resources.displayMetrics.density
-        var gestureBottom = 0
         var navBarBottom = 0
         try {
             val insets = window?.decorView?.rootWindowInsets
             if (insets != null) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    gestureBottom = insets.getInsets(WindowInsets.Type.systemGestures()).bottom
                     navBarBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
                 } else {
                     @Suppress("DEPRECATION")
                     navBarBottom = insets.systemWindowInsetBottom
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        @Suppress("DEPRECATION")
-                        gestureBottom = insets.systemGestureInsets.bottom
-                    }
                 }
             }
         } catch (_: Throwable) {
-            // Aman fallback ke guard standar 20dp
+            // Aman fallback ke guard bibir bawah 10dp
         }
-        val baseInset = maxOf(gestureBottom, navBarBottom)
-        return if (baseInset > 0) {
-            baseInset + (6f * density).toInt()
+        // Jika HP memakai bilah 3 tombol navigasi penuh (>= 42dp), jaga tepat area tombol 3.
+        // Jika memakai gestur layar penuh (navBarBottom kecil), cukup jaga bibir bawah 10dp
+        // agar menubar yang ditarik sampai mentok bawah (4dp) tetap 100% responsif disentuh,
+        // sementara swipe-up dari bibir bawah layar tetap tidak men-scroll halaman di belakangnya.
+        val isThreeButtonNav = navBarBottom >= (42f * density).toInt()
+        return if (isThreeButtonNav) {
+            navBarBottom + (4f * density).toInt()
         } else {
-            (20f * density).toInt()
+            (10f * density).toInt()
         }
     }
 

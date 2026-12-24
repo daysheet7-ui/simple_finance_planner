@@ -109,7 +109,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     };
     final performanceMode = ref.watch(performanceModeProvider);
     final effectiveLowEnd = ref.watch(effectiveLowEndModeProvider);
-    final navBarPosition = ref.watch(navBarPositionProvider);
+    final navBarOffset = ref.watch(navBarBottomOffsetProvider);
+    final isRepositioningNavBar = ref.watch(navBarRepositionModeProvider);
     final userProfile = ref.watch(userProfileProvider);
     final isPro = ref.watch(isProPlanProvider);
     final adsFeed = ref.watch(promoAdsProvider).valueOrNull;
@@ -1100,44 +1101,186 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               },
                             ),
                             const SizedBox(height: 14),
-                            Text(
-                              s.tr(
-                                'Posisi Menubar Bawah',
-                                'Bottom Menu Bar Position',
-                              ),
-                              style: itemTitleStyle,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    s.tr(
+                                      'Posisi Menubar Bawah',
+                                      'Bottom Menu Bar Position',
+                                    ),
+                                    style: itemTitleStyle,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary
+                                        .withValues(alpha: isDark ? 0.22 : 0.10),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    '${navBarOffset.round()} dp',
+                                    key: const Key('settings_navbar_offset_badge'),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: isDark
+                                          ? AppColors.primaryLight
+                                          : AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 4),
                             Text(
                               s.tr(
-                                'Sesuaikan tinggi menubar agar nyaman di dimensi layar HP Anda (tetap aman saat pindah aplikasi)',
-                                'Adjust menu bar height to match your screen dimensions (safe when switching apps)',
+                                'Tarik menubar bebas dari mentok bawah (0 dp) hingga tinggi sesuai layar HP Anda. Posisi terkunci otomatis agar aman bagi gestur layar penuh.',
+                                'Drag the menu bar freely from the bottom edge (0 dp) upward to fit your screen. It locks automatically to stay safe with full-screen gestures.',
                               ),
                               style: itemSubtitleStyle,
                             ),
-                            const SizedBox(height: 8),
-                            SlidingPillControl<AppNavBarPosition>(
-                              key: const Key('settings_navbar_position_control'),
-                              selectedValue: navBarPosition,
-                              options: [
-                                SlidingPillOption(
-                                  value: AppNavBarPosition.low,
-                                  label: s.tr('Rendah', 'Low'),
+                            const SizedBox(height: 6),
+                            SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 4,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 8,
                                 ),
-                                SlidingPillOption(
-                                  value: AppNavBarPosition.standard,
-                                  label: s.tr('Standar', 'Standard'),
+                                overlayShape: const RoundSliderOverlayShape(
+                                  overlayRadius: 16,
                                 ),
-                                SlidingPillOption(
-                                  value: AppNavBarPosition.high,
-                                  label: s.tr('Tinggi', 'High'),
+                              ),
+                              child: Slider(
+                                key: const Key('settings_navbar_offset_slider'),
+                                value: navBarOffset.clamp(
+                                  NavBarBottomOffsetNotifier.minOffset,
+                                  NavBarBottomOffsetNotifier.maxOffset,
+                                ),
+                                min: NavBarBottomOffsetNotifier.minOffset,
+                                max: NavBarBottomOffsetNotifier.maxOffset,
+                                activeColor: isDark
+                                    ? AppColors.primaryLight
+                                    : AppColors.primary,
+                                onChanged: (v) => ref
+                                    .read(navBarBottomOffsetProvider.notifier)
+                                    .setPreviewOffset(v),
+                                onChangeEnd: (v) => ref
+                                    .read(navBarBottomOffsetProvider.notifier)
+                                    .commitOffset(v),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    key: const Key(
+                                      'settings_navbar_reposition_btn',
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: isRepositioningNavBar
+                                          ? Colors.white
+                                          : (isDark
+                                              ? AppColors.primaryLight
+                                              : AppColors.primary),
+                                      backgroundColor: isRepositioningNavBar
+                                          ? AppColors.primary
+                                          : null,
+                                      side: BorderSide(
+                                        color: isDark
+                                            ? AppColors.primaryLight
+                                                .withValues(alpha: 0.55)
+                                            : AppColors.primary
+                                                .withValues(alpha: 0.45),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    icon: Icon(
+                                      isRepositioningNavBar
+                                          ? Icons.check_rounded
+                                          : Icons.swap_vert_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      isRepositioningNavBar
+                                          ? s.tr(
+                                              'Kunci Posisi',
+                                              'Lock Position',
+                                            )
+                                          : s.tr(
+                                              'Geser Atas-Bawah',
+                                              'Drag Up / Down',
+                                            ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    onPressed: () {
+                                      if (isRepositioningNavBar) {
+                                        ref
+                                            .read(
+                                              navBarBottomOffsetProvider
+                                                  .notifier,
+                                            )
+                                            .commitOffset(navBarOffset);
+                                        ref
+                                            .read(
+                                              navBarRepositionModeProvider
+                                                  .notifier,
+                                            )
+                                            .state = false;
+                                      } else {
+                                        ref
+                                            .read(
+                                              navBarRepositionModeProvider
+                                                  .notifier,
+                                            )
+                                            .state = true;
+                                      }
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  key: const Key('settings_navbar_reset_btn'),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  onPressed: () => ref
+                                      .read(
+                                        navBarBottomOffsetProvider.notifier,
+                                      )
+                                      .resetDefault(),
+                                  child: Text(
+                                    s.tr('Reset', 'Reset'),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: itemSubtitleStyle.color,
+                                    ),
+                                  ),
                                 ),
                               ],
-                              onChanged: (pos) {
-                                ref
-                                    .read(navBarPositionProvider.notifier)
-                                    .setPosition(pos);
-                              },
                             ),
                           ],
                         ),

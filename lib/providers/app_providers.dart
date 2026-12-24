@@ -278,46 +278,65 @@ final autoDetectedLowEndProvider = FutureProvider<bool>((ref) async {
   return DevicePerformanceDetector.detectIsLowEndDevice();
 });
 
-/// Posisi ketinggian menubar bawah (adaptif di semua dimensi layar HP + bisa diatur user).
-enum AppNavBarPosition {
-  low(extraBottomOffset: 0.0),
-  standard(extraBottomOffset: 10.0),
-  high(extraBottomOffset: 24.0);
-
-  const AppNavBarPosition({required this.extraBottomOffset});
-  final double extraBottomOffset;
-}
-
-class NavBarPositionNotifier extends StateNotifier<AppNavBarPosition> {
-  NavBarPositionNotifier() : super(AppNavBarPosition.standard) {
+/// Posisi ketinggian menubar bawah dalam satuan dp (0 = mentok bawah layar, maks 72 dp).
+/// Default 16 dp (rapi di atas gestur layar penuh) dan bisa ditarik bebas oleh user.
+class NavBarBottomOffsetNotifier extends StateNotifier<double> {
+  NavBarBottomOffsetNotifier() : super(defaultOffset) {
     _load();
   }
 
-  static const _prefKey = 'sfp_nav_bar_position_v1';
+  static const double minOffset = 0.0;
+  static const double defaultOffset = 16.0;
+  static const double maxOffset = 72.0;
+
+  static const _prefKeyV2 = 'sfp_nav_bar_offset_v2';
+  static const _legacyPrefKeyV1 = 'sfp_nav_bar_position_v1';
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final value = prefs.getString(_prefKey);
-    if (value == AppNavBarPosition.low.name) {
-      state = AppNavBarPosition.low;
-    } else if (value == AppNavBarPosition.high.name) {
-      state = AppNavBarPosition.high;
+    final savedV2 = prefs.getDouble(_prefKeyV2);
+    if (savedV2 != null) {
+      state = savedV2.clamp(minOffset, maxOffset);
+      return;
+    }
+    final legacyV1 = prefs.getString(_legacyPrefKeyV1);
+    if (legacyV1 == 'low') {
+      state = 0.0;
+    } else if (legacyV1 == 'high') {
+      state = 24.0;
     } else {
-      state = AppNavBarPosition.standard;
+      state = defaultOffset;
     }
   }
 
-  Future<void> setPosition(AppNavBarPosition position) async {
-    state = position;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefKey, position.name);
+  /// Update posisi real-time 120Hz saat user sedang menarik menubar atas-bawah (tanpa tulis disk tiap frame).
+  void setPreviewOffset(double offset) {
+    final clamped = offset.clamp(minOffset, maxOffset).toDouble();
+    if ((state - clamped).abs() >= 0.25) {
+      state = clamped;
+    }
   }
+
+  /// Simpan permanen posisi menubar ke SharedPreferences setelah user selesai menarik / menekan Simpan.
+  Future<void> commitOffset(double offset) async {
+    final normalized = offset.clamp(minOffset, maxOffset).roundToDouble();
+    state = normalized;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_prefKeyV2, normalized);
+  }
+
+  Future<void> resetDefault() => commitOffset(defaultOffset);
 }
 
-final navBarPositionProvider =
-    StateNotifierProvider<NavBarPositionNotifier, AppNavBarPosition>((ref) {
-  return NavBarPositionNotifier();
+final navBarBottomOffsetProvider =
+    StateNotifierProvider<NavBarBottomOffsetNotifier, double>((ref) {
+  return NavBarBottomOffsetNotifier();
 });
+
+/// Mode khusus "Atur & Geser Posisi Menubar Atas-Bawah".
+/// Saat false (mode normal), drag vertikal menubar DIKUNCI sepenuhnya agar tidak pernah
+/// bentrok dengan gestur layar penuh Android atau pindah aplikasi.
+final navBarRepositionModeProvider = StateProvider<bool>((ref) => false);
 
 /// Menghasilkan true jika perangkat harus memakai jalur rendering ringan (anti-lag).
 final effectiveLowEndModeProvider = Provider<bool>((ref) {

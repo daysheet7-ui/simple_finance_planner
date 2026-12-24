@@ -40,7 +40,15 @@ class ModernBottomNavBar extends StatefulWidget {
     required this.selectedIndex,
     required this.userProfile,
     required this.onSelected,
-    this.extraBottomOffset = 10.0,
+    this.extraBottomOffset = NavBarBottomOffsetNotifier.defaultOffset,
+    this.isRepositionMode = false,
+    this.onRepositionDragUpdate,
+    this.onRepositionDragEnd,
+    this.onRepositionReset,
+    this.onRepositionDone,
+    this.repositionHintLabel = 'Tarik atas / bawah',
+    this.resetLabel = 'Reset',
+    this.doneLabel = 'Simpan',
   });
 
   final List<ModernNavItem> items;
@@ -48,6 +56,14 @@ class ModernBottomNavBar extends StatefulWidget {
   final UserProfile userProfile;
   final ValueChanged<int> onSelected;
   final double extraBottomOffset;
+  final bool isRepositionMode;
+  final ValueChanged<double>? onRepositionDragUpdate;
+  final ValueChanged<double>? onRepositionDragEnd;
+  final VoidCallback? onRepositionReset;
+  final VoidCallback? onRepositionDone;
+  final String repositionHintLabel;
+  final String resetLabel;
+  final String doneLabel;
 
   @override
   State<ModernBottomNavBar> createState() => _ModernBottomNavBarState();
@@ -57,6 +73,71 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
   int? _dragPreviewIndex;
   double? _dragStartGlobalY;
   bool _dragAborted = false;
+
+  // State khusus saat Mode Geser Posisi Atas-Bawah aktif (terkunci penuh di mode normal)
+  bool _isVerticalDragging = false;
+  double? _verticalDragStartGlobalY;
+  double? _verticalDragStartOffset;
+  double _lastVerticalDragOffset = NavBarBottomOffsetNotifier.defaultOffset;
+
+  @override
+  void didUpdateWidget(covariant ModernBottomNavBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isRepositionMode && !widget.isRepositionMode) {
+      _isVerticalDragging = false;
+      _verticalDragStartGlobalY = null;
+      _verticalDragStartOffset = null;
+    }
+  }
+
+  void _onVerticalDragStart(DragStartDetails details) {
+    if (!widget.isRepositionMode) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _isVerticalDragging = true;
+      _verticalDragStartGlobalY = details.globalPosition.dy;
+      _verticalDragStartOffset = widget.extraBottomOffset;
+      _lastVerticalDragOffset = widget.extraBottomOffset;
+    });
+  }
+
+  void _onVerticalDragUpdate(DragUpdateDetails details) {
+    if (!widget.isRepositionMode || !_isVerticalDragging) return;
+    final startY = _verticalDragStartGlobalY;
+    final startOffset = _verticalDragStartOffset;
+    if (startY == null || startOffset == null) return;
+    // Pakai koordinat layar absolut (globalPosition.dy) agar menubar mengikuti jari 1:1 tanpa getar
+    final draggedUpPx = startY - details.globalPosition.dy;
+    final next = (startOffset + draggedUpPx).clamp(
+      NavBarBottomOffsetNotifier.minOffset,
+      NavBarBottomOffsetNotifier.maxOffset,
+    );
+    _lastVerticalDragOffset = next;
+    widget.onRepositionDragUpdate?.call(next);
+  }
+
+  void _onVerticalDragEnd(DragEndDetails details) {
+    if (!_isVerticalDragging) return;
+    final finalOffset = _lastVerticalDragOffset;
+    setState(() {
+      _isVerticalDragging = false;
+      _verticalDragStartGlobalY = null;
+      _verticalDragStartOffset = null;
+    });
+    HapticFeedback.lightImpact();
+    widget.onRepositionDragEnd?.call(finalOffset);
+  }
+
+  void _onVerticalDragCancel() {
+    if (!_isVerticalDragging) return;
+    final finalOffset = _lastVerticalDragOffset;
+    setState(() {
+      _isVerticalDragging = false;
+      _verticalDragStartGlobalY = null;
+      _verticalDragStartOffset = null;
+    });
+    widget.onRepositionDragEnd?.call(finalOffset);
+  }
 
   int _indexForOffset(double localDx, double totalWidth) {
     if (totalWidth <= 0 || widget.items.isEmpty) return widget.selectedIndex;
@@ -146,21 +227,27 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
 
     final mq = MediaQuery.of(context);
     final screenW = mq.size.width;
-    // Adaptif terhadap semua jenis layar HP (gesture bar transparan, bar hitam terpisah,
-    // maupun 3 tombol navigasi Android) dengan mengambil nilai terbesar dari padding,
-    // viewPadding, dan systemGestureInsets agar posisi selalu konsisten di setiap HP.
-    final safeBottom = math.max(
-      math.max(mq.padding.bottom, mq.viewPadding.bottom),
-      mq.systemGestureInsets.bottom,
+    // Hanya tambahkan offset sistem otomatis jika perangkat memakai bilah 3-tombol navigasi
+    // solid di atas kanvas edge-to-edge (Android 15+ API 35, biasanya >= 42dp).
+    // Pada mode gestur layar penuh & preview, offset 0 dp benar-benar mentok bawah layar (4dp).
+    final viewBottom = math.max(mq.padding.bottom, mq.viewPadding.bottom);
+    final isOpaqueThreeButtonOverlay =
+        viewBottom >= 42.0 && mq.systemGestureInsets.bottom <= viewBottom + 2.0;
+    final opaqueNavBase = isOpaqueThreeButtonOverlay ? viewBottom : 0.0;
+    final clampedOffset = widget.extraBottomOffset.clamp(
+      NavBarBottomOffsetNotifier.minOffset,
+      NavBarBottomOffsetNotifier.maxOffset,
     );
-    final baseClearance = safeBottom > 0 ? (safeBottom + 6.0) : 14.0;
-    final bottomInset = baseClearance + widget.extraBottomOffset;
+    final bottomInset = opaqueNavBase + 4.0 + clampedOffset;
     final sidePadding = screenW < 350 ? 10.0 : (screenW > 430 ? 18.0 : 14.0);
     final barHeight = screenW < 350 ? 54.0 : 58.0;
+    final repositionMode = widget.isRepositionMode;
 
     return RepaintBoundary(
       child: AnimatedPadding(
-        duration: const Duration(milliseconds: 180),
+        duration: _isVerticalDragging
+            ? Duration.zero
+            : const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
         padding: EdgeInsets.fromLTRB(sidePadding, 0, sidePadding, bottomInset),
         child: Center(
@@ -170,75 +257,74 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final barWidth = constraints.maxWidth;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onHorizontalDragStart: (d) =>
-                      _onHorizontalDragStart(d, barWidth),
-                  onHorizontalDragUpdate: (d) =>
-                      _onHorizontalDragUpdate(d, barWidth),
-                  onHorizontalDragEnd: _onHorizontalDragEnd,
-                  onHorizontalDragCancel: _onHorizontalDragCancel,
-                  child: Container(
-                    key: const Key('modern_bottom_nav_capsule'),
-                    height: barHeight,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? AppColors.darkSurface.withValues(alpha: 0.96)
-                          : Colors.white.withValues(alpha: 0.98),
-                      borderRadius: BorderRadius.circular(29),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.11)
-                            : AppColors.lightBorder,
-                        width: 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: isDark
-                              ? Colors.black.withValues(alpha: 0.36)
-                              : AppColors.primaryDeep.withValues(alpha: 0.14),
-                          blurRadius: 14,
-                          spreadRadius: -2,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                final capsule = Container(
+                  key: const Key('modern_bottom_nav_capsule'),
+                  height: barHeight,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.darkSurface.withValues(alpha: 0.96)
+                        : Colors.white.withValues(alpha: 0.98),
+                    borderRadius: BorderRadius.circular(29),
+                    border: Border.all(
+                      color: repositionMode
+                          ? activeColor
+                          : (isDark
+                              ? Colors.white.withValues(alpha: 0.11)
+                              : AppColors.lightBorder),
+                      width: repositionMode ? 2.0 : 1.0,
                     ),
-                    child: Stack(
-                      children: [
-                        // Pil indikator aktif / hover yang meluncur mulus saat di-tap atau digeser
-                        AnimatedAlign(
-                          duration: Duration(milliseconds: isDragging ? 95 : 220),
-                          curve: Curves.easeOutCubic,
-                          alignment: Alignment(alignX, 0),
-                          child: FractionallySizedBox(
-                            widthFactor: 1 / count,
-                            heightFactor: 1,
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 140),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? AppColors.primaryLight.withValues(
-                                        alpha: isDragging ? 0.28 : 0.18,
-                                      )
-                                    : AppColors.primary.withValues(
-                                        alpha: isDragging ? 0.22 : 0.13,
+                    boxShadow: [
+                      BoxShadow(
+                        color: repositionMode
+                            ? activeColor.withValues(alpha: 0.28)
+                            : (isDark
+                                ? Colors.black.withValues(alpha: 0.36)
+                                : AppColors.primaryDeep
+                                    .withValues(alpha: 0.14)),
+                        blurRadius: repositionMode ? 18 : 14,
+                        spreadRadius: repositionMode ? 0 : -2,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Stack(
+                    children: [
+                      // Pil indikator aktif / hover yang meluncur mulus saat di-tap atau digeser
+                      AnimatedAlign(
+                        duration: Duration(milliseconds: isDragging ? 95 : 220),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment(alignX, 0),
+                        child: FractionallySizedBox(
+                          widthFactor: 1 / count,
+                          heightFactor: 1,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.primaryLight.withValues(
+                                      alpha: isDragging ? 0.28 : 0.18,
+                                    )
+                                  : AppColors.primary.withValues(
+                                      alpha: isDragging ? 0.22 : 0.13,
+                                    ),
+                              borderRadius: BorderRadius.circular(26),
+                              border: isDragging
+                                  ? Border.all(
+                                      color: activeColor.withValues(
+                                        alpha: isDark ? 0.45 : 0.32,
                                       ),
-                                borderRadius: BorderRadius.circular(26),
-                                border: isDragging
-                                    ? Border.all(
-                                        color: activeColor.withValues(
-                                          alpha: isDark ? 0.45 : 0.32,
-                                        ),
-                                        width: 1,
-                                      )
-                                    : null,
-                              ),
+                                      width: 1,
+                                    )
+                                  : null,
                             ),
                           ),
                         ),
-                        // Daftar item tab di dalam kapsul
-                        Row(
+                      ),
+                      // Daftar item tab di dalam kapsul
+                      IgnorePointer(
+                        ignoring: repositionMode,
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: List.generate(count, (i) {
                             final item = widget.items[i];
@@ -314,9 +400,149 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
                             );
                           }),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
+                );
+
+                // Mode normal: HANYA gesture horizontal ganti tab.
+                // Serap drag vertikal sebagai no-op agar sentuhan swipe-up pada kapsul
+                // tidak pernah menggeser menubar, tidak salah tap tab, dan tidak tembus
+                // men-scroll halaman di belakangnya (aman total untuk gestur layar penuh).
+                if (!repositionMode) {
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onHorizontalDragStart: (d) =>
+                        _onHorizontalDragStart(d, barWidth),
+                    onHorizontalDragUpdate: (d) =>
+                        _onHorizontalDragUpdate(d, barWidth),
+                    onHorizontalDragEnd: _onHorizontalDragEnd,
+                    onHorizontalDragCancel: _onHorizontalDragCancel,
+                    onVerticalDragStart: (_) {},
+                    onVerticalDragUpdate: (_) {},
+                    child: capsule,
+                  );
+                }
+
+                // Mode Geser Posisi Atas-Bawah: user menarik kapsul langsung naik/turun 1:1
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Material(
+                      key: const Key('navbar_reposition_toolbar'),
+                      color: isDark
+                          ? AppColors.darkSurface.withValues(alpha: 0.98)
+                          : Colors.white.withValues(alpha: 0.98),
+                      elevation: 6,
+                      shadowColor: Colors.black.withValues(
+                        alpha: isDark ? 0.45 : 0.16,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        side: BorderSide(
+                          color: activeColor.withValues(alpha: 0.55),
+                          width: 1.2,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onVerticalDragStart: _onVerticalDragStart,
+                                onVerticalDragUpdate: _onVerticalDragUpdate,
+                                onVerticalDragEnd: _onVerticalDragEnd,
+                                onVerticalDragCancel: _onVerticalDragCancel,
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.swap_vert_rounded,
+                                      size: 18,
+                                      color: activeColor,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        '${widget.repositionHintLabel} (${clampedOffset.round()} dp)',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark
+                                              ? Colors.white
+                                              : AppColors.primaryDeep,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            GestureDetector(
+                              key: const Key('navbar_reposition_reset_btn'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: widget.onRepositionReset,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 5,
+                                ),
+                                child: Text(
+                                  widget.resetLabel,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: inactiveColor,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            GestureDetector(
+                              key: const Key('navbar_reposition_save_btn'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: widget.onRepositionDone,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: activeColor,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  widget.doneLabel,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    GestureDetector(
+                      key: const Key('navbar_reposition_drag_surface'),
+                      behavior: HitTestBehavior.opaque,
+                      onVerticalDragStart: _onVerticalDragStart,
+                      onVerticalDragUpdate: _onVerticalDragUpdate,
+                      onVerticalDragEnd: _onVerticalDragEnd,
+                      onVerticalDragCancel: _onVerticalDragCancel,
+                      child: capsule,
+                    ),
+                  ],
                 );
               },
             ),
