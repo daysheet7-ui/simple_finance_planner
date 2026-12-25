@@ -78,7 +78,7 @@ class CategoryRankingBarChart extends StatelessWidget {
             else ...[
               RepaintBoundary(
                 child: SizedBox(
-                  height: 210,
+                  height: 248,
                   child: BarChart(
                     duration: Duration.zero,
                     BarChartData(
@@ -144,25 +144,48 @@ class CategoryRankingBarChart extends StatelessWidget {
                       bottomTitles: AxisTitles(
                         sideTitles: SideTitles(
                           showTitles: true,
-                          reservedSize: 38,
+                          reservedSize: 68,
                           getTitlesWidget: (value, meta) {
                             final idx = value.toInt();
                             if (idx < 0 || idx >= topItems.length) {
                               return const SizedBox.shrink();
                             }
                             final name = topItems[idx].category.name;
-                            final shortName = name.length > 9
-                                ? '${name.substring(0, 8)}…'
-                                : name;
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                shortName,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
+                            final allowTwoLines = topItems.length <= 4;
+                            const labelWidth = 68.0;
+                            // Miringkan label -38° dengan titik jangkar di kanan-atas tepat di bawah
+                            // tengah batang agar tidak pernah saling menumpuk meski ada 7-8 kategori.
+                            return SideTitleWidget(
+                              meta: meta,
+                              space: 6,
+                              child: MediaQuery.withClampedTextScaling(
+                                maxScaleFactor: 1.15,
+                                child: Transform.translate(
+                                  offset: const Offset(-labelWidth / 2, 0),
+                                  child: Transform.rotate(
+                                    angle: -0.66,
+                                    alignment: Alignment.topRight,
+                                    child: SizedBox(
+                                      width: labelWidth,
+                                      child: Text(
+                                        name,
+                                        key: ValueKey<String>(
+                                          'category_bar_x_label_$idx',
+                                        ),
+                                        textAlign: TextAlign.right,
+                                        maxLines: allowTwoLines ? 2 : 1,
+                                        softWrap: allowTwoLines,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                          fontSize: 9.8,
+                                          height: 1.15,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                                overflow: TextOverflow.ellipsis,
                               ),
                             );
                           },

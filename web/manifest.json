@@ -1,6 +1,6 @@
 {
     "name": "fimo by daysheet",
-    "short_name": "fimo by daysheet",
+    "short_name": "fimo",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0FA97D",

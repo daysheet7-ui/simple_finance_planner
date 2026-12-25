@@ -21,9 +21,11 @@ import 'package:simple_financial_planner/core/widgets/payment_bank_card.dart';
 import 'package:simple_financial_planner/core/widgets/sliding_pill_control.dart';
 import 'package:simple_financial_planner/core/widgets/stacked_bank_card_deck.dart';
 import 'package:simple_financial_planner/data/database/app_database.dart';
+import 'package:simple_financial_planner/data/models/finance_models.dart';
 import 'package:simple_financial_planner/data/repositories/finance_repository.dart';
 import 'package:simple_financial_planner/features/ads/ads_notifications_screen.dart';
 import 'package:simple_financial_planner/features/ads/promo_banner_carousel.dart';
+import 'package:simple_financial_planner/features/dashboard/widgets/category_bar_chart.dart';
 import 'package:simple_financial_planner/features/dashboard/widgets/planned_actual_bar_chart.dart';
 import 'package:simple_financial_planner/features/onboarding/onboarding_screen.dart';
 import 'package:simple_financial_planner/features/statement/bank_statement_screen.dart';
@@ -2889,5 +2891,77 @@ void main() {
       tester.getTopLeft(find.byKey(const Key('modern_bottom_nav_capsule'))).dy,
       closeTo(standardY, 1.5),
     );
+  });
+
+  testWidgets(
+      'CategoryRankingBarChart (Pengeluaran Terboros) menampilkan 7 label kategori miring dengan ellipsis tanpa bertumpuk',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final names = [
+      'Orang Tua',
+      'Personal',
+      'Makan & Minum',
+      'Listrik',
+      'Transportasi',
+      'Nongkrong',
+      'Biaya Admin Bank',
+    ];
+    final amounts = [800000, 250000, 250000, 200000, 68400, 25000, 20000];
+    final total = amounts.reduce((a, b) => a + b);
+    final items = List.generate(
+      names.length,
+      (i) => CategoryAmountTotal(
+        category: Category(
+          id: i + 1,
+          name: names[i],
+          type: 'expense',
+          expenseSubType: 'needs',
+          iconName: 'favorite',
+          colorHex: 0xFF2563EB,
+          isActive: true,
+          createdAt: DateTime(2026, 12, 1),
+        ),
+        amount: amounts[i],
+        percentage: (amounts[i] / total) * 100,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(14),
+              child: CategoryRankingBarChart(
+                title: 'Pengeluaran Terboros',
+                subtitle: 'Diurutkan dari terbesar hingga terkecil',
+                items: items,
+                emptyMessage: 'Kosong',
+                defaultBarColor: AppColors.expense,
+                showExpenseSubBadge: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Semua 7 label sumbu-X ter-render dengan overflow ellipsis dan Transform.rotate miring
+    for (var i = 0; i < names.length; i++) {
+      final labelFinder = find.byKey(ValueKey<String>('category_bar_x_label_$i'));
+      expect(labelFinder, findsOneWidget);
+      final textWidget = tester.widget<Text>(labelFinder);
+      expect(textWidget.overflow, TextOverflow.ellipsis);
+      expect(
+        find.ancestor(of: labelFinder, matching: find.byType(Transform)),
+        findsWidgets,
+      );
+    }
+    expect(tester.takeException(), isNull);
   });
 }

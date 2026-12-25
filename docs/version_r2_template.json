@@ -1,13 +1,12 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5049,
-  "latest_sub_version": "0020",
-  "release_date": "2026-12-24",
+  "latest_build_number": 5050,
+  "latest_sub_version": "0021",
+  "release_date": "2026-12-26",
   "force_update": false,
   "changelog": [
-    "Posisi Menubar Bawah kini bisa ditarik langsung atas-bawah (0 dp mentok bawah layar hingga 72 dp) atau lewat slider halus di Pengaturan, serta terkunci otomatis agar 100% aman bagi gestur layar penuh Android",
-    "Sentuhan swipe-up pada kapsul menubar kini diserap aman di mode normal agar tidak salah pindah tab atau men-scroll halaman di belakangnya",
-    "Perbaikan bug kedip harga Rp 99.000 di Upgrade ke Pro & screenshot pertama layar privasi hijau tetap terjaga"
+    "Label kategori pada grafik Pengeluaran Terboros & Pendapatan Terbesar di Beranda kini tampil miring rapi dengan batas lebar + ellipsis (...) agar tidak pernah saling menumpuk",
+    "Nama tampilan aplikasi di layar utama Android/iOS/PWA dipersingkat menjadi 'fimo' agar bersih dan tidak terpotong"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {
