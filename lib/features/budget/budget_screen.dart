@@ -23,13 +23,21 @@ class BudgetScreen extends ConsumerStatefulWidget {
 }
 
 class _BudgetScreenState extends ConsumerState<BudgetScreen> {
-  bool _showHeaderMonthPill = false;
+  // ValueNotifier agar perubahan visibilitas pil bulan saat scroll HANYA me-rebuild
+  // tombol pil di AppBar (0 rebuild daftar kartu Anggaran -> scroll mulus tanpa patah!)
+  final ValueNotifier<bool> _showHeaderMonthPill = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _showHeaderMonthPill.dispose();
+    super.dispose();
+  }
 
   bool _onScrollNotification(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
     final shouldShow = notification.metrics.pixels > 52;
-    if (shouldShow != _showHeaderMonthPill) {
-      setState(() => _showHeaderMonthPill = shouldShow);
+    if (shouldShow != _showHeaderMonthPill.value) {
+      _showHeaderMonthPill.value = shouldShow;
     }
     return false;
   }
@@ -60,60 +68,64 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
         actions: [
           Padding(
             padding: EdgeInsets.only(right: isSmall ? 10 : 14),
-            child: IgnorePointer(
-              ignoring: !_showHeaderMonthPill,
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-                opacity: _showHeaderMonthPill ? 1.0 : 0.0,
-                child: AnimatedSlide(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  offset: _showHeaderMonthPill
-                      ? Offset.zero
-                      : const Offset(0.18, 0),
-                  child: InkWell(
-                    key: const Key('budget_appbar_month_pill'),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _showHeaderMonthPill,
+              builder: (context, showPill, pillChild) {
+                return IgnorePointer(
+                  ignoring: !showPill,
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    opacity: showPill ? 1.0 : 0.0,
+                    child: AnimatedSlide(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      offset: showPill ? Offset.zero : const Offset(0.16, 0),
+                      child: pillChild,
+                    ),
+                  ),
+                );
+              },
+              child: InkWell(
+                key: const Key('budget_appbar_month_pill'),
+                borderRadius: BorderRadius.circular(24),
+                onTap: () => _pickMonthYear(context, ref, period),
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: isSmall ? 142 : 210,
+                  ),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isSmall ? 10 : 13,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.20),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.35),
+                    ),
                     borderRadius: BorderRadius.circular(24),
-                    onTap: () => _pickMonthYear(context, ref, period),
-                    child: Container(
-                      constraints: BoxConstraints(
-                        maxWidth: isSmall ? 142 : 210,
-                      ),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isSmall ? 10 : 13,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.20),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.35),
-                        ),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              Formatters.monthYear(period.year, period.month),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 18,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          Formatters.monthYear(period.year, period.month),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
                             color: Colors.white,
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                    ],
                   ),
                 ),
               ),

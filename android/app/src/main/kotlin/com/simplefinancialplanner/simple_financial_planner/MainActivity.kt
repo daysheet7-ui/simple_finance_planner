@@ -58,7 +58,6 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         captureWidgetAction(intent)
-        enableHighestRefreshRate()
         setupPrivacyShieldOverlay()
     }
 
@@ -85,10 +84,10 @@ class MainActivity : FlutterActivity() {
         try {
             val shield = ImageView(this).apply {
                 setBackgroundResource(R.drawable.recents_privacy_background)
-                // Biarkan VISIBLE dengan alpha = 0f agar layout & bitmap sudah siap di GPU
-                // sejak awal -> saat pindah aplikasi, flip alpha = 1f terjadi instan (<1ms)
-                // tanpa delay measure/layout dan tanpa layar putih polos setRecentsScreenshotEnabled.
-                visibility = View.VISIBLE
+                // Gunakan View.GONE saat aplikasi aktif agar HWUI/SurfaceFlinger tidak melakukan
+                // komposisi layer fullscreen ekstra di setiap frame (lebih adem & hemat baterai),
+                // lalu langsung tampil instan saat pindah aplikasi (showPrivacyShield).
+                visibility = View.GONE
                 alpha = 0f
                 elevation = 10000f
                 isClickable = false
@@ -147,8 +146,9 @@ class MainActivity : FlutterActivity() {
             privacyChannel?.invokeMethod("setShield", false)
         } catch (_: Throwable) {}
         privacyShieldView?.let { shield ->
-            if (shield.alpha > 0f) {
+            if (shield.alpha > 0f || shield.visibility != View.GONE) {
                 shield.alpha = 0f
+                shield.visibility = View.GONE
             }
         }
     }
@@ -320,7 +320,6 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         hidePrivacyShield()
-        enableHighestRefreshRate()
     }
 
     // Tampilkan layar privasi hijau berlogo fimo by daysheet saat kehilangan fokus
@@ -746,39 +745,6 @@ class MainActivity : FlutterActivity() {
             NotificationManagerCompat.from(applicationContext).notify(notifId, builder.build())
         } catch (_: Throwable) {
             // Jangan gagalkan proses simpan file hanya karena notifikasi diblokir OEM/user
-        }
-    }
-
-    /**
-     * Membuka kunci refresh rate tertinggi layar (90Hz / 120Hz / 144Hz) pada resolusi aktif
-     * agar OEM Android (Xiaomi HyperOS, Samsung, OPPO, Vivo, Realme) tidak menahan Flutter di 60Hz.
-     * Tetap 100% aman di HP 60Hz standar.
-     */
-    private fun enableHighestRefreshRate() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        try {
-            val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                display
-            } else {
-                @Suppress("DEPRECATION")
-                windowManager.defaultDisplay
-            } ?: return
-
-            val activeMode = currentDisplay.mode ?: return
-            val bestMode = currentDisplay.supportedModes
-                .filter {
-                    it.physicalWidth == activeMode.physicalWidth &&
-                        it.physicalHeight == activeMode.physicalHeight
-                }
-                .maxByOrNull { it.refreshRate } ?: return
-
-            if (bestMode.modeId != activeMode.modeId) {
-                val lp = window.attributes
-                lp.preferredDisplayModeId = bestMode.modeId
-                window.attributes = lp
-            }
-        } catch (_: Throwable) {
-            // Abaikan secara aman jika perangkat/OEM tidak mengizinkan perubahan mode
         }
     }
 }

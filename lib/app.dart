@@ -748,7 +748,10 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
               children: List<Widget>.generate(
                 _screens.length,
                 (i) => _activatedTabs.contains(i)
-                    ? RepaintBoundary(child: _screens[i])
+                    ? TickerMode(
+                        enabled: selectedIndex == i,
+                        child: RepaintBoundary(child: _screens[i]),
+                      )
                     : const SizedBox.shrink(),
               ),
             ),

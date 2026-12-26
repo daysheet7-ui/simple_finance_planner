@@ -1045,7 +1045,7 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
     }
     _measureNow(step);
     _trackTimer = Timer.periodic(
-      const Duration(milliseconds: 40),
+      const Duration(milliseconds: 90),
       (_) => _measureNow(step),
     );
   }

@@ -542,60 +542,61 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         MediaQuery.paddingOf(context).bottom + 76,
       ),
       itemCount: totalCount,
-      itemBuilder: (ctx, index) => Builder(
-        key: ValueKey('tx_row_${Theme.of(context).brightness.name}_$index'),
-        builder: (itemCtx) {
-          var i = index;
-          if (hasSearch) {
-            if (i == 0) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: _buildSearchField(),
-              );
-            }
-            i--;
-          }
+      itemBuilder: (itemCtx, index) {
+        var i = index;
+        if (hasSearch) {
           if (i == 0) {
-            return RepaintBoundary(
-              child: _buildCalendarCard(
-                itemCtx,
-                dayHasIncome: dayHasIncome,
-                dayHasExpense: dayHasExpense,
-                dayHasSaving: dayHasSaving,
-                selectedDayCount: selectedDayCount,
-              ),
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _buildSearchField(),
             );
           }
-          if (i == 1) {
-            return Padding(
+          i--;
+        }
+        if (i == 0) {
+          return RepaintBoundary(
+            child: _buildCalendarCard(
+              itemCtx,
+              dayHasIncome: dayHasIncome,
+              dayHasExpense: dayHasExpense,
+              dayHasSaving: dayHasSaving,
+              selectedDayCount: selectedDayCount,
+            ),
+          );
+        }
+        if (i == 1) {
+          return RepaintBoundary(
+            child: Padding(
               padding: const EdgeInsets.only(top: 12),
               child: _buildPeriodTotalsRow(
                 itemCtx,
                 expense: periodExpense,
                 income: periodIncome,
               ),
-            );
-          }
-          if (i == 2) {
-            return Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 8),
-              child: _buildDayActivityHeader(
-                itemCtx,
-                activeDateForAdd,
-                visibleTx: visibleTx,
-                visibleSavings: visibleSavings,
-                visibleTransfers: visibleTransfers,
-              ),
-            );
-          }
-          final rowIdx = i - 3;
-          if (isEmpty) {
-            return _buildEmptyDayCard(itemCtx, activeDateForAdd);
-          }
-          if (rowIdx < visibleTx.length) {
-            final item = visibleTx[rowIdx];
-            final isSelected = _selectedTxIds.contains(item.transaction.id);
-            return Padding(
+            ),
+          );
+        }
+        if (i == 2) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 8),
+            child: _buildDayActivityHeader(
+              itemCtx,
+              activeDateForAdd,
+              visibleTx: visibleTx,
+              visibleSavings: visibleSavings,
+              visibleTransfers: visibleTransfers,
+            ),
+          );
+        }
+        final rowIdx = i - 3;
+        if (isEmpty) {
+          return _buildEmptyDayCard(itemCtx, activeDateForAdd);
+        }
+        if (rowIdx < visibleTx.length) {
+          final item = visibleTx[rowIdx];
+          final isSelected = _selectedTxIds.contains(item.transaction.id);
+          return RepaintBoundary(
+            child: Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: _ActivityTxTile(
                 item: item,
@@ -611,13 +612,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 ),
                 onDelete: () => _confirmDelete(itemCtx, item),
               ),
-            );
-          }
-          if (rowIdx < visibleTx.length + visibleTransfers.length) {
-            final trItem = visibleTransfers[rowIdx - visibleTx.length];
-            final isTrSelected =
-                _selectedTransferIds.contains(trItem.transfer.id);
-            return Padding(
+            ),
+          );
+        }
+        if (rowIdx < visibleTx.length + visibleTransfers.length) {
+          final trItem = visibleTransfers[rowIdx - visibleTx.length];
+          final isTrSelected =
+              _selectedTransferIds.contains(trItem.transfer.id);
+          return RepaintBoundary(
+            child: Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: _ActivityTransferTile(
                 item: trItem,
@@ -630,12 +633,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 onEdit: () => _openTransferForm(itemCtx, existing: trItem),
                 onDelete: () => _confirmDeleteTransfer(itemCtx, trItem),
               ),
-            );
-          }
-          final savItem =
-              visibleSavings[rowIdx - visibleTx.length - visibleTransfers.length];
-          final isSavSelected = _selectedSavingIds.contains(savItem.entry.id);
-          return Padding(
+            ),
+          );
+        }
+        final savItem =
+            visibleSavings[rowIdx - visibleTx.length - visibleTransfers.length];
+        final isSavSelected = _selectedSavingIds.contains(savItem.entry.id);
+        return RepaintBoundary(
+          child: Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _ActivitySavingTile(
               item: savItem,
@@ -653,9 +658,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       ),
               onDelete: () => _confirmDeleteSaving(itemCtx, savItem),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -2553,19 +2558,19 @@ class _SwipeActionCardState extends State<_SwipeActionCard>
   static const double _maxExtent = 104.0;
   static const double _triggerThreshold = 62.0;
 
-  late final AnimationController _snapCtrl;
+  // Alokasi AnimationController secara LAZY (hanya saat baris benar-benar digeser horizontal)
+  // agar scroll ratusan kartu di daftar Aktivitas 0 overhead Ticker/Controller!
+  AnimationController? _snapCtrl;
   Animation<double>? _snapAnim;
   double _offsetX = 0.0;
   bool _passedThresholdHaptic = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _snapCtrl = AnimationController(
+  AnimationController _ensureSnapController() {
+    return _snapCtrl ??= AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 200),
     )..addListener(() {
-        if (_snapAnim != null) {
+        if (_snapAnim != null && mounted) {
           setState(() => _offsetX = _snapAnim!.value);
         }
       });
@@ -2573,20 +2578,22 @@ class _SwipeActionCardState extends State<_SwipeActionCard>
 
   @override
   void dispose() {
-    _snapCtrl.dispose();
+    _snapCtrl?.dispose();
     super.dispose();
   }
 
   void _animateBackToZero() {
-    _snapCtrl.stop();
+    if (_offsetX == 0.0) return;
+    final ctrl = _ensureSnapController();
+    ctrl.stop();
     _snapAnim = Tween<double>(begin: _offsetX, end: 0.0).animate(
-      CurvedAnimation(parent: _snapCtrl, curve: Curves.easeOutCubic),
+      CurvedAnimation(parent: ctrl, curve: Curves.easeOutCubic),
     );
-    _snapCtrl.forward(from: 0.0);
+    ctrl.forward(from: 0.0);
   }
 
   void _onDragStart(DragStartDetails details) {
-    _snapCtrl.stop();
+    _snapCtrl?.stop();
     _passedThresholdHaptic = false;
   }
 
@@ -2624,6 +2631,19 @@ class _SwipeActionCardState extends State<_SwipeActionCard>
 
   @override
   Widget build(BuildContext context) {
+    // Saat diam (sedang scroll vertikal), hindari ClipRRect + Stack + Transform ekstra
+    // agar GPU langsung memindahkan kartu tanpa extra clip layer!
+    if (_offsetX == 0.0) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: _onDragStart,
+        onHorizontalDragUpdate: _onDragUpdate,
+        onHorizontalDragEnd: _onDragEnd,
+        onHorizontalDragCancel: _onDragCancel,
+        child: widget.child,
+      );
+    }
+
     final showEditBg = _offsetX > 0.5 && widget.onEdit != null;
     final showDeleteBg = _offsetX < -0.5;
 

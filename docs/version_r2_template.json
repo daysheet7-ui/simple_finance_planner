@@ -1,14 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5051,
-  "latest_sub_version": "0022",
+  "latest_build_number": 5052,
+  "latest_sub_version": "0023",
   "release_date": "2026-12-26",
   "force_update": false,
   "changelog": [
-    "Semua dropdown kini tampil sebagai modal modern dengan latar belakang blur halus & terintegrasi penuh dengan App Tour",
-    "App Tour kini memblokir klik di luar area sorotan dan menempatkan tombol Kembali/Lanjut tetap di bawah keterangan",
-    "Header atas Beranda & Pengaturan kini fixed, pil bulan Anggaran otomatis muncul di kanan AppBar saat di-scroll",
-    "Aktivitas mendukung geser kanan untuk Edit & geser kiri untuk Hapus tanpa celah sudut, deskripsi opsional di semua form, wrap text rapi pada KPI Beranda & Informasi Tabungan, serta tampilan iOS seragam dengan Android"
+    "Optimasi animasi modal dropdown agar buka/tutup jauh lebih mulus tanpa patah-patah (sigma blur statis & terpisah)",
+    "Perbaikan suhu HP lebih adem & hemat baterai: hapus kunci paksa refresh rate permanen, nonaktifkan overdraw layer privasi saat aktif, hentikan timer banner saat di tab lain/background, dan aktifkan TickerMode per tab",
+    "Scroll lebih halus di Aktivitas (lazy swipe controller & RepaintBoundary), Anggaran (ValueNotifier pil bulan), Beranda (hapus IntrinsicHeight 2-pass), serta Pengaturan"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

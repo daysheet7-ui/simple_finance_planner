@@ -1430,9 +1430,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     ];
 
     if (isWide) {
-      return IntrinsicHeight(
+      return RepaintBoundary(
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(child: cards[0]),
             const SizedBox(width: 10),
@@ -1446,30 +1446,28 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       );
     }
 
-    return Column(
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return RepaintBoundary(
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: cards[0]),
               const SizedBox(width: 10),
               Expanded(child: cards[1]),
             ],
           ),
-        ),
-        const SizedBox(height: 10),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: cards[2]),
               const SizedBox(width: 10),
               Expanded(child: cards[3]),
             ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1488,24 +1486,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     String fmt(int v) => Formatters.rupiah(v);
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: AppColors.floatingCardShadow(context),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: Container(
-          color: isDark ? AppColors.darkSurface : Colors.white,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                decoration: BoxDecoration(
-                  gradient: AppColors.emeraldHeaderGradient(context),
-                ),
+    return RepaintBoundary(
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: AppColors.floatingCardShadow(context),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            color: isDark ? AppColors.darkSurface : Colors.white,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                  decoration: BoxDecoration(
+                    gradient: AppColors.emeraldHeaderGradient(context),
+                  ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -1791,6 +1790,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ],
         ],
+            ),
           ),
         ),
       ),
@@ -2512,6 +2512,7 @@ class _BentoKpiTile extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     return Container(
+      constraints: const BoxConstraints(minHeight: 122),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: AppColors.bentoBg(context, lightTint),

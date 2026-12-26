@@ -134,9 +134,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
 
     final hPad = ResponsiveLayout.horizontalPadding(context);
-    Widget sectionWrap(Widget child) => Padding(
-          padding: EdgeInsets.symmetric(horizontal: hPad),
-          child: ResponsiveSliverItem(maxWidth: 1000, child: child),
+    Widget sectionWrap(Widget child) => RepaintBoundary(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: hPad),
+            child: ResponsiveSliverItem(maxWidth: 1000, child: child),
+          ),
         );
 
     final isIos = AppPlatform.isIosUi(context);

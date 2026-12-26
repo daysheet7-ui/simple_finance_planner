@@ -32,7 +32,8 @@ class PromoBannerCarousel extends ConsumerStatefulWidget {
       _PromoBannerCarouselState();
 }
 
-class _PromoBannerCarouselState extends ConsumerState<PromoBannerCarousel> {
+class _PromoBannerCarouselState extends ConsumerState<PromoBannerCarousel>
+    with WidgetsBindingObserver {
   static const int _loopBaseMultiplier = 500;
 
   PageController? _pageCtrl;
@@ -40,9 +41,41 @@ class _PromoBannerCarouselState extends ConsumerState<PromoBannerCarousel> {
   int _activeRealIndex = 0;
   int _trackedBannerCount = 0;
   bool _userDragging = false;
+  bool _appResumed = true;
+  bool _isVisibleTab = false;
 
-  void _ensureController(int count) {
-    if (count == _trackedBannerCount && _pageCtrl != null) return;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_appResumed == resumed) return;
+    _appResumed = resumed;
+    if (resumed && _isVisibleTab && _trackedBannerCount > 1) {
+      _restartAutoSlide(_trackedBannerCount);
+    } else {
+      _stopAutoSlide();
+    }
+  }
+
+  void _ensureController(int count, {required bool isVisibleTab}) {
+    final visibilityChanged = _isVisibleTab != isVisibleTab;
+    _isVisibleTab = isVisibleTab;
+
+    if (count == _trackedBannerCount && _pageCtrl != null) {
+      if (visibilityChanged) {
+        if (isVisibleTab && _appResumed && count > 1) {
+          _restartAutoSlide(count);
+        } else {
+          _stopAutoSlide();
+        }
+      }
+      return;
+    }
     _trackedBannerCount = count;
     _activeRealIndex = 0;
     _pageCtrl?.dispose();
@@ -56,14 +89,18 @@ class _PromoBannerCarouselState extends ConsumerState<PromoBannerCarousel> {
       initialPage: initialPage,
       viewportFraction: 1.0,
     );
-    _restartAutoSlide(count);
+    if (isVisibleTab && _appResumed) {
+      _restartAutoSlide(count);
+    } else {
+      _stopAutoSlide();
+    }
   }
 
   void _restartAutoSlide(int count) {
     _stopAutoSlide();
-    if (count <= 1) return;
+    if (count <= 1 || !_appResumed || !_isVisibleTab) return;
     _autoSlideTimer = Timer.periodic(widget.autoSlideInterval, (_) {
-      if (!mounted || _userDragging) return;
+      if (!mounted || _userDragging || !_appResumed || !_isVisibleTab) return;
       final ctrl = _pageCtrl;
       if (ctrl == null || !ctrl.hasClients) return;
       final currentPage =
@@ -83,6 +120,7 @@ class _PromoBannerCarouselState extends ConsumerState<PromoBannerCarousel> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stopAutoSlide();
     _pageCtrl?.dispose();
     super.dispose();
@@ -99,19 +137,20 @@ class _PromoBannerCarouselState extends ConsumerState<PromoBannerCarousel> {
 
   @override
   Widget build(BuildContext context) {
+    final isProfileTabActive = ref.watch(selectedNavIndexProvider) == 3;
     final adsAsync = ref.watch(promoAdsProvider);
     final feed = adsAsync.valueOrNull;
     if (feed == null || !feed.isOnline) {
-      _ensureController(0);
+      _ensureController(0, isVisibleTab: isProfileTabActive);
       return const SizedBox.shrink();
     }
     final banners = feed.bannerItems;
     if (banners.isEmpty) {
-      _ensureController(0);
+      _ensureController(0, isVisibleTab: isProfileTabActive);
       return const SizedBox.shrink();
     }
 
-    _ensureController(banners.length);
+    _ensureController(banners.length, isVisibleTab: isProfileTabActive);
     final ctrl = _pageCtrl!;
     final safeIndex = _activeRealIndex.clamp(0, banners.length - 1);
     final resolvedHeight = widget.height ??

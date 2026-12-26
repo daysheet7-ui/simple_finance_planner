@@ -36,6 +36,10 @@ class FimoDropdownField<T> extends StatefulWidget {
 }
 
 class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
+  static final ImageFilter _modalBlurFilter = ImageFilter.blur(
+    sigmaX: 3.5,
+    sigmaY: 3.5,
+  );
   final ScrollController _menuScrollCtrl = ScrollController();
   bool _isOpen = false;
   late T? _currentValue;
@@ -93,11 +97,14 @@ class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
         useRootNavigator: true,
         barrierDismissible: true,
         barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-        barrierColor: Colors.black.withValues(alpha: isDark ? 0.50 : 0.28),
-        transitionDuration: const Duration(milliseconds: 210),
+        barrierColor: Colors.black.withValues(alpha: isDark ? 0.52 : 0.30),
+        transitionDuration: const Duration(milliseconds: 145),
         pageBuilder: (dialogCtx, _, _) {
           final screenSize = MediaQuery.sizeOf(dialogCtx);
           final maxDialogHeight = (screenSize.height * 0.58).clamp(220.0, 460.0);
+          final maxListHeight = (maxDialogHeight - 66.0).clamp(140.0, 394.0);
+          final listHeight =
+              (widget.items.length * 52.0 + 18.0).clamp(64.0, maxListHeight);
 
           return SafeArea(
             child: Center(
@@ -111,185 +118,194 @@ class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
                     maxWidth: 390,
                     maxHeight: maxDialogHeight,
                   ),
-                  child: Material(
-                    key: const Key('fimo_dropdown_modal'),
-                    color: isDark ? AppColors.darkSurface : Colors.white,
-                    elevation: 18,
-                    shadowColor: Colors.black.withValues(
-                      alpha: isDark ? 0.55 : 0.20,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      side: BorderSide(
-                        color: isDark
-                            ? AppColors.darkBorder
-                            : theme.colorScheme.primary.withValues(alpha: 0.18),
-                        width: 1.1,
+                  child: RepaintBoundary(
+                    child: Material(
+                      key: const Key('fimo_dropdown_modal'),
+                      color: isDark ? AppColors.darkSurface : Colors.white,
+                      elevation: 8,
+                      shadowColor: Colors.black.withValues(
+                        alpha: isDark ? 0.48 : 0.18,
                       ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Header Modal Pilihan
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 15, 12, 13),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary.withValues(
-                                    alpha: isDark ? 0.20 : 0.11,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        side: BorderSide(
+                          color: isDark
+                              ? AppColors.darkBorder
+                              : theme.colorScheme.primary
+                                  .withValues(alpha: 0.18),
+                          width: 1.1,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Header Modal Pilihan
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 15, 12, 13),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primary.withValues(
+                                      alpha: isDark ? 0.20 : 0.11,
+                                    ),
+                                    borderRadius: BorderRadius.circular(11),
                                   ),
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                                alignment: Alignment.center,
-                                child: prefixIcon != null
-                                    ? IconTheme(
-                                        data: IconThemeData(
+                                  alignment: Alignment.center,
+                                  child: prefixIcon != null
+                                      ? IconTheme(
+                                          data: IconThemeData(
+                                            size: 18,
+                                            color: theme.colorScheme.primary,
+                                          ),
+                                          child: prefixIcon,
+                                        )
+                                      : Icon(
+                                          Icons.tune_rounded,
                                           size: 18,
                                           color: theme.colorScheme.primary,
                                         ),
-                                        child: prefixIcon,
-                                      )
-                                    : Icon(
-                                        Icons.tune_rounded,
-                                        size: 18,
-                                        color: theme.colorScheme.primary,
-                                      ),
-                              ),
-                              const SizedBox(width: 11),
-                              Expanded(
-                                child: Text(
-                                  modalTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.2,
-                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              IconButton(
-                                key: const Key('fimo_dropdown_modal_close'),
-                                visualDensity: VisualDensity.compact,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: isDark
-                                      ? Colors.white.withValues(alpha: 0.08)
-                                      : Colors.black.withValues(alpha: 0.05),
-                                ),
-                                icon: Icon(
-                                  Icons.close_rounded,
-                                  size: 18,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                                onPressed: () => Navigator.of(dialogCtx).pop(),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Divider(
-                          height: 1,
-                          thickness: 0.8,
-                          color: theme.dividerColor.withValues(alpha: 0.65),
-                        ),
-                        // Daftar Opsi Scrollable
-                        Flexible(
-                          child: Scrollbar(
-                            controller: _menuScrollCtrl,
-                            thumbVisibility: widget.items.length > 5,
-                            radius: const Radius.circular(8),
-                            thickness: 3.5,
-                            child: ListView.separated(
-                              controller: _menuScrollCtrl,
-                              primary: false,
-                              shrinkWrap: true,
-                              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-                              itemCount: widget.items.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 4),
-                              itemBuilder: (itemCtx, index) {
-                                final item = widget.items[index];
-                                final isSelected = item.value == selectedVal;
-                                final enabled = item.enabled;
-                                return Material(
-                                  color: isSelected
-                                      ? theme.colorScheme.primary.withValues(
-                                          alpha: isDark ? 0.22 : 0.11,
-                                        )
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(14),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: InkWell(
-                                    onTap: !enabled
-                                        ? null
-                                        : () {
-                                            HapticFeedback.selectionClick();
-                                            Navigator.of(dialogCtx).pop(item);
-                                          },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 12.5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: isSelected
-                                            ? Border.all(
-                                                color: theme.colorScheme.primary
-                                                    .withValues(
-                                                  alpha: isDark ? 0.45 : 0.28,
-                                                ),
-                                                width: 1,
-                                              )
-                                            : null,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: DefaultTextStyle.merge(
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: theme.textTheme.bodyMedium
-                                                  ?.copyWith(
-                                                fontSize: 13.8,
-                                                fontWeight: isSelected
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w500,
-                                                color: !enabled
-                                                    ? theme.disabledColor
-                                                    : (isSelected
-                                                        ? theme
-                                                            .colorScheme.primary
-                                                        : theme.colorScheme
-                                                            .onSurface),
-                                              ),
-                                              child: item.child,
-                                            ),
-                                          ),
-                                          if (isSelected) ...[
-                                            const SizedBox(width: 10),
-                                            Icon(
-                                              Icons.check_circle_rounded,
-                                              size: 19,
-                                              color: theme.colorScheme.primary,
-                                            ),
-                                          ],
-                                        ],
-                                      ),
+                                const SizedBox(width: 11),
+                                Expanded(
+                                  child: Text(
+                                    modalTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.2,
                                     ),
                                   ),
-                                );
-                              },
+                                ),
+                                const SizedBox(width: 6),
+                                IconButton(
+                                  key: const Key('fimo_dropdown_modal_close'),
+                                  visualDensity: VisualDensity.compact,
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: isDark
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : Colors.black.withValues(alpha: 0.05),
+                                  ),
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      ],
+                          Divider(
+                            height: 1,
+                            thickness: 0.8,
+                            color: theme.dividerColor.withValues(alpha: 0.65),
+                          ),
+                          // Daftar Opsi Scrollable (single-pass height tanpa shrinkWrap)
+                          SizedBox(
+                            height: listHeight,
+                            child: Scrollbar(
+                              controller: _menuScrollCtrl,
+                              thumbVisibility: widget.items.length > 5,
+                              radius: const Radius.circular(8),
+                              thickness: 3.5,
+                              child: ListView.separated(
+                                controller: _menuScrollCtrl,
+                                primary: false,
+                                padding:
+                                    const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                                itemCount: widget.items.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 4),
+                                itemBuilder: (itemCtx, index) {
+                                  final item = widget.items[index];
+                                  final isSelected = item.value == selectedVal;
+                                  final enabled = item.enabled;
+                                  return Material(
+                                    color: isSelected
+                                        ? theme.colorScheme.primary.withValues(
+                                            alpha: isDark ? 0.22 : 0.11,
+                                          )
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(14),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      onTap: !enabled
+                                          ? null
+                                          : () {
+                                              HapticFeedback.selectionClick();
+                                              Navigator.of(dialogCtx).pop(item);
+                                            },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 12.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          border: isSelected
+                                              ? Border.all(
+                                                  color: theme
+                                                      .colorScheme.primary
+                                                      .withValues(
+                                                    alpha:
+                                                        isDark ? 0.45 : 0.28,
+                                                  ),
+                                                  width: 1,
+                                                )
+                                              : null,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: DefaultTextStyle.merge(
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme
+                                                    .textTheme.bodyMedium
+                                                    ?.copyWith(
+                                                  fontSize: 13.8,
+                                                  fontWeight: isSelected
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  color: !enabled
+                                                      ? theme.disabledColor
+                                                      : (isSelected
+                                                          ? theme.colorScheme
+                                                              .primary
+                                                          : theme.colorScheme
+                                                              .onSurface),
+                                                ),
+                                                child: item.child,
+                                              ),
+                                            ),
+                                            if (isSelected) ...[
+                                              const SizedBox(width: 10),
+                                              Icon(
+                                                Icons.check_circle_rounded,
+                                                size: 19,
+                                                color:
+                                                    theme.colorScheme.primary,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -301,19 +317,32 @@ class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
           final curved = CurvedAnimation(
             parent: animation,
             curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
+            reverseCurve: Curves.easeInQuad,
           );
-          final sigma = (curved.value * 7.5).clamp(0.0, 7.5);
-          return BackdropFilter(
-            key: const Key('fimo_dropdown_blur_backdrop'),
-            filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-            child: FadeTransition(
-              opacity: curved,
-              child: ScaleTransition(
-                scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-                child: child,
+          // Pisahkan BackdropFilter ke layer saudara dengan sigma KONSTAN & ringan (3.5)
+          // agar GPU tidak menghitung ulang kernel Gaussian blur setiap frame masuk/keluar!
+          return Stack(
+            children: [
+              if (animation.value >= 0.08)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: BackdropFilter(
+                        key: const Key('fimo_dropdown_blur_backdrop'),
+                        filter: _modalBlurFilter,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+              FadeTransition(
+                opacity: curved,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.95, end: 1.0).animate(curved),
+                  child: child,
+                ),
               ),
-            ),
+            ],
           );
         },
       );
