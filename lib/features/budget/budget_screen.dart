@@ -15,42 +15,123 @@ import '../../core/widgets/unsaved_changes_guard.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
 
-class BudgetScreen extends ConsumerWidget {
+class BudgetScreen extends ConsumerStatefulWidget {
   const BudgetScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BudgetScreen> createState() => _BudgetScreenState();
+}
+
+class _BudgetScreenState extends ConsumerState<BudgetScreen> {
+  bool _showHeaderMonthPill = false;
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    final shouldShow = notification.metrics.pixels > 52;
+    if (shouldShow != _showHeaderMonthPill) {
+      setState(() => _showHeaderMonthPill = shouldShow);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final period = ref.watch(budgetPeriodSelectionProvider);
     final budgetAsync = ref.watch(budgetSummaryProvider);
     final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
 
-    final isIos = AppPlatform.isIosUi(context);
-    final headerInk = AppColors.headerTextColor(context);
+    final isSmall = ResponsiveLayout.isSmallPhone(context);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        foregroundColor: headerInk,
-        iconTheme: IconThemeData(color: headerInk),
-        titleTextStyle: TextStyle(
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        titleTextStyle: const TextStyle(
           fontFamily: 'Inter',
-          fontSize: isIos ? 27 : 21,
+          fontSize: 21,
           fontWeight: FontWeight.w800,
-          color: headerInk,
-          letterSpacing: isIos ? -0.8 : -0.5,
+          color: Colors.white,
+          letterSpacing: -0.5,
         ),
         title: Text(s.tr('Anggaran', 'Budgeting')),
+        actions: [
+          Padding(
+            padding: EdgeInsets.only(right: isSmall ? 10 : 14),
+            child: IgnorePointer(
+              ignoring: !_showHeaderMonthPill,
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                opacity: _showHeaderMonthPill ? 1.0 : 0.0,
+                child: AnimatedSlide(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  offset: _showHeaderMonthPill
+                      ? Offset.zero
+                      : const Offset(0.18, 0),
+                  child: InkWell(
+                    key: const Key('budget_appbar_month_pill'),
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: () => _pickMonthYear(context, ref, period),
+                    child: Container(
+                      constraints: BoxConstraints(
+                        maxWidth: isSmall ? 142 : 210,
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isSmall ? 10 : 13,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.35),
+                        ),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              Formatters.monthYear(period.year, period.month),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async => notifyDataChanged(ref, silent: true),
-        child: _buildVirtualizedBudgetList(
-          context,
-          ref,
-          theme: theme,
-          period: period,
-          budgetAsync: budgetAsync,
+      body: NotificationListener<ScrollNotification>(
+        onNotification: _onScrollNotification,
+        child: RefreshIndicator(
+          onRefresh: () async => notifyDataChanged(ref, silent: true),
+          child: _buildVirtualizedBudgetList(
+            context,
+            ref,
+            theme: theme,
+            period: period,
+            budgetAsync: budgetAsync,
+          ),
         ),
       ),
     );
@@ -184,25 +265,6 @@ class BudgetScreen extends ConsumerWidget {
     WidgetRef ref,
     BudgetPeriodSelection period,
   ) async {
-    if (AppPlatform.isIosUi(context)) {
-      final s = ref.read(appStringsProvider);
-      final picked = await AppPlatform.showIosMonthYearWheelPicker(
-        context: context,
-        initialYear: period.year,
-        initialMonth: period.month,
-        cancelLabel: s.tr('Batal', 'Cancel'),
-        doneLabel: s.tr('Pilih', 'Select'),
-      );
-      if (picked != null) {
-        ref.read(budgetPeriodSelectionProvider.notifier).state =
-            period.copyWith(
-          periodType: 'monthly',
-          year: picked.year,
-          month: picked.month,
-        );
-      }
-      return;
-    }
     var tempYear = period.year;
     var tempMonth = period.month;
     await showDialog<void>(

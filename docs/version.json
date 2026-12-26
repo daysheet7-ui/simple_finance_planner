@@ -1,12 +1,14 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5050,
-  "latest_sub_version": "0021",
+  "latest_build_number": 5051,
+  "latest_sub_version": "0022",
   "release_date": "2026-12-26",
   "force_update": false,
   "changelog": [
-    "Label kategori pada grafik Pengeluaran Terboros & Pendapatan Terbesar di Beranda kini tampil miring rapi dengan batas lebar + ellipsis (...) agar tidak pernah saling menumpuk",
-    "Nama tampilan aplikasi di layar utama Android/iOS/PWA dipersingkat menjadi 'fimo' agar bersih dan tidak terpotong"
+    "Semua dropdown kini tampil sebagai modal modern dengan latar belakang blur halus & terintegrasi penuh dengan App Tour",
+    "App Tour kini memblokir klik di luar area sorotan dan menempatkan tombol Kembali/Lanjut tetap di bawah keterangan",
+    "Header atas Beranda & Pengaturan kini fixed, pil bulan Anggaran otomatis muncul di kanan AppBar saat di-scroll",
+    "Aktivitas mendukung geser kanan untuk Edit & geser kiri untuk Hapus tanpa celah sudut, deskripsi opsional di semua form, wrap text rapi pada KPI Beranda & Informasi Tabungan, serta tampilan iOS seragam dengan Android"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

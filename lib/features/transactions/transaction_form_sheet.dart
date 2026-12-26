@@ -524,22 +524,19 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               ),
               const SizedBox(height: 12),
 
-              // Deskripsi
+              // Deskripsi (opsional)
               TextFormField(
                 key: FimoTourKeys.txDescField,
                 controller: _descCtrl,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Deskripsi',
-                  hintText: 'Contoh: Gaji bulanan, Makan siang, DP Gedung...',
-                  prefixIcon: Icon(Icons.description_outlined),
+                decoration: InputDecoration(
+                  labelText: s.tr('Deskripsi (Opsional)', 'Description (Optional)'),
+                  hintText: s.tr(
+                    'Contoh: Gaji bulanan, Makan siang, DP Gedung...',
+                    'e.g. Monthly salary, Lunch, Down payment...',
+                  ),
+                  prefixIcon: const Icon(Icons.description_outlined),
                 ),
-                validator: (val) {
-                  if (val == null || val.trim().isEmpty) {
-                    return 'Deskripsi wajib diisi';
-                  }
-                  return null;
-                },
               ),
               const SizedBox(height: 12),
 
@@ -1255,7 +1252,9 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                item.description,
+                                item.description.isEmpty
+                                    ? item.categoryName
+                                    : item.description,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodyMedium?.copyWith(

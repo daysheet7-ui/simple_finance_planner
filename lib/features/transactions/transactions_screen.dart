@@ -1,8 +1,7 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/platform/ios_ui.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -289,21 +288,19 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     final isWide = ResponsiveLayout.isTabletOrLarger(context);
     final isSmall = ResponsiveLayout.isSmallPhone(context);
-    final isIos = AppPlatform.isIosUi(context);
-    final headerInk = AppColors.headerTextColor(context);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        foregroundColor: headerInk,
-        iconTheme: IconThemeData(color: headerInk),
-        titleTextStyle: TextStyle(
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        titleTextStyle: const TextStyle(
           fontFamily: 'Inter',
-          fontSize: isIos ? 27 : 21,
+          fontSize: 21,
           fontWeight: FontWeight.w800,
-          color: headerInk,
-          letterSpacing: isIos ? -0.8 : -0.5,
+          color: Colors.white,
+          letterSpacing: -0.5,
         ),
         title: Text(
           ref.watch(appStringsProvider).tr('Aktivitas', 'Activity'),
@@ -324,11 +321,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               });
             },
             icon: Icon(
-              _showSearch
-                  ? (isIos ? CupertinoIcons.xmark : Icons.close_rounded)
-                  : (isIos ? CupertinoIcons.search : Icons.search_rounded),
-              size: isSmall ? 21 : (isIos ? 21 : 23),
-              color: headerInk,
+              _showSearch ? Icons.close_rounded : Icons.search_rounded,
+              size: isSmall ? 21 : 23,
+              color: Colors.white,
             ),
           ),
           const SizedBox(width: 2),
@@ -344,9 +339,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.headerPillSurface(context),
+                  color: Colors.white.withValues(alpha: 0.20),
                   border: Border.all(
-                    color: AppColors.headerPillBorder(context),
+                    color: Colors.white.withValues(alpha: 0.35),
                   ),
                   borderRadius: BorderRadius.circular(24),
                 ),
@@ -360,17 +355,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.w800,
-                          color: headerInk,
+                          color: Colors.white,
                         ),
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Icon(
-                      isIos
-                          ? CupertinoIcons.chevron_down
-                          : Icons.keyboard_arrow_down_rounded,
-                      size: isIos ? 14 : 18,
-                      color: headerInk,
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: Colors.white,
                     ),
                   ],
                 ),
@@ -1579,24 +1572,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }
 
   Future<void> _pickMonthYear(BuildContext context) async {
-    if (AppPlatform.isIosUi(context)) {
-      final s = ref.read(appStringsProvider);
-      final picked = await AppPlatform.showIosMonthYearWheelPicker(
-        context: context,
-        initialYear: _viewYear,
-        initialMonth: _viewMonth,
-        cancelLabel: s.tr('Batal', 'Cancel'),
-        doneLabel: s.tr('Pilih', 'Select'),
-      );
-      if (picked != null && mounted) {
-        setState(() {
-          _viewYear = picked.year;
-          _viewMonth = picked.month;
-          _selectedDate = null;
-        });
-      }
-      return;
-    }
     var tempYear = _viewYear;
     var tempMonth = _viewMonth;
     await showDialog<void>(
@@ -1969,6 +1944,7 @@ class _ActivityTxTile extends ConsumerWidget {
     final catColor = Color(item.category.colorHex);
 
     final cardWidget = Card(
+      margin: EdgeInsets.zero,
       color: isSelected
           ? (isDark ? const Color(0xFF10342C) : AppColors.skySoftCard)
           : null,
@@ -2142,36 +2118,12 @@ class _ActivityTxTile extends ConsumerWidget {
 
     if (selectionMode) return cardWidget;
 
-    return Dismissible(
+    return _SwipeActionCard(
       key: ValueKey('tx_item_${item.transaction.id}'),
-      direction: DismissDirection.endToStart,
-      confirmDismiss: (_) async {
-        onDelete();
-        return false;
-      },
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: AppColors.expense,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.delete_outline_rounded, color: Colors.white, size: 20),
-            SizedBox(width: 6),
-            Text(
-              'Hapus',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
-      ),
+      editLabel: s.tr('Edit', 'Edit'),
+      deleteLabel: s.tr('Hapus', 'Delete'),
+      onEdit: onEdit,
+      onDelete: onDelete,
       child: cardWidget,
     );
   }
@@ -2215,6 +2167,7 @@ class _ActivitySavingTile extends ConsumerWidget {
         : item.paymentMethod.name;
 
     final cardWidget = Card(
+      margin: EdgeInsets.zero,
       color: isSelected
           ? (isDark ? const Color(0xFF10342C) : AppColors.skySoftCard)
           : null,
@@ -2384,36 +2337,12 @@ class _ActivitySavingTile extends ConsumerWidget {
 
     if (selectionMode) return cardWidget;
 
-    return Dismissible(
+    return _SwipeActionCard(
       key: ValueKey('sav_item_${item.entry.id}'),
-      direction: DismissDirection.endToStart,
-      confirmDismiss: (_) async {
-        onDelete();
-        return false;
-      },
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: AppColors.expense,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.delete_outline_rounded, color: Colors.white, size: 20),
-            SizedBox(width: 6),
-            Text(
-              'Hapus',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
-      ),
+      editLabel: s.tr('Edit', 'Edit'),
+      deleteLabel: s.tr('Hapus', 'Delete'),
+      onEdit: onEdit,
+      onDelete: onDelete,
       child: cardWidget,
     );
   }
@@ -2448,6 +2377,7 @@ class _ActivityTransferTile extends ConsumerWidget {
     const accent = Color(0xFF0284C7);
 
     final cardWidget = Card(
+      margin: EdgeInsets.zero,
       color: isSelected
           ? (isDark ? const Color(0xFF10342C) : AppColors.skySoftCard)
           : null,
@@ -2583,37 +2513,191 @@ class _ActivityTransferTile extends ConsumerWidget {
     );
 
     if (selectionMode) return cardWidget;
-    return Dismissible(
+
+    return _SwipeActionCard(
       key: ValueKey('dismiss_transfer_${item.transfer.id}'),
-      direction: DismissDirection.endToStart,
-      confirmDismiss: (_) async {
-        onDelete();
-        return false;
-      },
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: AppColors.expense,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+      editLabel: s.tr('Edit', 'Edit'),
+      deleteLabel: s.tr('Hapus', 'Delete'),
+      onEdit: onEdit,
+      onDelete: onDelete,
+      child: cardWidget,
+    );
+  }
+}
+
+/// Kartu geser mulus khusus Aktivitas:
+/// Hanya kartu putihnya yang bergeser di atas latar tombol Edit (kanan) / Hapus (kiri)
+/// di dalam satu `ClipRRect(22)` terpadu — 0% celah hijau di sudut melengkung!
+class _SwipeActionCard extends StatefulWidget {
+  const _SwipeActionCard({
+    super.key,
+    required this.child,
+    required this.editLabel,
+    required this.deleteLabel,
+    required this.onDelete,
+    this.onEdit,
+  });
+
+  final Widget child;
+  final String editLabel;
+  final String deleteLabel;
+  final VoidCallback? onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  State<_SwipeActionCard> createState() => _SwipeActionCardState();
+}
+
+class _SwipeActionCardState extends State<_SwipeActionCard>
+    with SingleTickerProviderStateMixin {
+  static const double _maxExtent = 104.0;
+  static const double _triggerThreshold = 62.0;
+
+  late final AnimationController _snapCtrl;
+  Animation<double>? _snapAnim;
+  double _offsetX = 0.0;
+  bool _passedThresholdHaptic = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _snapCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    )..addListener(() {
+        if (_snapAnim != null) {
+          setState(() => _offsetX = _snapAnim!.value);
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    _snapCtrl.dispose();
+    super.dispose();
+  }
+
+  void _animateBackToZero() {
+    _snapCtrl.stop();
+    _snapAnim = Tween<double>(begin: _offsetX, end: 0.0).animate(
+      CurvedAnimation(parent: _snapCtrl, curve: Curves.easeOutCubic),
+    );
+    _snapCtrl.forward(from: 0.0);
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    _snapCtrl.stop();
+    _passedThresholdHaptic = false;
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    final canEdit = widget.onEdit != null;
+    final minX = -_maxExtent;
+    final maxX = canEdit ? _maxExtent : 0.0;
+    final next = (_offsetX + details.delta.dx).clamp(minX, maxX);
+    if (!_passedThresholdHaptic && next.abs() >= _triggerThreshold) {
+      _passedThresholdHaptic = true;
+      HapticFeedback.selectionClick();
+    } else if (_passedThresholdHaptic && next.abs() < _triggerThreshold - 8) {
+      _passedThresholdHaptic = false;
+    }
+    if (next != _offsetX) {
+      setState(() => _offsetX = next);
+    }
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    final dx = _offsetX;
+    _animateBackToZero();
+    if (dx >= _triggerThreshold && widget.onEdit != null) {
+      HapticFeedback.lightImpact();
+      widget.onEdit!();
+    } else if (dx <= -_triggerThreshold) {
+      HapticFeedback.lightImpact();
+      widget.onDelete();
+    }
+  }
+
+  void _onDragCancel() {
+    _animateBackToZero();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final showEditBg = _offsetX > 0.5 && widget.onEdit != null;
+    final showDeleteBg = _offsetX < -0.5;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: _onDragStart,
+      onHorizontalDragUpdate: _onDragUpdate,
+      onHorizontalDragEnd: _onDragEnd,
+      onHorizontalDragCancel: _onDragCancel,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Stack(
           children: [
-            const Icon(Icons.delete_outline_rounded, color: Colors.white),
-            const SizedBox(width: 6),
-            Text(
-              s.tr('Hapus', 'Delete'),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
+            if (showEditBg)
+              Positioned.fill(
+                child: Container(
+                  color: AppColors.primary,
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.only(left: 20),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.edit_outlined,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        widget.editLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
+            if (showDeleteBg)
+              Positioned.fill(
+                child: Container(
+                  color: AppColors.expense,
+                  alignment: Alignment.centerRight,
+                  padding: const EdgeInsets.only(right: 20),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.delete_outline_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        widget.deleteLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Transform.translate(
+              offset: Offset(_offsetX, 0),
+              child: widget.child,
             ),
           ],
         ),
       ),
-      child: cardWidget,
     );
   }
 }

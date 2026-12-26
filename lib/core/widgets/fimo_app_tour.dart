@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -488,9 +489,9 @@ final List<AppTourStep> kFimoAppTourSteps = <AppTourStep>[
     titleId: '13. Pilih Kategori Pemasukan',
     titleEn: '13. Pick Income Category',
     descId:
-        'Pilih sumber pemasukanmu dari dropdown ini (misal: Gaji, Bonus, Freelance).',
+        'Tap kolom ini untuk membuka jendela pilihan kategori pemasukan (misal: Gaji, Bonus, Freelance), lalu pilih salah satu.',
     descEn:
-        'Pick your income source from this dropdown (e.g. Salary, Bonus, Freelance).',
+        'Tap this field to open the income category picker modal (e.g. Salary, Bonus, Freelance), then select one.',
     targetKey: FimoTourKeys.txCategoryField,
     expectsBottomSheet: true,
     highlightRadius: 16,
@@ -514,9 +515,9 @@ final List<AppTourStep> kFimoAppTourSteps = <AppTourStep>[
     titleId: '15. Pilih Dompet Tujuan',
     titleEn: '15. Choose Destination Wallet',
     descId:
-        'Pilih dompet tempat uang ini masuk (misal: BCA atau Dompet Tunai).',
+        'Tap kolom ini untuk memilih dompet tujuan uang masuk dari jendela pilihan (misal: BCA atau Dompet Tunai).',
     descEn:
-        'Choose which wallet receives this income (e.g. BCA or Cash Wallet).',
+        'Tap this field to pick the destination wallet from the modal list (e.g. BCA or Cash Wallet).',
     targetKey: FimoTourKeys.txWalletField,
     expectsBottomSheet: true,
     highlightRadius: 16,
@@ -554,9 +555,9 @@ final List<AppTourStep> kFimoAppTourSteps = <AppTourStep>[
     titleId: '18. Tambah Alokasi Anggaran',
     titleEn: '18. Add Budget Allocation',
     descId:
-        'Tap + Tambah di Anggaran Kebutuhan, pilih kategori dari dropdown cepat, isi nominal budget bulanan lalu Simpan Budget!',
+        'Tap + Tambah di Anggaran Kebutuhan, pilih kategori dari modal pilihan cepat, isi nominal budget bulanan lalu Simpan Budget!',
     descEn:
-        'Tap + Add under Needs Budget, pick a category from the dropdown, enter monthly budget & Save!',
+        'Tap + Add under Needs Budget, pick a category from the picker modal, enter monthly budget & Save!',
     targetKey: FimoTourKeys.budgetAddNeedsBtn,
     expectedEvent: FimoTourEvents.savedBudget,
     rootTabIndex: 2,
@@ -644,9 +645,9 @@ final List<AppTourStep> kFimoAppTourSteps = <AppTourStep>[
     titleId: '25. Pilih Kategori Pengeluaran',
     titleEn: '25. Pick Expense Category',
     descId:
-        'Pilih kategori yang sama dengan anggaran yang kamu buat tadi (misal Kuota & Listrik / Makan) agar progres budgetnya langsung terpotong!',
+        'Tap kolom ini untuk membuka modal kategori, lalu pilih kategori yang sama dengan anggaran tadi (misal Kuota & Listrik / Makan) agar progres budget terpotong!',
     descEn:
-        'Pick the same category you budgeted earlier so your budget progress updates immediately!',
+        'Tap this field to open the category picker modal, then select the same category you budgeted earlier so progress updates immediately!',
     targetKey: FimoTourKeys.txCategoryField,
     expectsBottomSheet: true,
     highlightRadius: 16,
@@ -670,9 +671,9 @@ final List<AppTourStep> kFimoAppTourSteps = <AppTourStep>[
     titleId: '27. Pilih Dompet Sumber',
     titleEn: '27. Choose Source Wallet',
     descId:
-        'Pilih dompet yang dipakai untuk membayar pengeluaran ini, lalu tekan Lanjut.',
+        'Tap kolom ini untuk memilih dompet sumber pembayaran dari modal pilihan, lalu tekan Lanjut.',
     descEn:
-        'Choose which wallet pays for this expense, then press Next.',
+        'Tap this field to pick the payment wallet from the modal list, then press Next.',
     targetKey: FimoTourKeys.txWalletField,
     expectsBottomSheet: true,
     highlightRadius: 16,
@@ -1044,7 +1045,7 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
     }
     _measureNow(step);
     _trackTimer = Timer.periodic(
-      const Duration(milliseconds: 160),
+      const Duration(milliseconds: 40),
       (_) => _measureNow(step),
     );
   }
@@ -1065,8 +1066,10 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
       return;
     }
 
-    final offset = targetBox.localToGlobal(Offset.zero, ancestor: overlayBox);
-    final rect = offset & targetBox.size;
+    final rect = MatrixUtils.transformRect(
+      targetBox.getTransformTo(overlayBox),
+      Offset.zero & targetBox.size,
+    );
     if (rect.width <= 0 || rect.height <= 0) return;
 
     final prev = _targetRect;
@@ -1528,11 +1531,8 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
     final screen = mq.size;
     final topSafe = mq.padding.top + 10;
     final keyboardInset = mq.viewInsets.bottom;
-    final bottomBarBottom = keyboardInset > 0
-        ? (keyboardInset + 10)
-        : (step.expectsBottomSheet
-            ? (mq.padding.bottom + 14)
-            : (mq.padding.bottom + 82));
+    final bottomSafe =
+        keyboardInset > 0 ? (keyboardInset + 10) : (mq.padding.bottom + 14);
 
     Rect? holeRect;
     if (_targetRect != null) {
@@ -1554,24 +1554,15 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
       holeRect = Rect.fromLTRB(left, top, right, bottom);
     }
 
-    // Hindari tabrakan tombol bawah dengan target (misal FAB kanan bawah atau bottom nav)
-    final double defaultBarTop = screen.height - bottomBarBottom - 46;
-    final double defaultBarBottom = screen.height - bottomBarBottom;
-    final bool navBarCollidesWithTarget = holeRect != null &&
-        holeRect.bottom > defaultBarTop - 6 &&
-        holeRect.top < defaultBarBottom + 6;
-    final bool placeActionBarAtTop = navBarCollidesWithTarget;
-
-    final usableTop = placeActionBarAtTop ? (topSafe + 54) : topSafe;
-    final usableBottom = placeActionBarAtTop
-        ? (screen.height - mq.padding.bottom - 16)
-        : (screen.height - bottomBarBottom - 54);
+    final usableTop = topSafe;
+    final usableBottom = screen.height - bottomSafe;
     final spaceBelow = holeRect != null ? (usableBottom - holeRect.bottom) : 0.0;
     final spaceAbove = holeRect != null ? (holeRect.top - usableTop) : 0.0;
+    // Bubble gabungan (keterangan + tombol Kembali/Lanjut tepat di bawahnya) butuh ~195px
     final bool placeBelow =
-        holeRect == null ? true : (spaceBelow >= 130 || spaceBelow >= spaceAbove);
+        holeRect == null ? true : (spaceBelow >= 205 || spaceBelow >= spaceAbove);
 
-    final double bubbleWidth = math.min(screen.width - 32, 340.0);
+    final double bubbleWidth = math.min(screen.width - 32, 344.0);
     double bubbleLeft = 16.0;
     double arrowOffsetFromBubbleLeft = bubbleWidth / 2;
     if (holeRect != null) {
@@ -1595,15 +1586,15 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
       child: Container(
         key: Key('app_tour_step_card_${step.id}'),
         width: bubbleWidth,
-        padding: const EdgeInsets.fromLTRB(16, 13, 14, 14),
+        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
         decoration: BoxDecoration(
           color: bubbleColor,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.24),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
+              color: Colors.black.withValues(alpha: 0.28),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
             ),
           ],
         ),
@@ -1651,7 +1642,7 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
                 fontWeight: FontWeight.w400,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 11),
             ClipRRect(
               borderRadius: BorderRadius.circular(99),
               child: Container(
@@ -1669,6 +1660,70 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
                   ),
                 ),
               ),
+            ),
+            const SizedBox(height: 12),
+            // Tombol Kembali & Lanjut SELALU menempel rapi tepat di bawah keterangan
+            // (tidak pernah loncat atas-bawah antar langkah!)
+            Row(
+              children: [
+                if (!isFirst) ...[
+                  Expanded(
+                    child: SizedBox(
+                      height: 38,
+                      child: FilledButton(
+                        key: const Key('tour_step_prev_btn'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: const Color(0xFF1E242B),
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: () => _handleManualPrev(tour, step),
+                        child: Text(
+                          s.tr('Kembali', 'Back'),
+                          style: const TextStyle(
+                            fontSize: 12.8,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: SizedBox(
+                    height: 38,
+                    child: FilledButton(
+                      key: const Key('tour_step_next_btn'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: () => _handleManualNext(tour, step, isLast),
+                      child: Text(
+                        isLast
+                            ? (isContextual
+                                ? s.tr('Mengerti', 'Got it')
+                                : s.tr('Selesai', 'Finish'))
+                            : s.tr('Lanjut', 'Next'),
+                        style: const TextStyle(
+                          fontSize: 12.8,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -1712,9 +1767,13 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 1. Cutout PathFillType.evenOdd: area di dalam holeRect 100% BENING/TERANG (0% gelap!)
-        //    + IgnorePointer agar sentuhan & ketikan langsung masuk ke elemen target!
-        IgnorePointer(
+        // 1. Cutout PathFillType.evenOdd: area di dalam holeRect 100% BENING/TERANG & bisa diklik/diketik,
+        //    sedangkan SELURUH area gelap di luar holeRect memblokir sentuhan agar user tidak salah pencet!
+        _TourOutsideTapBlocker(
+          key: const Key('tour_outside_tap_blocker'),
+          holeRect: holeRect,
+          targetKey: step.targetKey,
+          cutoutPadding: step.cutoutPadding,
           child: CustomPaint(
             painter: _CrystalClearCutoutPainter(
               holeRect: holeRect,
@@ -1726,7 +1785,7 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
           ),
         ),
 
-        // 2. Bubble penjelasan gelap berpanah tepat di bawah (atau atas) elemen yang disorot
+        // 2. Bubble penjelasan + tombol Kembali/Lanjut terpadu tepat di bawah (atau atas) target
         if (holeRect == null)
           Positioned(
             left: 16,
@@ -1739,7 +1798,7 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
             left: bubbleLeft,
             top: (holeRect.bottom + 8).clamp(
               usableTop,
-              math.max(usableTop, usableBottom - 125),
+              math.max(usableTop, usableBottom - 210),
             ),
             child: tooltipWithArrow,
           )
@@ -1747,91 +1806,98 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
           Positioned(
             left: bubbleLeft,
             bottom: (screen.height - holeRect.top + 8).clamp(
-              placeActionBarAtTop
-                  ? (mq.padding.bottom + 16)
-                  : (bottomBarBottom + 56),
-              math.max(
-                placeActionBarAtTop
-                    ? (mq.padding.bottom + 16)
-                    : (bottomBarBottom + 56),
-                screen.height - usableTop - 125,
-              ),
+              bottomSafe,
+              math.max(bottomSafe, screen.height - usableTop - 210),
             ),
             child: tooltipWithArrow,
           ),
-
-        // 3. Tombol Kembali (kiri) & Lanjut/Mengerti/Selesai (kanan)
-        Positioned(
-          left: 18,
-          right: 18,
-          top: placeActionBarAtTop ? topSafe : null,
-          bottom: placeActionBarAtTop ? null : bottomBarBottom,
-          child: Material(
-            color: Colors.transparent,
-            child: Row(
-              children: [
-                if (!isFirst)
-                  Expanded(
-                    child: SizedBox(
-                      height: 44,
-                      child: FilledButton(
-                        key: const Key('tour_step_prev_btn'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: const Color(0xFF1E242B),
-                          elevation: 3,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        onPressed: () => _handleManualPrev(tour, step),
-                        child: Text(
-                          s.tr('Kembali', 'Back'),
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  const Spacer(),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: SizedBox(
-                    height: 44,
-                    child: FilledButton(
-                      key: const Key('tour_step_next_btn'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 4,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      onPressed: () => _handleManualNext(tour, step, isLast),
-                      child: Text(
-                        isLast
-                            ? (isContextual
-                                ? s.tr('Mengerti', 'Got it')
-                                : s.tr('Selesai', 'Finish'))
-                            : s.tr('Lanjut', 'Next'),
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ],
     );
+  }
+}
+
+/// Memblokir seluruh sentuhan/klik DI LUAR area target yang disorot saat Tour aktif,
+/// namun meloloskan 100% sentuhan/ketikan DI DALAM sorotan langsung ke elemen target
+/// (termasuk mengecek posisi live `targetKey` agar target beranimasi selalu langsung bisa diklik).
+class _TourOutsideTapBlocker extends SingleChildRenderObjectWidget {
+  const _TourOutsideTapBlocker({
+    super.key,
+    required this.holeRect,
+    required this.targetKey,
+    required this.cutoutPadding,
+    required super.child,
+  });
+
+  final Rect? holeRect;
+  final GlobalKey? targetKey;
+  final EdgeInsets cutoutPadding;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderTourOutsideTapBlocker(
+      holeRect: holeRect,
+      targetKey: targetKey,
+      cutoutPadding: cutoutPadding,
+    );
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderTourOutsideTapBlocker renderObject,
+  ) {
+    renderObject
+      ..holeRect = holeRect
+      ..targetKey = targetKey
+      ..cutoutPadding = cutoutPadding;
+  }
+}
+
+class _RenderTourOutsideTapBlocker extends RenderProxyBox {
+  _RenderTourOutsideTapBlocker({
+    this.holeRect,
+    this.targetKey,
+    this.cutoutPadding = EdgeInsets.zero,
+  });
+
+  Rect? holeRect;
+  GlobalKey? targetKey;
+  EdgeInsets cutoutPadding;
+
+  Rect? _computeLiveTargetRect() {
+    final targetCtx = targetKey?.currentContext;
+    if (targetCtx == null) return null;
+    final targetObj = targetCtx.findRenderObject();
+    if (targetObj is! RenderBox || !targetObj.hasSize || !targetObj.attached) {
+      return null;
+    }
+    final raw = MatrixUtils.transformRect(
+      targetObj.getTransformTo(this),
+      Offset.zero & targetObj.size,
+    );
+    if (raw.width <= 0 || raw.height <= 0) return null;
+    return Rect.fromLTRB(
+      raw.left - cutoutPadding.left,
+      raw.top - cutoutPadding.top,
+      raw.right + cutoutPadding.right,
+      raw.bottom + cutoutPadding.bottom,
+    );
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!size.contains(position)) return false;
+    // Cek lubang sorotan aktif maupun posisi live targetKey (0ms lag meski target sedang animasi)
+    if (holeRect != null && holeRect!.contains(position)) {
+      return false;
+    }
+    final liveRect = _computeLiveTargetRect();
+    if (liveRect != null && liveRect.contains(position)) {
+      return false;
+    }
+    // Titik berada di area gelap di luar sorotan -> serap agar tidak bisa salah klik
+    result.add(BoxHitTestEntry(this, position));
+    return true;
   }
 }
 

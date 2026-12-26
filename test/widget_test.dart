@@ -18,7 +18,6 @@ import 'package:simple_financial_planner/core/widgets/fimo_app_tour.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_dropdown_field.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_logo_loader.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_splash_overlay.dart';
-import 'package:simple_financial_planner/core/widgets/ios_liquid_glass_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/payment_bank_card.dart';
 import 'package:simple_financial_planner/core/widgets/sliding_pill_control.dart';
@@ -2165,7 +2164,7 @@ void main() {
     );
     expect(brandLogo.color, const Color(0xFF0FA378));
 
-    // 5. FimoDropdownField opens anchored matching its own width (not fullscreen)
+    // 5. FimoDropdownField opens centered modern modal with BackdropFilter blur
     String? selectedVal = 'A';
     await tester.pumpWidget(
       MaterialApp(
@@ -2177,6 +2176,7 @@ void main() {
               child: StatefulBuilder(
                 builder: (ctx, setLocal) => FimoDropdownField<String>(
                   key: const Key('test_anchored_dropdown'),
+                  decoration: const InputDecoration(labelText: 'Pilih Tema'),
                   value: selectedVal,
                   items: const [
                     DropdownMenuItem(value: 'A', child: Text('Pilihan Alpha')),
@@ -2191,18 +2191,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final fieldRect = tester.getRect(
-      find.byKey(const Key('test_anchored_dropdown')),
-    );
     await tester.tap(find.byKey(const Key('test_anchored_dropdown')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fimo_dropdown_modal')), findsOneWidget);
+    expect(
+      find.byKey(const Key('fimo_dropdown_blur_backdrop')),
+      findsOneWidget,
+    );
     final optionFinder = find.text('Pilihan Beta');
     expect(optionFinder, findsOneWidget);
-    final optionRect = tester.getRect(optionFinder);
-    expect(optionRect.top, greaterThanOrEqualTo(fieldRect.bottom));
-    expect(optionRect.width, lessThanOrEqualTo(fieldRect.width));
     await tester.tap(optionFinder);
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fimo_dropdown_modal')), findsNothing);
     expect(selectedVal, 'B');
   });
 
@@ -2266,6 +2266,18 @@ void main() {
 
     // Langkah 1: Arahkan tap tab Profil (layar terang & bisa langsung di-tap!)
     expect(find.byKey(const Key('app_tour_step_card_open_profile')), findsOneWidget);
+    // Tap di LUAR sorotan (misal tab Anggaran) WAJIB diblokir agar tidak salah pencet!
+    final anggaranNavCenter = tester.getCenter(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Anggaran'),
+    ));
+    await tester.tapAt(anggaranNavCenter);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('app_tour_step_card_open_profile')), findsOneWidget);
+    expect(find.text('Dompet'), findsOneWidget); // Tetap di Beranda, tidak pindah ke Anggaran!
+
+    // Tap di DALAM sorotan (tab Profil) WAJIB tembus & lanjut ke Langkah 2!
     await tester.tap(find.descendant(
       of: find.byType(ModernBottomNavBar),
       matching: find.text('Profil'),
@@ -2445,10 +2457,30 @@ void main() {
       find.byKey(const Key('app_tour_step_card_fill_income_category')),
       findsOneWidget,
     );
-    // Tap dropdown Kategori -> overlay Tour otomatis sembunyi sementara dropdown terbuka!
+    // Tombol Kembali & Lanjut WAJIB menyatu di dalam kartu keterangan (bukan melompat atas-bawah)
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('app_tour_step_card_fill_income_category')),
+        matching: find.byKey(const Key('tour_step_prev_btn')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('app_tour_step_card_fill_income_category')),
+        matching: find.byKey(const Key('tour_step_next_btn')),
+      ),
+      findsOneWidget,
+    );
+    // Tap dropdown Kategori -> modal blur terbuka & overlay Tour otomatis sembunyi sementara!
     await tester.tap(find.byKey(FimoTourKeys.txCategoryField));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('fimo_dropdown_modal')), findsOneWidget);
+    expect(
+      find.byKey(const Key('fimo_dropdown_blur_backdrop')),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const Key('app_tour_step_card_fill_income_category')),
       findsNothing,
@@ -2456,6 +2488,7 @@ void main() {
     await tester.tap(find.text('Gaji').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('fimo_dropdown_modal')), findsNothing);
     expect(
       find.byKey(const Key('app_tour_step_card_fill_income_category')),
       findsOneWidget,
@@ -2969,7 +3002,7 @@ void main() {
   });
 
   testWidgets(
-      'iOS edition renders Liquid Glass nav bar, Apple Finance headers, Cupertino wheel month picker & hides Android menubar drag without overflow',
+      'iOS edition renders unified fimo design (same capsule nav bar & layout as Android) across all tabs in Light & Dark without overflow',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(393, 852); // iPhone 15 Pro dimensions
@@ -3002,42 +3035,29 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. iOS memakai IosLiquidGlassNavBar (bukan ModernBottomNavBar Android)
-    expect(find.byKey(const Key('ios_liquid_glass_nav_bar')), findsOneWidget);
-    expect(find.byType(IosLiquidGlassNavBar), findsOneWidget);
-    expect(find.byType(ModernBottomNavBar), findsNothing);
+    // 1. iOS memakai tampilan seragam fimo (ModernBottomNavBar & tema identik Android)
+    expect(find.byType(ModernBottomNavBar), findsOneWidget);
+    expect(find.byKey(const Key('modern_bottom_nav_capsule')), findsOneWidget);
 
-    // 2. Pindah ke Aktivitas -> buka wheel picker bulan-tahun Cupertino
+    // 2. Pindah ke Aktivitas & Anggaran -> render mulus tanpa overflow
     await tester.tap(find.descendant(
-      of: find.byType(IosLiquidGlassNavBar),
+      of: find.byType(ModernBottomNavBar),
       matching: find.text('Aktivitas'),
     ));
     await tester.pumpAndSettle();
-    final now = DateTime.now();
     await tester.tap(find.descendant(
-      of: find.byType(AppBar),
-      matching: find.text(Formatters.monthYear(now.year, now.month)),
-    ));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('ios_month_year_wheel_picker')), findsOneWidget);
-    await tester.tap(find.text('Pilih'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('ios_month_year_wheel_picker')), findsNothing);
-
-    // 3. Pindah ke Anggaran -> render mulus tanpa overflow
-    await tester.tap(find.descendant(
-      of: find.byType(IosLiquidGlassNavBar),
+      of: find.byType(ModernBottomNavBar),
       matching: find.text('Anggaran'),
     ));
     await tester.pumpAndSettle();
 
-    // 4. Pindah ke Profil -> tampil badge iOS, sembunyikan pengaturan geser menubar khusus Android
+    // 3. Pindah ke Profil -> tanpa badge iOS terpisah & tetap support Gelap/Terang
     await tester.tap(find.descendant(
-      of: find.byType(IosLiquidGlassNavBar),
+      of: find.byType(ModernBottomNavBar),
       matching: find.text('Profil'),
     ));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('settings_ios_edition_badge')), findsOneWidget);
+    expect(find.byKey(const Key('settings_ios_edition_badge')), findsNothing);
 
     final settingsScrollable = find
         .descendant(
@@ -3051,12 +3071,9 @@ void main() {
       scrollable: settingsScrollable,
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('settings_navbar_reposition_btn')), findsNothing);
-
-    // 5. Uji iOS Pure OLED Dark mode -> tanpa exception / overflow
     await tester.tap(find.text('Gelap'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('ios_liquid_glass_nav_bar')), findsOneWidget);
+    expect(find.byType(ModernBottomNavBar), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -115,12 +114,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final balances = effectiveBalances ?? const <PaymentMethodBalanceSummary>[];
 
     final dashboardItems = <Widget Function(BuildContext)>[
-      (ctx) => _buildVeloraTopBar(
-            ctx,
-            userProfile: userProfile,
-          ),
       (ctx) => Padding(
-            padding: const EdgeInsets.only(top: 16),
+            padding: const EdgeInsets.only(top: 6),
             child: effectiveBalances != null
                 ? _buildRekeningDeckCard(
                     ctx,
@@ -300,70 +295,54 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
-          onRefresh: () async => notifyDataChanged(ref, silent: true),
-          child: ListView.builder(
-            key: const PageStorageKey<String>('dashboard_list_scroll'),
-            physics: AppPlatform.scrollPhysics(context, alwaysScrollable: true),
-            cacheExtent: 650,
-            padding: EdgeInsets.fromLTRB(
-              hPad,
-              10,
-              hPad,
-              isWide ? 24 : MediaQuery.paddingOf(context).bottom + 12,
-            ),
-            itemCount: dashboardItems.length,
-            itemBuilder: (ctx, idx) => Builder(
-              key: ValueKey('dash_${activeBrightness.name}_$idx'),
-              builder: (itemCtx) => ResponsiveSliverItem(
-                child: dashboardItems[idx](itemCtx),
+        child: Column(
+          children: [
+            // Header atas Beranda FIXED (tetap di atas, tidak ikut ter-scroll)
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 8),
+              child: ResponsiveSliverItem(
+                child: _buildVeloraTopBar(
+                  context,
+                  userProfile: userProfile,
+                ),
               ),
             ),
-          ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () async => notifyDataChanged(ref, silent: true),
+                child: ListView.builder(
+                  key: const PageStorageKey<String>('dashboard_list_scroll'),
+                  physics:
+                      AppPlatform.scrollPhysics(context, alwaysScrollable: true),
+                  cacheExtent: 650,
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
+                    2,
+                    hPad,
+                    isWide ? 24 : MediaQuery.paddingOf(context).bottom + 12,
+                  ),
+                  itemCount: dashboardItems.length,
+                  itemBuilder: (ctx, idx) => Builder(
+                    key: ValueKey('dash_${activeBrightness.name}_$idx'),
+                    builder: (itemCtx) => ResponsiveSliverItem(
+                      child: dashboardItems[idx](itemCtx),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  /// Header atas adaptif:
-  /// - Android: gaya bersih ala Livin' (teks & ikon putih polos di atas gradasi)
-  /// - iOS: gaya Apple Finance Clean (teks kontras adaptif + tombol ikon kapsul frosted glass Cupertino)
+  /// Header atas bersih seragam Android & iOS: Avatar + Nama putih + ikon Notifikasi & Pengaturan putih polos
   Widget _buildVeloraTopBar(
     BuildContext context, {
     required UserProfile userProfile,
   }) {
     final theme = Theme.of(context);
-    final isIos = AppPlatform.isIosUi(context);
-    final inkColor = AppColors.headerTextColor(context);
-    final subInkColor = AppColors.headerSubtextColor(context);
-
-    Widget wrapIosCircle(Widget icon) {
-      if (!isIos) return icon;
-      return Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: AppColors.headerPillSurface(context),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: AppColors.headerPillBorder(context),
-            width: 0.9,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(
-                alpha: theme.brightness == Brightness.dark ? 0.28 : 0.06,
-              ),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        alignment: Alignment.center,
-        child: icon,
-      );
-    }
-
     return Row(
       children: [
         Expanded(
@@ -378,9 +357,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     profile: userProfile,
                     size: 44,
                     borderWidth: 2,
-                    borderColor: isIos
-                        ? AppColors.primary.withValues(alpha: 0.45)
-                        : Colors.white.withValues(alpha: 0.85),
+                    borderColor: Colors.white.withValues(alpha: 0.85),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -390,7 +367,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         Text(
                           ref.watch(appStringsProvider).tr('Halo,', 'Hello,'),
                           style: theme.textTheme.labelMedium?.copyWith(
-                            color: subInkColor,
+                            color: Colors.white.withValues(alpha: 0.86),
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -399,10 +376,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: inkColor,
-                            fontSize: isIos ? 19 : null,
+                            color: Colors.white,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: isIos ? -0.5 : -0.3,
+                            letterSpacing: -0.3,
                           ),
                         ),
                       ],
@@ -430,49 +406,45 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                 );
               },
-              icon: wrapIosCircle(
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(
-                      isIos
-                          ? CupertinoIcons.bell
-                          : Icons.notifications_outlined,
-                      color: inkColor,
-                      size: isIos ? 20 : 25,
-                    ),
-                    if (unread > 0)
-                      Positioned(
-                        right: isIos ? -5 : -2,
-                        top: isIos ? -5 : -2,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 1,
-                          ),
-                          constraints: const BoxConstraints(
-                            minWidth: 16,
-                            minHeight: 16,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.expense,
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(color: Colors.white, width: 1.4),
-                          ),
-                          child: Text(
-                            unread > 9 ? '9+' : '$unread',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              height: 1.1,
-                            ),
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(
+                    Icons.notifications_outlined,
+                    color: Colors.white,
+                    size: 25,
+                  ),
+                  if (unread > 0)
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 16,
+                          minHeight: 16,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.expense,
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(color: Colors.white, width: 1.4),
+                        ),
+                        child: Text(
+                          unread > 9 ? '9+' : '$unread',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1,
                           ),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             );
           },
@@ -480,12 +452,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         IconButton(
           tooltip: ref.watch(appStringsProvider).tr('Pengaturan', 'Settings'),
           onPressed: () => ref.read(selectedNavIndexProvider.notifier).state = 3,
-          icon: wrapIosCircle(
-            Icon(
-              isIos ? CupertinoIcons.gear_alt : Icons.settings_outlined,
-              color: inkColor,
-              size: isIos ? 20 : 25,
-            ),
+          icon: const Icon(
+            Icons.settings_outlined,
+            color: Colors.white,
+            size: 25,
           ),
         ),
       ],
@@ -1460,35 +1430,44 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     ];
 
     if (isWide) {
-      return Row(
-        children: [
-          Expanded(child: cards[0]),
-          const SizedBox(width: 10),
-          Expanded(child: cards[1]),
-          const SizedBox(width: 10),
-          Expanded(child: cards[2]),
-          const SizedBox(width: 10),
-          Expanded(child: cards[3]),
-        ],
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: cards[0]),
+            const SizedBox(width: 10),
+            Expanded(child: cards[1]),
+            const SizedBox(width: 10),
+            Expanded(child: cards[2]),
+            const SizedBox(width: 10),
+            Expanded(child: cards[3]),
+          ],
+        ),
       );
     }
 
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(child: cards[0]),
-            const SizedBox(width: 10),
-            Expanded(child: cards[1]),
-          ],
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: cards[0]),
+              const SizedBox(width: 10),
+              Expanded(child: cards[1]),
+            ],
+          ),
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: cards[2]),
-            const SizedBox(width: 10),
-            Expanded(child: cards[3]),
-          ],
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: cards[2]),
+              const SizedBox(width: 10),
+              Expanded(child: cards[3]),
+            ],
+          ),
         ),
       ],
     );
@@ -1573,46 +1552,62 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             color: isDark ? AppColors.darkSurfaceElevated : AppColors.skyTint,
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(
-                  flex: 22,
-                  child: Text(
-                    s.tr('Sumber', 'Source'),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ),
                 Expanded(
                   flex: 26,
                   child: Text(
-                    s.tr('Total Nabung', 'Total Savings'),
-                    textAlign: TextAlign.right,
+                    s.tr('Sumber', 'Source'),
+                    softWrap: true,
+                    maxLines: 2,
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w800,
+                      height: 1.2,
                       color: theme.colorScheme.onSurface,
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 25,
+                  child: Text(
+                    s.tr('Total Nabung', 'Total Savings'),
+                    textAlign: TextAlign.right,
+                    softWrap: true,
+                    maxLines: 2,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   flex: 24,
                   child: Text(
                     s.tr('Tarik Dana', 'Withdraw'),
                     textAlign: TextAlign.right,
+                    softWrap: true,
+                    maxLines: 2,
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w800,
+                      height: 1.2,
                       color: theme.colorScheme.onSurface,
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Expanded(
-                  flex: 28,
+                  flex: 25,
                   child: Text(
                     s.tr('Sisa Tabungan', 'Remaining'),
                     textAlign: TextAlign.right,
+                    softWrap: true,
+                    maxLines: 2,
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w800,
+                      height: 1.2,
                       color: theme.colorScheme.onSurface,
                     ),
                   ),
@@ -1649,63 +1644,72 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                 ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      flex: 22,
+                      flex: 26,
                       child: Text(
                         r.paymentMethod.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        softWrap: true,
+                        maxLines: 3,
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                          height: 1.25,
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Expanded(
-                      flex: 26,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          fmt(r.totalSavings),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+                      flex: 25,
+                      child: Text(
+                        fmt(r.totalSavings),
+                        textAlign: TextAlign.right,
+                        softWrap: true,
+                        maxLines: 2,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 11.2,
+                          height: 1.25,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Expanded(
                       flex: 24,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          fmt(r.totalWithdraw),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: r.totalWithdraw > 0
-                                ? AppColors.expense
-                                : theme.colorScheme.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+                      child: Text(
+                        fmt(r.totalWithdraw),
+                        textAlign: TextAlign.right,
+                        softWrap: true,
+                        maxLines: 2,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 11.2,
+                          height: 1.25,
+                          color: r.totalWithdraw > 0
+                              ? AppColors.expense
+                              : theme.colorScheme.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Expanded(
-                      flex: 28,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          fmt(r.remainingSavings),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: r.remainingSavings > 0
-                                ? (isDark
-                                    ? const Color(0xFFC4B5FD)
-                                    : AppColors.saving)
-                                : theme.colorScheme.onSurface,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+                      flex: 25,
+                      child: Text(
+                        fmt(r.remainingSavings),
+                        textAlign: TextAlign.right,
+                        softWrap: true,
+                        maxLines: 2,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 11.2,
+                          height: 1.25,
+                          fontWeight: FontWeight.w800,
+                          color: r.remainingSavings > 0
+                              ? (isDark
+                                  ? const Color(0xFFC4B5FD)
+                                  : AppColors.saving)
+                              : theme.colorScheme.onSurface,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
@@ -1717,59 +1721,68 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
               color: isDark ? AppColors.darkSurfaceElevated : AppColors.skyTint,
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
-                    flex: 22,
+                    flex: 26,
                     child: Text(
                       'Total',
+                      softWrap: true,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w800,
+                        fontSize: 11.8,
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Expanded(
-                    flex: 26,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        fmt(sumTotal),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                    flex: 25,
+                    child: Text(
+                      fmt(sumTotal),
+                      textAlign: TextAlign.right,
+                      softWrap: true,
+                      maxLines: 2,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11.2,
+                        height: 1.25,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Expanded(
                     flex: 24,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        fmt(sumWithdraw),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: sumWithdraw > 0 ? AppColors.expense : null,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                    child: Text(
+                      fmt(sumWithdraw),
+                      textAlign: TextAlign.right,
+                      softWrap: true,
+                      maxLines: 2,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11.2,
+                        height: 1.25,
+                        color: sumWithdraw > 0 ? AppColors.expense : null,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Expanded(
-                    flex: 28,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        fmt(sumRemaining),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: isDark
-                              ? const Color(0xFFC4B5FD)
-                              : AppColors.saving,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                    flex: 25,
+                    child: Text(
+                      fmt(sumRemaining),
+                      textAlign: TextAlign.right,
+                      softWrap: true,
+                      maxLines: 2,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11.2,
+                        height: 1.25,
+                        color: isDark
+                            ? const Color(0xFFC4B5FD)
+                            : AppColors.saving,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -2528,11 +2541,13 @@ class _BentoKpiTile extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  maxLines: 1,
+                  softWrap: true,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w800,
+                    height: 1.15,
                   ),
                 ),
               ),
@@ -2551,13 +2566,15 @@ class _BentoKpiTile extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           Text(
             subtitle,
-            maxLines: 1,
+            softWrap: true,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
+              height: 1.3,
             ),
           ),
         ],
