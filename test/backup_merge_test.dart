@@ -14,11 +14,59 @@ void main() {
     await initializeDateFormatting('id_ID', null);
 
     final dummyFile = File('docs/fimo_dummy_realistis_okt_des_2026.sqlite');
-    expect(
-      await dummyFile.exists(),
-      isTrue,
-      reason: 'File dummy Okt-Des 2026 harus tersedia untuk uji merge',
-    );
+    final hasLocalDummy = await dummyFile.exists();
+    late File sourceFile;
+    if (hasLocalDummy) {
+      sourceFile = dummyFile;
+    } else {
+      // Pada runner CI (GitHub Actions) file dummy lokal tidak di-commit -> buat fixture SQLite sementara
+      final dir = await Directory.systemTemp.createTemp('fimo_merge_ci_');
+      addTearDown(() async {
+        if (await dir.exists()) {
+          await dir.delete(recursive: true);
+        }
+      });
+      sourceFile = File('${dir.path}/fixture_source.sqlite');
+      final srcDb = AppDatabase.forTesting(NativeDatabase(sourceFile));
+      final srcRepo = FinanceRepository(srcDb);
+      final srcWalletId = await srcRepo.createPaymentMethod(
+        name: 'BCA Utama',
+        initialBalance: 2500000,
+        initialBalanceDate: DateTime(2026, 10, 1),
+      );
+      final srcCats = await srcRepo.getCategories();
+      final srcGajiId = srcCats.firstWhere((c) => c.name == 'Gaji').id;
+      final srcMakanId =
+          srcCats.firstWhere((c) => c.name == 'Makan & Minum').id;
+      await srcRepo.addTransaction(
+        type: 'income',
+        date: DateTime(2026, 12, 10),
+        description: 'Gaji Fixture CI',
+        categoryId: srcGajiId,
+        amount: 5000000,
+        paymentMethodId: srcWalletId,
+      );
+      await srcRepo.addTransaction(
+        type: 'expense',
+        date: DateTime(2026, 12, 11),
+        description: 'Makan Fixture CI',
+        categoryId: srcMakanId,
+        amount: 55000,
+        paymentMethodId: srcWalletId,
+      );
+      final srcGoalId = await srcRepo.createSavingGoal(
+        name: 'Dana Darurat',
+        targetAmount: 10000000,
+      );
+      await srcRepo.addSavingEntry(
+        date: DateTime(2026, 12, 12),
+        description: 'Setor Fixture CI',
+        savingGoalId: srcGoalId,
+        amount: 500000,
+        paymentMethodId: srcWalletId,
+      );
+      await srcDb.close();
+    }
 
     final targetDb = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(() => targetDb.close());
@@ -62,25 +110,35 @@ void main() {
       paymentMethodId: myWalletId,
     );
 
-    // 2. Jalankan MERGE pertama kali dari file dummy Okt-Des 2026
-    final firstMerge = await BackupService.mergeSqliteFile(targetDb, dummyFile);
+    // 2. Jalankan MERGE pertama kali dari sourceFile (dummy lokal atau fixture CI)
+    final firstMerge = await BackupService.mergeSqliteFile(targetDb, sourceFile);
     expect(firstMerge.restored, isTrue);
-    expect(firstMerge.addedWallets, 3); // BCA Utama, Mandiri Tabungan, GoPay Harian (Dompet Tunai reuse)
-    expect(firstMerge.addedSavingGoals, 4);
-    expect(firstMerge.addedTransactions, 600); // 300 income + 300 expense
-    expect(firstMerge.addedSavingEntries, 75);
-    expect(firstMerge.addedWalletTransfers, 30);
-    expect(firstMerge.addedBudgets, 3); // Okt, Nov, Des
+    if (hasLocalDummy) {
+      expect(firstMerge.addedWallets, 3);
+      expect(firstMerge.addedSavingGoals, 4);
+      expect(firstMerge.addedTransactions, 600);
+      expect(firstMerge.addedSavingEntries, 75);
+      expect(firstMerge.addedWalletTransfers, 30);
+      expect(firstMerge.addedBudgets, 3);
+    } else {
+      expect(firstMerge.addedWallets, 1);
+      expect(firstMerge.addedSavingGoals, 1);
+      expect(firstMerge.addedTransactions, 2);
+      expect(firstMerge.addedSavingEntries, 1);
+    }
 
     // Pastikan data lama 100% masih ada & utuh!
     final allWallets = await repo.getPaymentMethods();
     expect(allWallets.any((w) => w.name == 'Bank Pribadi Asli'), isTrue);
     expect(allWallets.any((w) => w.name == 'BCA Utama'), isTrue);
-    expect(allWallets.any((w) => w.name == 'Mandiri Tabungan'), isTrue);
-    expect(allWallets.any((w) => w.name == 'GoPay Harian'), isTrue);
+    if (hasLocalDummy) {
+      expect(allWallets.any((w) => w.name == 'Mandiri Tabungan'), isTrue);
+      expect(allWallets.any((w) => w.name == 'GoPay Harian'), isTrue);
+    }
 
+    final expectedTxCount = hasLocalDummy ? 602 : 4;
     final allTx = await targetDb.select(targetDb.transactions).get();
-    expect(allTx.length, 602);
+    expect(allTx.length, expectedTxCount);
     expect(
       allTx.any((t) => t.description == 'Gaji Pribadi Asli Jangan Hilang'),
       isTrue,
@@ -95,14 +153,16 @@ void main() {
     expect(allGoals.any((g) => g.name == 'Dana Darurat'), isTrue);
 
     final allSavs = await targetDb.select(targetDb.savingEntries).get();
-    expect(allSavs.length, 76);
+    expect(allSavs.length, hasLocalDummy ? 76 : 2);
 
-    final allTransfers = await targetDb.select(targetDb.walletTransfers).get();
-    expect(allTransfers.length, 30);
+    if (hasLocalDummy) {
+      final allTransfers = await targetDb.select(targetDb.walletTransfers).get();
+      expect(allTransfers.length, 30);
+    }
 
     // 3. Jalankan MERGE kedua kali dengan file yang sama -> WAJIB 0 duplikat!
     final secondMerge =
-        await BackupService.mergeSqliteFile(targetDb, dummyFile);
+        await BackupService.mergeSqliteFile(targetDb, sourceFile);
     expect(secondMerge.restored, isTrue);
     expect(secondMerge.addedWallets, 0);
     expect(secondMerge.addedSavingGoals, 0);
@@ -110,6 +170,9 @@ void main() {
     expect(secondMerge.addedSavingEntries, 0);
     expect(secondMerge.addedWalletTransfers, 0);
     expect(secondMerge.addedBudgets, 0);
-    expect((await targetDb.select(targetDb.transactions).get()).length, 602);
+    expect(
+      (await targetDb.select(targetDb.transactions).get()).length,
+      expectedTxCount,
+    );
   });
 }
