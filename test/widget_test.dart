@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +18,7 @@ import 'package:simple_financial_planner/core/widgets/fimo_app_tour.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_dropdown_field.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_logo_loader.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_splash_overlay.dart';
+import 'package:simple_financial_planner/core/widgets/ios_liquid_glass_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/payment_bank_card.dart';
 import 'package:simple_financial_planner/core/widgets/sliding_pill_control.dart';
@@ -2962,6 +2965,98 @@ void main() {
         findsWidgets,
       );
     }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'iOS edition renders Liquid Glass nav bar, Apple Finance headers, Cupertino wheel month picker & hides Android menubar drag without overflow',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(393, 852); // iPhone 15 Pro dimensions
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. iOS memakai IosLiquidGlassNavBar (bukan ModernBottomNavBar Android)
+    expect(find.byKey(const Key('ios_liquid_glass_nav_bar')), findsOneWidget);
+    expect(find.byType(IosLiquidGlassNavBar), findsOneWidget);
+    expect(find.byType(ModernBottomNavBar), findsNothing);
+
+    // 2. Pindah ke Aktivitas -> buka wheel picker bulan-tahun Cupertino
+    await tester.tap(find.descendant(
+      of: find.byType(IosLiquidGlassNavBar),
+      matching: find.text('Aktivitas'),
+    ));
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    await tester.tap(find.descendant(
+      of: find.byType(AppBar),
+      matching: find.text(Formatters.monthYear(now.year, now.month)),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ios_month_year_wheel_picker')), findsOneWidget);
+    await tester.tap(find.text('Pilih'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ios_month_year_wheel_picker')), findsNothing);
+
+    // 3. Pindah ke Anggaran -> render mulus tanpa overflow
+    await tester.tap(find.descendant(
+      of: find.byType(IosLiquidGlassNavBar),
+      matching: find.text('Anggaran'),
+    ));
+    await tester.pumpAndSettle();
+
+    // 4. Pindah ke Profil -> tampil badge iOS, sembunyikan pengaturan geser menubar khusus Android
+    await tester.tap(find.descendant(
+      of: find.byType(IosLiquidGlassNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings_ios_edition_badge')), findsOneWidget);
+
+    final settingsScrollable = find
+        .descendant(
+          of: find.byKey(const PageStorageKey<String>('settings_list_scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Gelap'),
+      240,
+      scrollable: settingsScrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings_navbar_reposition_btn')), findsNothing);
+
+    // 5. Uji iOS Pure OLED Dark mode -> tanpa exception / overflow
+    await tester.tap(find.text('Gelap'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ios_liquid_glass_nav_bar')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

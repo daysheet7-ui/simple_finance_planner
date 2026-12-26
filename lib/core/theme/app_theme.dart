@@ -1,4 +1,7 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
+import '../platform/ios_ui.dart';
 
 /// Palet tema warna aplikasi fimo by daysheet.
 /// Masing-masing mendukung mode Terang (Light) dan Gelap (Dark).
@@ -173,9 +176,96 @@ class AppColors {
     );
   }
 
-  /// Background utama halaman: 1 static LinearGradient = 0 lag!
+  /// Warna teks utama & sekunder pada header atas halaman (adaptif Android vs iOS Apple Finance Clean).
+  static Color headerTextColor(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (AppPlatform.isIosUi(context) && !isDark) {
+      return isNeonWave ? const Color(0xFF111827) : const Color(0xFF0B221D);
+    }
+    return Colors.white;
+  }
+
+  static Color headerSubtextColor(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (AppPlatform.isIosUi(context) && !isDark) {
+      return isNeonWave ? const Color(0xFF525E7A) : const Color(0xFF47635D);
+    }
+    return Colors.white.withValues(alpha: 0.86);
+  }
+
+  static Color headerPillSurface(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (AppPlatform.isIosUi(context)) {
+      return isDark
+          ? const Color(0xFF1C1C1E).withValues(alpha: 0.86)
+          : Colors.white.withValues(alpha: 0.88);
+    }
+    return Colors.white.withValues(alpha: 0.20);
+  }
+
+  static Color headerPillBorder(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (AppPlatform.isIosUi(context)) {
+      return isDark
+          ? Colors.white.withValues(alpha: 0.14)
+          : lightBorder.withValues(alpha: 0.90);
+    }
+    return Colors.white.withValues(alpha: 0.35);
+  }
+
+  /// Background utama halaman:
+  /// - Android: gradasi penuh vivid khas fimo (1 static LinearGradient = 0 lag)
+  /// - iOS: gaya Apple Finance Clean (iOS Grouped Light + mist tipis / Pure OLED Black di Dark)
   static LinearGradient pageBackdropGradient(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (AppPlatform.isIosUi(context)) {
+      if (isNeonWave) {
+        if (isDark) {
+          return const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF0E122B),
+              Color(0xFF050712),
+              Color(0xFF000000), // Pure OLED Black khas iPhone
+            ],
+            stops: [0.0, 0.28, 1.0],
+          );
+        }
+        return const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFE9EEFD), // Sentuhan lembut Neon Indigo di puncak
+            Color(0xFFF2F3F8),
+            Color(0xFFF2F2F7), // Apple System Grouped Gray
+          ],
+          stops: [0.0, 0.28, 1.0],
+        );
+      }
+      if (isDark) {
+        return const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF061B16),
+            Color(0xFF020B09),
+            Color(0xFF000000), // Pure OLED Black khas iPhone
+          ],
+          stops: [0.0, 0.28, 1.0],
+        );
+      }
+      return const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Color(0xFFE3F5EE), // Mist lembut Ocean Mint di puncak
+          Color(0xFFF1F6F4),
+          Color(0xFFF2F2F7), // Apple System Grouped Gray
+        ],
+        stops: [0.0, 0.28, 1.0],
+      );
+    }
     if (isNeonWave) {
       if (isDark) {
         return const LinearGradient(
@@ -567,6 +657,16 @@ class AppTheme {
         thickness: 1,
         space: 1,
       ),
+      cupertinoOverrideTheme: CupertinoThemeData(
+        brightness: Brightness.light,
+        primaryColor: AppColors.primary,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
     );
   }
 
@@ -801,6 +901,16 @@ class AppTheme {
         color: AppColors.darkBorder,
         thickness: 1,
         space: 1,
+      ),
+      cupertinoOverrideTheme: CupertinoThemeData(
+        brightness: Brightness.dark,
+        primaryColor: AppColors.primaryLight,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        },
       ),
     );
   }

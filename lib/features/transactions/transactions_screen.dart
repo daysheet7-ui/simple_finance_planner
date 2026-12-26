@@ -1,6 +1,8 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform/ios_ui.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -287,19 +289,21 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     final isWide = ResponsiveLayout.isTabletOrLarger(context);
     final isSmall = ResponsiveLayout.isSmallPhone(context);
+    final isIos = AppPlatform.isIosUi(context);
+    final headerInk = AppColors.headerTextColor(context);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        titleTextStyle: const TextStyle(
+        foregroundColor: headerInk,
+        iconTheme: IconThemeData(color: headerInk),
+        titleTextStyle: TextStyle(
           fontFamily: 'Inter',
-          fontSize: 21,
+          fontSize: isIos ? 27 : 21,
           fontWeight: FontWeight.w800,
-          color: Colors.white,
-          letterSpacing: -0.5,
+          color: headerInk,
+          letterSpacing: isIos ? -0.8 : -0.5,
         ),
         title: Text(
           ref.watch(appStringsProvider).tr('Aktivitas', 'Activity'),
@@ -320,9 +324,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               });
             },
             icon: Icon(
-              _showSearch ? Icons.close_rounded : Icons.search_rounded,
-              size: isSmall ? 21 : 23,
-              color: Colors.white,
+              _showSearch
+                  ? (isIos ? CupertinoIcons.xmark : Icons.close_rounded)
+                  : (isIos ? CupertinoIcons.search : Icons.search_rounded),
+              size: isSmall ? 21 : (isIos ? 21 : 23),
+              color: headerInk,
             ),
           ),
           const SizedBox(width: 2),
@@ -338,9 +344,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.20),
+                  color: AppColors.headerPillSurface(context),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.35),
+                    color: AppColors.headerPillBorder(context),
                   ),
                   borderRadius: BorderRadius.circular(24),
                 ),
@@ -354,15 +360,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          color: headerInk,
                         ),
                       ),
                     ),
                     const SizedBox(width: 4),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: Colors.white,
+                    Icon(
+                      isIos
+                          ? CupertinoIcons.chevron_down
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: isIos ? 14 : 18,
+                      color: headerInk,
                     ),
                   ],
                 ),
@@ -1571,6 +1579,24 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }
 
   Future<void> _pickMonthYear(BuildContext context) async {
+    if (AppPlatform.isIosUi(context)) {
+      final s = ref.read(appStringsProvider);
+      final picked = await AppPlatform.showIosMonthYearWheelPicker(
+        context: context,
+        initialYear: _viewYear,
+        initialMonth: _viewMonth,
+        cancelLabel: s.tr('Batal', 'Cancel'),
+        doneLabel: s.tr('Pilih', 'Select'),
+      );
+      if (picked != null && mounted) {
+        setState(() {
+          _viewYear = picked.year;
+          _viewMonth = picked.month;
+          _selectedDate = null;
+        });
+      }
+      return;
+    }
     var tempYear = _viewYear;
     var tempMonth = _viewMonth;
     await showDialog<void>(

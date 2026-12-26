@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -9,12 +10,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_plan.dart';
 import 'core/l10n/app_strings.dart';
+import 'core/platform/ios_ui.dart';
 import 'core/preview/preview_wrapper.dart';
 import 'core/responsive/responsive_layout.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/fimo_app_tour.dart';
 import 'core/widgets/fimo_logo_loader.dart';
 import 'core/widgets/fimo_splash_overlay.dart';
+import 'core/widgets/ios_liquid_glass_nav_bar.dart';
 import 'core/widgets/modern_bottom_nav_bar.dart';
 import 'core/widgets/rooster_bank_icon.dart';
 import 'core/widgets/user_avatar_widget.dart';
@@ -665,26 +668,30 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
       }
     });
 
+    final isIosUi = AppPlatform.isIosUi(context);
     final localizedNavItems = [
       ModernNavItem(
         label: s.tr('Beranda', 'Home'),
-        icon: Icons.home_outlined,
-        activeIcon: Icons.home_rounded,
+        icon: isIosUi ? CupertinoIcons.house : Icons.home_outlined,
+        activeIcon: isIosUi ? CupertinoIcons.house_fill : Icons.home_rounded,
       ),
       ModernNavItem(
         label: s.tr('Aktivitas', 'Activity'),
-        icon: Icons.calendar_month_outlined,
-        activeIcon: Icons.calendar_month_rounded,
+        icon: isIosUi ? CupertinoIcons.calendar : Icons.calendar_month_outlined,
+        activeIcon:
+            isIosUi ? CupertinoIcons.calendar : Icons.calendar_month_rounded,
       ),
       ModernNavItem(
         label: s.tr('Anggaran', 'Budget'),
-        icon: Icons.pie_chart_outline_rounded,
-        activeIcon: Icons.pie_chart_rounded,
+        icon: isIosUi ? CupertinoIcons.chart_pie : Icons.pie_chart_outline_rounded,
+        activeIcon:
+            isIosUi ? CupertinoIcons.chart_pie_fill : Icons.pie_chart_rounded,
       ),
       ModernNavItem(
         label: s.tr('Profil', 'Profile'),
-        icon: Icons.person_outline_rounded,
-        activeIcon: Icons.person_rounded,
+        icon: isIosUi ? CupertinoIcons.person : Icons.person_outline_rounded,
+        activeIcon:
+            isIosUi ? CupertinoIcons.person_fill : Icons.person_rounded,
         isUserAvatar: true,
       ),
     ];
@@ -828,8 +835,27 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
           ],
         ),
       );
+    } else if (isIosUi) {
+      // iOS Liquid Glass Floating Tab Bar + status bar adaptif (gelap di kanvas terang Apple)
+      final overlayStyle = brightness == Brightness.dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark;
+      shell = AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle,
+        child: Scaffold(
+          extendBody: true,
+          body: bodyContent,
+          bottomNavigationBar: IosLiquidGlassNavBar(
+            items: localizedNavItems,
+            selectedIndex: selectedIndex,
+            userProfile: userProfile,
+            onSelected: (i) =>
+                ref.read(selectedNavIndexProvider.notifier).state = i,
+          ),
+        ),
+      );
     } else {
-      // Floating Telegram-style capsule bottom navigation bar (0 BackdropFilter, 120Hz mulus)
+      // Android: Floating Telegram-style capsule bottom navigation bar (0 BackdropFilter, 120Hz mulus)
       final navBarOffset = ref.watch(navBarBottomOffsetProvider);
       final isRepositionMode = ref.watch(navBarRepositionModeProvider);
       shell = AnnotatedRegion<SystemUiOverlayStyle>(

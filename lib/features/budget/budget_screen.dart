@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_plan.dart';
+import '../../core/platform/ios_ui.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -24,18 +25,21 @@ class BudgetScreen extends ConsumerWidget {
     final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
 
+    final isIos = AppPlatform.isIosUi(context);
+    final headerInk = AppColors.headerTextColor(context);
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        titleTextStyle: const TextStyle(
+        foregroundColor: headerInk,
+        iconTheme: IconThemeData(color: headerInk),
+        titleTextStyle: TextStyle(
           fontFamily: 'Inter',
-          fontSize: 21,
+          fontSize: isIos ? 27 : 21,
           fontWeight: FontWeight.w800,
-          color: Colors.white,
-          letterSpacing: -0.5,
+          color: headerInk,
+          letterSpacing: isIos ? -0.8 : -0.5,
         ),
         title: Text(s.tr('Anggaran', 'Budgeting')),
       ),
@@ -155,9 +159,7 @@ class BudgetScreen extends ConsumerWidget {
 
     return ListView.builder(
       key: const PageStorageKey<String>('budget_list_scroll'),
-      physics: const ClampingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
+      physics: AppPlatform.scrollPhysics(context, alwaysScrollable: true),
       cacheExtent: 650,
       padding: EdgeInsets.fromLTRB(
         ResponsiveLayout.horizontalPadding(context),
@@ -182,6 +184,25 @@ class BudgetScreen extends ConsumerWidget {
     WidgetRef ref,
     BudgetPeriodSelection period,
   ) async {
+    if (AppPlatform.isIosUi(context)) {
+      final s = ref.read(appStringsProvider);
+      final picked = await AppPlatform.showIosMonthYearWheelPicker(
+        context: context,
+        initialYear: period.year,
+        initialMonth: period.month,
+        cancelLabel: s.tr('Batal', 'Cancel'),
+        doneLabel: s.tr('Pilih', 'Select'),
+      );
+      if (picked != null) {
+        ref.read(budgetPeriodSelectionProvider.notifier).state =
+            period.copyWith(
+          periodType: 'monthly',
+          year: picked.year,
+          month: picked.month,
+        );
+      }
+      return;
+    }
     var tempYear = period.year;
     var tempMonth = period.month;
     await showDialog<void>(

@@ -1,6 +1,8 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform/ios_ui.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -302,9 +304,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           onRefresh: () async => notifyDataChanged(ref, silent: true),
           child: ListView.builder(
             key: const PageStorageKey<String>('dashboard_list_scroll'),
-            physics: const ClampingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
+            physics: AppPlatform.scrollPhysics(context, alwaysScrollable: true),
             cacheExtent: 650,
             padding: EdgeInsets.fromLTRB(
               hPad,
@@ -325,12 +325,45 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  /// Header atas bersih ala Livin': Avatar + Nama putih + 1 ikon Pengaturan putih polos (tanpa bg putih!)
+  /// Header atas adaptif:
+  /// - Android: gaya bersih ala Livin' (teks & ikon putih polos di atas gradasi)
+  /// - iOS: gaya Apple Finance Clean (teks kontras adaptif + tombol ikon kapsul frosted glass Cupertino)
   Widget _buildVeloraTopBar(
     BuildContext context, {
     required UserProfile userProfile,
   }) {
     final theme = Theme.of(context);
+    final isIos = AppPlatform.isIosUi(context);
+    final inkColor = AppColors.headerTextColor(context);
+    final subInkColor = AppColors.headerSubtextColor(context);
+
+    Widget wrapIosCircle(Widget icon) {
+      if (!isIos) return icon;
+      return Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: AppColors.headerPillSurface(context),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: AppColors.headerPillBorder(context),
+            width: 0.9,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: theme.brightness == Brightness.dark ? 0.28 : 0.06,
+              ),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: icon,
+      );
+    }
+
     return Row(
       children: [
         Expanded(
@@ -345,7 +378,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     profile: userProfile,
                     size: 44,
                     borderWidth: 2,
-                    borderColor: Colors.white.withValues(alpha: 0.85),
+                    borderColor: isIos
+                        ? AppColors.primary.withValues(alpha: 0.45)
+                        : Colors.white.withValues(alpha: 0.85),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -355,7 +390,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         Text(
                           ref.watch(appStringsProvider).tr('Halo,', 'Hello,'),
                           style: theme.textTheme.labelMedium?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.86),
+                            color: subInkColor,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -364,9 +399,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: Colors.white,
+                            color: inkColor,
+                            fontSize: isIos ? 19 : null,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
+                            letterSpacing: isIos ? -0.5 : -0.3,
                           ),
                         ),
                       ],
@@ -388,50 +424,55 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               tooltip: s.tr('Notifikasi & Promo', 'Notifications & Promos'),
               onPressed: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const AdsNotificationsScreen(),
+                  AppPlatform.pageRoute<void>(
+                    context,
+                    (_) => const AdsNotificationsScreen(),
                   ),
                 );
               },
-              icon: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  const Icon(
-                    Icons.notifications_outlined,
-                    color: Colors.white,
-                    size: 25,
-                  ),
-                  if (unread > 0)
-                    Positioned(
-                      right: -2,
-                      top: -2,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1,
-                        ),
-                        constraints: const BoxConstraints(
-                          minWidth: 16,
-                          minHeight: 16,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.expense,
-                          borderRadius: BorderRadius.circular(99),
-                          border: Border.all(color: Colors.white, width: 1.4),
-                        ),
-                        child: Text(
-                          unread > 9 ? '9+' : '$unread',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                            height: 1.1,
+              icon: wrapIosCircle(
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      isIos
+                          ? CupertinoIcons.bell
+                          : Icons.notifications_outlined,
+                      color: inkColor,
+                      size: isIos ? 20 : 25,
+                    ),
+                    if (unread > 0)
+                      Positioned(
+                        right: isIos ? -5 : -2,
+                        top: isIos ? -5 : -2,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
+                          constraints: const BoxConstraints(
+                            minWidth: 16,
+                            minHeight: 16,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.expense,
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(color: Colors.white, width: 1.4),
+                          ),
+                          child: Text(
+                            unread > 9 ? '9+' : '$unread',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              height: 1.1,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             );
           },
@@ -439,10 +480,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         IconButton(
           tooltip: ref.watch(appStringsProvider).tr('Pengaturan', 'Settings'),
           onPressed: () => ref.read(selectedNavIndexProvider.notifier).state = 3,
-          icon: const Icon(
-            Icons.settings_outlined,
-            color: Colors.white,
-            size: 25,
+          icon: wrapIosCircle(
+            Icon(
+              isIos ? CupertinoIcons.gear_alt : Icons.settings_outlined,
+              color: inkColor,
+              size: isIos ? 20 : 25,
+            ),
           ),
         ),
       ],

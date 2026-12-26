@@ -1,5 +1,5 @@
-# Workflow opsional untuk build otomatis Android APK & iOS IPA (via macOS runner gratis GitHub Actions)
-# Jalankan manual melalui tab Actions -> Build Release -> Run workflow
+# Workflow build otomatis Android APK & iOS Unsigned IPA (via macOS runner gratis GitHub Actions)
+# Jalankan manual melalui tab Actions -> Build Simple Financial Planner -> Run workflow
 name: Build Simple Financial Planner
 
 on:
@@ -8,13 +8,21 @@ on:
       build_android:
         description: 'Build Android Release APK'
         required: true
-        default: 'true'
+        default: 'false'
         type: boolean
       build_ios:
-        description: 'Build iOS Unsigned IPA (untuk Sideload / Codemagic / Xcode)'
+        description: 'Build iOS Unsigned IPA (untuk Sideload / AltStore / Sideloadly / Xcode)'
         required: true
         default: 'true'
         type: boolean
+      attach_to_release:
+        description: 'Lampirkan file iOS IPA otomatis ke GitHub Release v1.1.0'
+        required: true
+        default: 'true'
+        type: boolean
+
+permissions:
+  contents: write
 
 jobs:
   build-android:
@@ -25,24 +33,23 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-      - name: Install dependencies & generate Drift code
-        run: |
-          flutter pub get
-          dart run build_runner build --delete-conflicting-outputs
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
       - name: Run analyzer & tests
         run: |
           flutter analyze --no-fatal-infos
           flutter test
       - name: Build APK
-        run: flutter build apk --release
+        run: flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: simple-financial-planner-android-apk
+          name: fimo-android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
 
   build-ios:
@@ -53,19 +60,30 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-      - name: Install dependencies & generate Drift code
+          cache: true
+      - name: Install Flutter dependencies & verify tests
         run: |
           flutter pub get
-          dart run build_runner build --delete-conflicting-outputs
-      - name: Build iOS (No Codesign)
-        run: flutter build ios --release --no-codesign
+          flutter analyze --no-fatal-infos
+          flutter test
+      - name: Build iOS Release (No Codesign)
+        run: |
+          flutter build ios --release --no-codesign
       - name: Package Unsigned IPA
         run: |
+          rm -rf Payload fimo-v1.1.0-ios-unsigned.ipa
           mkdir -p Payload
-          cp -r build/ios/iphoneos/Runner.app Payload/
-          zip -r simple-financial-planner-ios-unsigned.ipa Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry fimo-v1.1.0-ios-unsigned.ipa Payload
+          ls -lh fimo-v1.1.0-ios-unsigned.ipa
       - name: Upload iOS IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: simple-financial-planner-ios-ipa
-          path: simple-financial-planner-ios-unsigned.ipa
+          name: fimo-v1.1.0-ios-unsigned-ipa
+          path: fimo-v1.1.0-ios-unsigned.ipa
+      - name: Attach iOS IPA to GitHub Release v1.1.0
+        if: ${{ inputs.attach_to_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload v1.1.0 fimo-v1.1.0-ios-unsigned.ipa --clobber
