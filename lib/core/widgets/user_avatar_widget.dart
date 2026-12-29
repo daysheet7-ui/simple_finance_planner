@@ -1,14 +1,16 @@
-import 'dart:typed_data';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../providers/app_providers.dart';
 import '../../services/privacy_shield_guard.dart';
+import '../l10n/app_strings.dart';
 import '../theme/app_theme.dart';
 import 'card_image_helper.dart' as img_helper;
 import 'keyboard_inset_padding.dart';
@@ -381,7 +383,456 @@ class _LivinVectorAvatarPainter extends CustomPainter {
       oldDelegate.presetId != presetId;
 }
 
-/// Bottom sheet untuk mengganti avatar cepat (3 preset ala Livin'), foto PP galeri, & nama.
+enum _ProfilePhotoSourceAction { camera, gallery, delete }
+
+bool _supportsNativeCamera() =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
+
+Future<bool> _ensureProForProfilePhoto(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  if (ref.read(isProPlanProvider)) return true;
+  final s = ref.read(appStringsProvider);
+  await showProUpgradeSheet(
+    context,
+    ref,
+    reason: s.tr(
+      'Upload foto profil sendiri dari kamera/galeri khusus pengguna fimo Pro. Pada paket Free, Anda dapat menggunakan 3 pilihan avatar bawaan atau inisial.',
+      'Uploading a custom profile photo from camera/gallery is exclusive to fimo Pro. On Free, you can use the 3 built-in avatars or initials.',
+    ),
+  );
+  return false;
+}
+
+/// Memilih foto dari Kamera atau Galeri HP (tanpa memicu layar privasi hijau),
+/// membuka editor potong bulat ala WhatsApp, lalu menyimpan hasilnya secara lokal.
+Future<String?> _pickAndCropProfilePhoto(
+  BuildContext context,
+  WidgetRef ref, {
+  required ImageSource source,
+}) async {
+  if (!await _ensureProForProfilePhoto(context, ref)) {
+    return null;
+  }
+
+  final pickedBytes = await PrivacyShieldGuard.runWithoutShield(() async {
+    if (_supportsNativeCamera()) {
+      final xFile = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 92,
+      );
+      if (xFile == null) return null;
+      return xFile.readAsBytes();
+    }
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.image,
+      withData: true,
+    );
+    if (picked == null || picked.files.isEmpty) return null;
+    return picked.files.first.bytes;
+  });
+
+  if (pickedBytes == null || pickedBytes.isEmpty || !context.mounted) {
+    return null;
+  }
+
+  final croppedBytes = await showProfilePhotoCropper(
+    context,
+    imageBytes: pickedBytes,
+    strings: ref.read(appStringsProvider),
+  );
+  if (croppedBytes == null || croppedBytes.isEmpty) {
+    return null;
+  }
+
+  return img_helper.persistCustomCardImage(
+    sourcePath: 'profile_avatar.png',
+    bytes: croppedBytes,
+  );
+}
+
+/// Bottom sheet aksi "Foto profil" ala WhatsApp (Kamera, Galeri, & ikon Hapus di kanan atas).
+Future<_ProfilePhotoSourceAction?> _showProfilePhotoSourceSheet(
+  BuildContext context, {
+  required AppStrings strings,
+  required bool isPro,
+  required bool hasPhoto,
+}) {
+  final s = strings;
+  final theme = Theme.of(context);
+  final isDark = theme.brightness == Brightness.dark;
+  final canCamera = _supportsNativeCamera();
+
+  return showModalBottomSheet<_ProfilePhotoSourceAction>(
+    context: context,
+    useRootNavigator: true,
+    backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetCtx) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          key: const Key('profile_photo_source_sheet'),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Header ala WhatsApp: [X]  Foto profil  [Hapus]
+              Row(
+                children: [
+                  IconButton(
+                    key: const Key('profile_source_close_btn'),
+                    onPressed: () => Navigator.of(sheetCtx).pop(),
+                    icon: const Icon(Icons.close_rounded, size: 22),
+                  ),
+                  Expanded(
+                    child: Text(
+                      s.tr('Foto profil', 'Profile photo'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 17,
+                      ),
+                    ),
+                  ),
+                  if (hasPhoto)
+                    IconButton(
+                      key: const Key('profile_photo_delete_btn'),
+                      tooltip: s.tr('Hapus foto profil', 'Remove profile photo'),
+                      onPressed: () => Navigator.of(sheetCtx)
+                          .pop(_ProfilePhotoSourceAction.delete),
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        size: 22,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 48),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (canCamera)
+                ListTile(
+                  key: const Key('profile_source_camera_btn'),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  leading: Icon(
+                    Icons.camera_alt_outlined,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                  title: Row(
+                    children: [
+                      Text(
+                        s.tr('Kamera', 'Camera'),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                      if (!isPro) ...[
+                        const SizedBox(width: 8),
+                        const ProLockBadge(compact: true),
+                      ],
+                    ],
+                  ),
+                  onTap: () => Navigator.of(sheetCtx)
+                      .pop(_ProfilePhotoSourceAction.camera),
+                ),
+              ListTile(
+                key: const Key('profile_source_gallery_btn'),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                leading: Icon(
+                  Icons.photo_library_outlined,
+                  color: theme.colorScheme.onSurface,
+                ),
+                title: Row(
+                  children: [
+                    Text(
+                      s.tr('Galeri', 'Gallery'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
+                    if (!isPro) ...[
+                      const SizedBox(width: 8),
+                      const ProLockBadge(compact: true),
+                    ],
+                  ],
+                ),
+                onTap: () => Navigator.of(sheetCtx)
+                    .pop(_ProfilePhotoSourceAction.gallery),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Future<bool> _confirmRemoveProfilePhoto(
+  BuildContext context,
+  AppStrings s,
+) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    useRootNavigator: true,
+    builder: (dialogCtx) => AlertDialog(
+      title: Text(s.tr('Hapus foto profil?', 'Remove profile photo?')),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogCtx).pop(false),
+          child: Text(s.tr('Batal', 'Cancel')),
+        ),
+        TextButton(
+          key: const Key('profile_delete_confirm_btn'),
+          style: TextButton.styleFrom(foregroundColor: AppColors.expense),
+          onPressed: () => Navigator.of(dialogCtx).pop(true),
+          child: Text(
+            s.tr('Hapus', 'Remove'),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// Membuka tampilan layar penuh (Full-Screen View) foto profil ala WhatsApp:
+/// - Foto tampil besar di latar hitam dengan zoom cubit & ketuk 2x (`InteractiveViewer`)
+/// - Bilah atas: tombol kembali (`←`) + judul `Foto profil` + ikon **Pensil (`✎`)** di kanan atas
+/// - Mengetuk ikon Pensil membuka menu Kamera, Galeri (dengan crop bulat), & Hapus foto profil
+Future<void> showProfilePhotoViewer(
+  BuildContext context,
+  WidgetRef ref, {
+  required UserProfile profile,
+  required Future<void> Function(String? nextPath) onAvatarUpdated,
+}) {
+  return Navigator.of(context, rootNavigator: true).push<void>(
+    PageRouteBuilder<void>(
+      opaque: true,
+      transitionDuration: const Duration(milliseconds: 185),
+      reverseTransitionDuration: const Duration(milliseconds: 155),
+      pageBuilder: (_, _, _) => _ProfilePhotoViewerPage(
+        initialProfile: profile,
+        parentRef: ref,
+        onAvatarUpdated: onAvatarUpdated,
+      ),
+      transitionsBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInQuad,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _ProfilePhotoViewerPage extends StatefulWidget {
+  const _ProfilePhotoViewerPage({
+    required this.initialProfile,
+    required this.parentRef,
+    required this.onAvatarUpdated,
+  });
+
+  final UserProfile initialProfile;
+  final WidgetRef parentRef;
+  final Future<void> Function(String? nextPath) onAvatarUpdated;
+
+  @override
+  State<_ProfilePhotoViewerPage> createState() =>
+      _ProfilePhotoViewerPageState();
+}
+
+class _ProfilePhotoViewerPageState extends State<_ProfilePhotoViewerPage> {
+  final TransformationController _transformCtrl = TransformationController();
+  late String? _avatarPath = widget.initialProfile.avatarPath;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _transformCtrl.dispose();
+    super.dispose();
+  }
+
+  void _toggleDoubleTapZoom() {
+    final currentScale = _transformCtrl.value.getMaxScaleOnAxis();
+    if (currentScale > 1.25) {
+      _transformCtrl.value = Matrix4.identity();
+    } else {
+      final size = MediaQuery.sizeOf(context);
+      final cx = size.width / 2;
+      final cy = size.height / 2;
+      const scale = 2.4;
+      _transformCtrl.value = Matrix4.identity()
+        ..translateByDouble(cx * (1 - scale), cy * (1 - scale), 0, 1)
+        ..scaleByDouble(scale, scale, 1, 1);
+    }
+  }
+
+  Future<void> _onEditTap() async {
+    if (_busy) return;
+    final ref = widget.parentRef;
+    final s = ref.read(appStringsProvider);
+    final isPro = ref.read(isProPlanProvider);
+    final hasPhoto = _avatarPath != null && _avatarPath!.isNotEmpty;
+
+    final action = await _showProfilePhotoSourceSheet(
+      context,
+      strings: s,
+      isPro: isPro,
+      hasPhoto: hasPhoto,
+    );
+    if (action == null || !mounted) return;
+
+    if (action == _ProfilePhotoSourceAction.delete) {
+      final confirmed = await _confirmRemoveProfilePhoto(context, s);
+      if (!confirmed || !mounted) return;
+      await widget.onAvatarUpdated(null);
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+
+    if (!await _ensureProForProfilePhoto(context, ref)) return;
+    if (!mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      final saved = await _pickAndCropProfilePhoto(
+        context,
+        ref,
+        source: action == _ProfilePhotoSourceAction.camera
+            ? ImageSource.camera
+            : ImageSource.gallery,
+      );
+      if (saved != null && mounted) {
+        _transformCtrl.value = Matrix4.identity();
+        setState(() => _avatarPath = saved);
+        await widget.onAvatarUpdated(saved);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.parentRef.read(appStringsProvider);
+    final screenW = MediaQuery.sizeOf(context).width;
+    final currentProfile = UserProfile(
+      displayName: widget.initialProfile.displayName,
+      avatarPath: _avatarPath,
+    );
+    final isPreset = LivinAvatarPreset.isPreset(_avatarPath);
+    final customPhoto = (!isPreset && _avatarPath != null && _avatarPath!.isNotEmpty)
+        ? img_helper.buildCustomCardImageWidget(
+            _avatarPath,
+            cacheWidth: 1080,
+          )
+        : null;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        key: const Key('profile_photo_viewer_page'),
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            key: const Key('profile_viewer_back_btn'),
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          ),
+          title: Text(
+            s.tr('Foto profil', 'Profile photo'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          actions: [
+            IconButton(
+              key: const Key('profile_viewer_edit_btn'),
+              tooltip: s.tr('Ubah foto profil', 'Edit profile photo'),
+              onPressed: _busy ? null : _onEditTap,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.edit_outlined, color: Colors.white),
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: Center(
+            child: GestureDetector(
+              onDoubleTap: _toggleDoubleTapZoom,
+              child: InteractiveViewer(
+                transformationController: _transformCtrl,
+                minScale: 1.0,
+                maxScale: 4.0,
+                child: SizedBox(
+                  width: screenW,
+                  height: double.infinity,
+                  child: Center(
+                    child: customPhoto != null
+                        ? AspectRatio(
+                            aspectRatio: 1,
+                            child: SizedBox(
+                              width: screenW,
+                              child: customPhoto,
+                            ),
+                          )
+                        : UserAvatarWidget(
+                            profile: currentProfile,
+                            size: math.min(screenW * 0.82, 340.0),
+                            borderWidth: 2,
+                            borderColor: Colors.white.withValues(alpha: 0.25),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet untuk mengganti avatar cepat (3 preset ala Livin'), foto PP galeri/kamera
+/// lengkap dengan Full-Screen Viewer ala WhatsApp & crop bulat, serta nama tampilan.
 Future<void> showEditProfileSheet(
   BuildContext context,
   WidgetRef ref,
@@ -393,7 +844,7 @@ Future<void> showEditProfileSheet(
   String? draftAvatarPath = current.avatarPath;
   var pickingPhoto = false;
   final initialName = current.displayName.trim();
-  final initialAvatar = current.avatarPath;
+  String? initialAvatar = current.avatarPath;
 
   await showModalBottomSheet<void>(
     context: context,
@@ -430,75 +881,107 @@ Future<void> showEditProfileSheet(
           if (ctx.mounted) Navigator.pop(ctx);
         }
 
-        Future<void> pickFromGallery() async {
-          if (!isPro) {
-            await showProUpgradeSheet(
+        /// Menyimpan perubahan foto profil secara langsung (seperti WhatsApp: "Foto profil diperbarui")
+        Future<void> applyAvatarImmediately(String? nextPath) async {
+          final finalName = nameCtrl.text.trim().isEmpty
+              ? (current.displayName.trim().isEmpty
+                  ? 'fimo by daysheet'
+                  : current.displayName.trim())
+              : nameCtrl.text.trim();
+          await ref.read(userProfileProvider.notifier).updateProfile(
+                displayName: finalName,
+                avatarPath: nextPath,
+                clearAvatar: nextPath == null,
+              );
+          draftAvatarPath = nextPath;
+          initialAvatar = nextPath;
+          if (ctx.mounted) {
+            setSheetState(() {});
+          }
+          showActionFeedback(
+            ref,
+            nextPath == null
+                ? ref.read(appStringsProvider).tr(
+                      'Foto profil dihapus',
+                      'Profile photo removed',
+                    )
+                : ref.read(appStringsProvider).tr(
+                      'Foto profil diperbarui',
+                      'Profile photo updated',
+                    ),
+            type: nextPath == null
+                ? ActionFeedbackType.deleted
+                : ActionFeedbackType.success,
+          );
+        }
+
+        Future<void> pickWithSource(ImageSource source) async {
+          if (pickingPhoto) return;
+          if (!await _ensureProForProfilePhoto(ctx, ref)) return;
+          if (!ctx.mounted) return;
+          setSheetState(() => pickingPhoto = true);
+          try {
+            final saved = await _pickAndCropProfilePhoto(
               ctx,
               ref,
-              reason: s.tr(
-                'Upload foto profil sendiri dari galeri khusus pengguna fimo Pro. Pada paket Free, Anda dapat menggunakan 3 pilihan avatar bawaan atau inisial.',
-                'Uploading a custom profile photo from your gallery is exclusive to fimo Pro. On Free, you can use the 3 built-in avatars or initials.',
-              ),
-            );
-            return;
-          }
-          if (pickingPhoto) return;
-          setSheetState(() => pickingPhoto = true);
-          Uint8List? pickedBytes;
-          try {
-            pickedBytes = await PrivacyShieldGuard.runWithoutShield(() async {
-              if (!kIsWeb &&
-                  (defaultTargetPlatform == TargetPlatform.android ||
-                      defaultTargetPlatform == TargetPlatform.iOS)) {
-                final xFile = await ImagePicker().pickImage(
-                  source: ImageSource.gallery,
-                  maxWidth: 1600,
-                  imageQuality: 92,
-                );
-                if (xFile == null) return null;
-                return xFile.readAsBytes();
-              }
-              final picked = await FilePicker.platform.pickFiles(
-                type: FileType.image,
-                withData: true,
-              );
-              if (picked == null || picked.files.isEmpty) return null;
-              return picked.files.first.bytes;
-            });
-          } finally {
-            if (ctx.mounted) {
-              setSheetState(() => pickingPhoto = false);
-            }
-          }
-
-          if (pickedBytes == null || pickedBytes.isEmpty || !ctx.mounted) {
-            return;
-          }
-
-          // Buka layar potong (crop) bulat ala WhatsApp: geser kiri/kanan/atas/bawah & zoom in/out
-          final croppedBytes = await showProfilePhotoCropper(
-            ctx,
-            imageBytes: pickedBytes,
-            strings: ref.read(appStringsProvider),
-          );
-          if (croppedBytes == null || croppedBytes.isEmpty || !ctx.mounted) {
-            return;
-          }
-
-          setSheetState(() => pickingPhoto = true);
-          try {
-            final saved = await img_helper.persistCustomCardImage(
-              sourcePath: 'profile_avatar.png',
-              bytes: croppedBytes,
+              source: source,
             );
             if (saved != null) {
-              draftAvatarPath = saved;
+              await applyAvatarImmediately(saved);
             }
           } finally {
             if (ctx.mounted) {
               setSheetState(() => pickingPhoto = false);
             }
           }
+        }
+
+        Future<void> pickFromGallery() => pickWithSource(ImageSource.gallery);
+
+        Future<void> openPhotoSourceOptions() async {
+          if (pickingPhoto) return;
+          final hasPhoto =
+              draftAvatarPath != null && draftAvatarPath!.isNotEmpty;
+          final action = await _showProfilePhotoSourceSheet(
+            ctx,
+            strings: ref.read(appStringsProvider),
+            isPro: isPro,
+            hasPhoto: hasPhoto,
+          );
+          if (action == null || !ctx.mounted) return;
+          if (action == _ProfilePhotoSourceAction.delete) {
+            final confirmed = await _confirmRemoveProfilePhoto(
+              ctx,
+              ref.read(appStringsProvider),
+            );
+            if (confirmed && ctx.mounted) {
+              await applyAvatarImmediately(null);
+            }
+            return;
+          }
+          await pickWithSource(
+            action == _ProfilePhotoSourceAction.camera
+                ? ImageSource.camera
+                : ImageSource.gallery,
+          );
+        }
+
+        Future<void> onAvatarCircleTap() async {
+          if (pickingPhoto) return;
+          final hasPhoto =
+              draftAvatarPath != null && draftAvatarPath!.isNotEmpty;
+          if (!hasPhoto) {
+            // Belum ada foto profil -> langsung buka menu Kamera/Galeri ala WhatsApp
+            await openPhotoSourceOptions();
+            return;
+          }
+          // Sudah ada foto/avatar -> buka Full-Screen View Foto Profil + ikon Pensil di kanan atas!
+          await showProfilePhotoViewer(
+            ctx,
+            ref,
+            profile: previewProfile,
+            onAvatarUpdated: applyAvatarImmediately,
+          );
         }
 
         return UnsavedChangesScope(
@@ -522,19 +1005,25 @@ Future<void> showEditProfileSheet(
                 ),
                 const SizedBox(height: 14),
                 Center(
-                  child: Tooltip(
-                    message: s.tr(
-                      'Ketuk foto untuk ganti dari galeri HP',
-                      'Tap photo to change from gallery',
-                    ),
-                    child: GestureDetector(
-                      key: const Key('profile_avatar_tap_target'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: pickingPhoto ? null : pickFromGallery,
-                      child: Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          Stack(
+                  child: Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      Tooltip(
+                        message:
+                            (draftAvatarPath != null && draftAvatarPath!.isNotEmpty)
+                                ? s.tr(
+                                    'Ketuk foto untuk melihat ukuran penuh',
+                                    'Tap photo to view full screen',
+                                  )
+                                : s.tr(
+                                    'Ketuk untuk memilih foto profil',
+                                    'Tap to choose a profile photo',
+                                  ),
+                        child: GestureDetector(
+                          key: const Key('profile_avatar_tap_target'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: pickingPhoto ? null : onAvatarCircleTap,
+                          child: Stack(
                             alignment: Alignment.center,
                             children: [
                               UserAvatarWidget(
@@ -564,26 +1053,30 @@ Future<void> showEditProfileSheet(
                                 ),
                             ],
                           ),
-                          Material(
-                            key: const Key('profile_camera_upload_btn'),
-                            color: isPro
-                                ? AppColors.primary
-                                : const Color(0xFFD97706),
-                            shape: const CircleBorder(),
-                            child: Padding(
-                              padding: const EdgeInsets.all(7),
-                              child: Icon(
-                                isPro
-                                    ? Icons.camera_alt_rounded
-                                    : Icons.lock_rounded,
-                                size: 16,
-                                color: Colors.white,
-                              ),
+                        ),
+                      ),
+                      Material(
+                        color: isPro
+                            ? AppColors.primary
+                            : const Color(0xFFD97706),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          key: const Key('profile_camera_upload_btn'),
+                          customBorder: const CircleBorder(),
+                          onTap: pickingPhoto ? null : openPhotoSourceOptions,
+                          child: Padding(
+                            padding: const EdgeInsets.all(7),
+                            child: Icon(
+                              isPro
+                                  ? Icons.camera_alt_rounded
+                                  : Icons.lock_rounded,
+                              size: 16,
+                              color: Colors.white,
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 14),

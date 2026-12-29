@@ -3160,4 +3160,76 @@ void main() {
     expect(decoded.height, 512);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'Tapping profile photo opens WhatsApp-style full-screen viewer with top-right Pencil edit sheet and delete confirmation',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Pindah ke tab Profil -> buka Edit Profil & Avatar
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('profile_avatar_edit_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Profil & Avatar'), findsOneWidget);
+
+    // 2. Pilih preset avatar "Kasual" lalu ketuk foto profil bulat -> buka Full-Screen Viewer
+    await tester.tap(find.text('Kasual'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('profile_avatar_tap_target')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('profile_photo_viewer_page')), findsOneWidget);
+    expect(find.text('Foto profil'), findsOneWidget);
+    expect(find.byKey(const Key('profile_viewer_edit_btn')), findsOneWidget);
+
+    // 3. Ketuk ikon Pensil di kanan atas -> buka sheet aksi ala WA (Galeri & ikon Hapus)
+    await tester.tap(find.byKey(const Key('profile_viewer_edit_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('profile_photo_source_sheet')), findsOneWidget);
+    expect(find.byKey(const Key('profile_source_gallery_btn')), findsOneWidget);
+    expect(find.byKey(const Key('profile_photo_delete_btn')), findsOneWidget);
+
+    // 4. Ketuk ikon Hapus -> konfirmasi "Hapus foto profil?" -> viewer menutup bersih
+    await tester.tap(find.byKey(const Key('profile_photo_delete_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hapus foto profil?'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('profile_delete_confirm_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('profile_photo_viewer_page')), findsNothing);
+    expect(find.text('Edit Profil & Avatar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

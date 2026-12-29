@@ -1,13 +1,12 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5055,
-  "latest_sub_version": "0026",
+  "latest_build_number": 5056,
+  "latest_sub_version": "0027",
   "release_date": "2026-12-29",
   "force_update": false,
   "changelog": [
-    "Optimalisasi kenceng menyeluruh di semua tab, scroll, & modal (tanpa mengubah tampilan, fitur, maupun animasi)",
-    "Modal dropdown blur kini di-cache 1x di GPU & seluruh bottom sheet terisolasi dari rebuild animasi keyboard",
-    "Query SQLite paralel + agregasi O(N) bebas N+1, memoization tab Aktivitas, lazy ListView Profil, serta isolasi rebuild Beranda & menubar"
+    "Ketuk foto profil di Edit Profil & Avatar untuk membuka tampilan layar penuh (Full-Screen View) dengan zoom cubit & ketuk 2x ala WhatsApp",
+    "Ikon Pensil di kanan atas layar Foto Profil membuka menu Kamera, Galeri (dengan crop bulat geser/zoom bebas layar hijau), serta tombol Hapus foto profil dengan konfirmasi"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {
