@@ -626,8 +626,6 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     final showBanner = updateInfo != null &&
         updateInfo.isUpdateAvailable &&
         !_dismissedUpdateBanner;
-    final globalLoadingMsg = ref.watch(globalLoadingMessageProvider);
-    final actionFeedback = ref.watch(actionFeedbackProvider);
 
     ref.listen<ActionFeedback?>(actionFeedbackProvider, (prev, next) {
       if (!_showSplash &&
@@ -835,45 +833,56 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
       );
     } else {
       // Seragam di Android & iOS: Floating capsule bottom navigation bar (0 BackdropFilter, 120Hz mulus)
-      final navBarOffset = ref.watch(navBarBottomOffsetProvider);
-      final isRepositionMode = ref.watch(navBarRepositionModeProvider);
+      // Consumer kecil agar geser slider/posisi menubar HANYA me-rebuild menubar (0 rebuild seluruh shell!)
       shell = AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
         child: Scaffold(
           extendBody: true,
           body: bodyContent,
-          bottomNavigationBar: ModernBottomNavBar(
-            items: localizedNavItems,
-            selectedIndex: selectedIndex,
-            userProfile: userProfile,
-            extraBottomOffset: navBarOffset,
-            isRepositionMode: isRepositionMode,
-            repositionHintLabel: s.tr('Tarik atas / bawah', 'Drag up / down'),
-            resetLabel: s.tr('Reset', 'Reset'),
-            doneLabel: s.tr('Simpan', 'Save'),
-            onRepositionDragUpdate: (next) => ref
-                .read(navBarBottomOffsetProvider.notifier)
-                .setPreviewOffset(next),
-            onRepositionDragEnd: (next) => ref
-                .read(navBarBottomOffsetProvider.notifier)
-                .commitOffset(next),
-            onRepositionReset: () =>
-                ref.read(navBarBottomOffsetProvider.notifier).resetDefault(),
-            onRepositionDone: () {
-              final cur = ref.read(navBarBottomOffsetProvider);
-              ref.read(navBarBottomOffsetProvider.notifier).commitOffset(cur);
-              ref.read(navBarRepositionModeProvider.notifier).state = false;
-              showActionFeedback(
-                ref,
-                s.tr(
-                  'Posisi menubar tersimpan (${cur.round()} dp)',
-                  'Menu bar position saved (${cur.round()} dp)',
-                ),
-                type: ActionFeedbackType.success,
+          bottomNavigationBar: Consumer(
+            builder: (ctx, navRef, _) {
+              final navBarOffset = navRef.watch(navBarBottomOffsetProvider);
+              final isRepositionMode =
+                  navRef.watch(navBarRepositionModeProvider);
+              return ModernBottomNavBar(
+                items: localizedNavItems,
+                selectedIndex: selectedIndex,
+                userProfile: userProfile,
+                extraBottomOffset: navBarOffset,
+                isRepositionMode: isRepositionMode,
+                repositionHintLabel:
+                    s.tr('Tarik atas / bawah', 'Drag up / down'),
+                resetLabel: s.tr('Reset', 'Reset'),
+                doneLabel: s.tr('Simpan', 'Save'),
+                onRepositionDragUpdate: (next) => navRef
+                    .read(navBarBottomOffsetProvider.notifier)
+                    .setPreviewOffset(next),
+                onRepositionDragEnd: (next) => navRef
+                    .read(navBarBottomOffsetProvider.notifier)
+                    .commitOffset(next),
+                onRepositionReset: () => navRef
+                    .read(navBarBottomOffsetProvider.notifier)
+                    .resetDefault(),
+                onRepositionDone: () {
+                  final cur = navRef.read(navBarBottomOffsetProvider);
+                  navRef
+                      .read(navBarBottomOffsetProvider.notifier)
+                      .commitOffset(cur);
+                  navRef.read(navBarRepositionModeProvider.notifier).state =
+                      false;
+                  showActionFeedback(
+                    navRef,
+                    s.tr(
+                      'Posisi menubar tersimpan (${cur.round()} dp)',
+                      'Menu bar position saved (${cur.round()} dp)',
+                    ),
+                    type: ActionFeedbackType.success,
+                  );
+                },
+                onSelected: (i) =>
+                    navRef.read(selectedNavIndexProvider.notifier).state = i,
               );
             },
-            onSelected: (i) =>
-                ref.read(selectedNavIndexProvider.notifier).state = i,
           ),
         ),
       );
@@ -910,17 +919,29 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
           ),
           if (onboardingDone)
             Positioned.fill(
-              child: FimoActionPulseToast(
-                controller: _syncPulseCtrl,
-                message: actionFeedback?.message ??
-                    s.tr('Data berhasil diperbarui', 'Data updated'),
-                type: actionFeedback?.type ?? ActionFeedbackType.success,
+              child: Consumer(
+                builder: (_, toastRef, _) {
+                  final actionFeedback =
+                      toastRef.watch(actionFeedbackProvider);
+                  return FimoActionPulseToast(
+                    controller: _syncPulseCtrl,
+                    message: actionFeedback?.message ??
+                        s.tr('Data berhasil diperbarui', 'Data updated'),
+                    type: actionFeedback?.type ?? ActionFeedbackType.success,
+                  );
+                },
               ),
             ),
-          if (globalLoadingMsg != null)
-            Positioned.fill(
-              child: FimoLoadingOverlay(message: globalLoadingMsg),
+          Positioned.fill(
+            child: Consumer(
+              builder: (_, loadRef, _) {
+                final globalLoadingMsg =
+                    loadRef.watch(globalLoadingMessageProvider);
+                if (globalLoadingMsg == null) return const SizedBox.shrink();
+                return FimoLoadingOverlay(message: globalLoadingMsg);
+              },
             ),
+          ),
           if (_showSplash)
             Positioned.fill(
               child: FimoSplashOverlay(

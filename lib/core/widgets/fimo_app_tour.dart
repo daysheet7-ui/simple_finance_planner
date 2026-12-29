@@ -941,15 +941,17 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
   }
 
   void _onPopupGateChanged() {
+    // Saat Tour tidak aktif, abaikan langsung agar pembukaan/penutupan modal,
+    // bottom sheet, & dropdown di seluruh aplikasi 0 overhead rebuild overlay Tour!
+    if (!mounted || !ref.read(appTourProvider).isActive) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      setState(() {});
       final tour = ref.read(appTourProvider);
-      if (tour.isActive) {
-        final steps = tour.currentSteps;
-        if (tour.stepIndex >= 0 && tour.stepIndex < steps.length) {
-          _measureNow(steps[tour.stepIndex]);
-        }
+      if (!tour.isActive) return;
+      setState(() {});
+      final steps = tour.currentSteps;
+      if (tour.stepIndex >= 0 && tour.stepIndex < steps.length) {
+        _measureNow(steps[tour.stepIndex]);
       }
     });
   }
@@ -1527,12 +1529,12 @@ class _FimoAppTourOverlayState extends ConsumerState<FimoAppTourOverlay> {
     required int stepIndex,
     required int totalSteps,
   }) {
-    final mq = MediaQuery.of(context);
-    final screen = mq.size;
-    final topSafe = mq.padding.top + 10;
-    final keyboardInset = mq.viewInsets.bottom;
+    final screen = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final topSafe = padding.top + 10;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomSafe =
-        keyboardInset > 0 ? (keyboardInset + 10) : (mq.padding.bottom + 14);
+        keyboardInset > 0 ? (keyboardInset + 10) : (padding.bottom + 14);
 
     Rect? holeRect;
     if (_targetRect != null) {

@@ -40,6 +40,13 @@ class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
     sigmaX: 3.5,
     sigmaY: 3.5,
   );
+  static final Animatable<double> _fadeTween = CurveTween(
+    curve: Curves.easeOutCubic,
+  );
+  static final Animatable<double> _scaleTween = Tween<double>(
+    begin: 0.95,
+    end: 1.0,
+  ).chain(CurveTween(curve: Curves.easeOutCubic));
   final ScrollController _menuScrollCtrl = ScrollController();
   bool _isOpen = false;
   late T? _currentValue;
@@ -90,6 +97,8 @@ class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
     setState(() => _isOpen = true);
     FimoTourPopupGate.pushBlockingPopup();
 
+    final scrimColor = Colors.black.withValues(alpha: isDark ? 0.50 : 0.28);
+
     DropdownMenuItem<T>? pickedItem;
     try {
       pickedItem = await showGeneralDialog<DropdownMenuItem<T>>(
@@ -97,7 +106,9 @@ class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
         useRootNavigator: true,
         barrierDismissible: true,
         barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-        barrierColor: Colors.black.withValues(alpha: isDark ? 0.52 : 0.30),
+        // Barrier transparan statis agar ModalBarrier TIDAK memudarkan alpha setiap frame
+        // di belakang BackdropFilter -> GPU cukup melakukan blur 1x lalu di-cache!
+        barrierColor: Colors.transparent,
         transitionDuration: const Duration(milliseconds: 145),
         pageBuilder: (dialogCtx, _, _) {
           final screenSize = MediaQuery.sizeOf(dialogCtx);
@@ -314,31 +325,25 @@ class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
           );
         },
         transitionBuilder: (ctx, animation, secondaryAnimation, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInQuad,
-          );
-          // Pisahkan BackdropFilter ke layer saudara dengan sigma KONSTAN & ringan (3.5)
-          // agar GPU tidak menghitung ulang kernel Gaussian blur setiap frame masuk/keluar!
+          // BackdropFilter dipasang sejak frame 0 dengan latar statis & tanpa Animatable di belakangnya,
+          // sehingga GPU mem-blur 1x (tanpa spike tengah animasi & tanpa blur ulang saat scroll opsi!).
           return Stack(
             children: [
-              if (animation.value >= 0.08)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: RepaintBoundary(
-                      child: BackdropFilter(
-                        key: const Key('fimo_dropdown_blur_backdrop'),
-                        filter: _modalBlurFilter,
-                        child: const SizedBox.expand(),
-                      ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
+                    child: BackdropFilter(
+                      key: const Key('fimo_dropdown_blur_backdrop'),
+                      filter: _modalBlurFilter,
+                      child: ColoredBox(color: scrimColor),
                     ),
                   ),
                 ),
+              ),
               FadeTransition(
-                opacity: curved,
+                opacity: animation.drive(_fadeTween),
                 child: ScaleTransition(
-                  scale: Tween<double>(begin: 0.95, end: 1.0).animate(curved),
+                  scale: animation.drive(_scaleTween),
                   child: child,
                 ),
               ),

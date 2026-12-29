@@ -225,14 +225,19 @@ class _ModernBottomNavBarState extends State<ModernBottomNavBar> {
     final displayIndex = _dragPreviewIndex ?? widget.selectedIndex;
     final alignX = count > 1 ? -1.0 + (2.0 * displayIndex / (count - 1)) : 0.0;
 
-    final mq = MediaQuery.of(context);
-    final screenW = mq.size.width;
+    // Pakai accessor MediaQuery granular agar menubar TIDAK pernah ikut ter-rebuild
+    // 60-120x/detik saat keyboard Android/iOS naik-turun di dalam modal/form!
+    final screenW = MediaQuery.sizeOf(context).width;
     // Hanya tambahkan offset sistem otomatis jika perangkat memakai bilah 3-tombol navigasi
     // solid di atas kanvas edge-to-edge (Android 15+ API 35, biasanya >= 42dp).
     // Pada mode gestur layar penuh & preview, offset 0 dp benar-benar mentok bawah layar (4dp).
-    final viewBottom = math.max(mq.padding.bottom, mq.viewPadding.bottom);
+    final viewBottom = math.max(
+      MediaQuery.paddingOf(context).bottom,
+      MediaQuery.viewPaddingOf(context).bottom,
+    );
+    final gestureBottom = MediaQuery.systemGestureInsetsOf(context).bottom;
     final isOpaqueThreeButtonOverlay =
-        viewBottom >= 42.0 && mq.systemGestureInsets.bottom <= viewBottom + 2.0;
+        viewBottom >= 42.0 && gestureBottom <= viewBottom + 2.0;
     final opaqueNavBase = isOpaqueThreeButtonOverlay ? viewBottom : 0.0;
     final clampedOffset = widget.extraBottomOffset.clamp(
       NavBarBottomOffsetNotifier.minOffset,

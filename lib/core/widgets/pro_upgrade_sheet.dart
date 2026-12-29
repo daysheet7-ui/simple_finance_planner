@@ -10,6 +10,7 @@ import '../../services/pro_license_service.dart';
 import '../config/app_plan.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import 'keyboard_inset_padding.dart';
 import 'qr_matrix_view.dart';
 
 /// Menampilkan bottom sheet Upgrade ke Pro beserta:
@@ -60,6 +61,10 @@ class _ProUpgradeSheetContentState
   Timer? _paymentPollTimer;
   bool _silentPolling = false;
   DateTime _now = DateTime.now();
+  // ValueNotifier khusus countdown 1 detik agar detak Flash Sale HANYA me-rebuild
+  // banner angka hitung mundur (0 rebuild seluruh 1800 baris sheet setiap detik!)
+  final ValueNotifier<DateTime> _flashClockNotifier =
+      ValueNotifier<DateTime>(DateTime.now());
 
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -67,6 +72,7 @@ class _ProUpgradeSheetContentState
   void dispose() {
     _flashTimer?.cancel();
     _paymentPollTimer?.cancel();
+    _flashClockNotifier.dispose();
     _checkoutEmailCtrl.dispose();
     _activationController.dispose();
     super.dispose();
@@ -159,10 +165,12 @@ class _ProUpgradeSheetContentState
           return;
         }
         final next = DateTime.now();
-        setState(() => _now = next);
+        _now = next;
+        _flashClockNotifier.value = next;
         if (!config.isFlashSaleRunningAt(next)) {
           _flashTimer?.cancel();
           _flashTimer = null;
+          setState(() {});
         }
       });
     } else if (!shouldTick && _flashTimer != null) {
@@ -449,17 +457,12 @@ class _ProUpgradeSheetContentState
       ),
     ];
 
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final bottomPad = MediaQuery.paddingOf(context).bottom;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        (bottomInset > 0 ? bottomInset : bottomPad) + 18,
-      ),
-      child: SingleChildScrollView(
+    return KeyboardInsetPadding(
+      horizontal: 20,
+      extraBottom: 18,
+      useSafeAreaBottomWhenClosed: true,
+      child: RepaintBoundary(
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -742,10 +745,18 @@ class _ProUpgradeSheetContentState
                         isFlashSaleRunning &&
                         flashRemaining != null) ...[
                       const SizedBox(height: 10),
-                      _FlashSaleCountdownBanner(
-                        key: const Key('pro_flash_sale_banner'),
-                        label: config.flashSaleLabel ?? 'Flash Sale End:',
-                        remaining: flashRemaining,
+                      ValueListenableBuilder<DateTime>(
+                        valueListenable: _flashClockNotifier,
+                        builder: (context, tickNow, _) {
+                          final liveRemaining =
+                              config.flashSaleRemainingAt(tickNow) ??
+                                  Duration.zero;
+                          return _FlashSaleCountdownBanner(
+                            key: const Key('pro_flash_sale_banner'),
+                            label: config.flashSaleLabel ?? 'Flash Sale End:',
+                            remaining: liveRemaining,
+                          );
+                        },
                       ),
                     ],
                   ],
@@ -1381,6 +1392,7 @@ class _ProUpgradeSheetContentState
                 child: Text(s.tr('Tutup', 'Close')),
               ),
           ],
+        ),
         ),
       ),
     );

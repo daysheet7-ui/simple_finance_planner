@@ -7,6 +7,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/fimo_app_tour.dart';
 import '../../core/widgets/fimo_dropdown_field.dart';
+import '../../core/widgets/keyboard_inset_padding.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
 import '../../core/widgets/sliding_pill_control.dart';
 import '../../core/widgets/unsaved_changes_guard.dart';
@@ -262,7 +263,9 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final balancesAsync = ref.watch(paymentMethodBalancesProvider);
-    final savingSummariesAsync = ref.watch(savingGoalSummariesProvider);
+    final savingSummariesAsync = _type == 'expense'
+        ? ref.watch(savingGoalSummariesProvider)
+        : const AsyncValue<List<SavingGoalSummary>>.data(<SavingGoalSummary>[]);
     final incomeCatsAsync = ref.watch(incomeCategoriesProvider);
     final needsCatsAsync = ref.watch(needsCategoriesProvider);
     final wantsCatsAsync = ref.watch(wantsCategoriesProvider);
@@ -306,11 +309,9 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
       strings: s,
       isEdit: widget.existingItem != null,
       onSave: _submit,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SingleChildScrollView(
+      child: KeyboardInsetPadding(
+        child: RepaintBoundary(
+          child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
           child: Form(
             key: _formKey,
@@ -1081,6 +1082,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                 ),
             ],
           ),
+        ),
         ),
       ),
       ),

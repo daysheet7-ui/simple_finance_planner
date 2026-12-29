@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/l10n/app_strings.dart';
 import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -38,6 +39,108 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final Set<int> _selectedSavingIds = {};
   final Set<int> _selectedTransferIds = {};
   bool _bulkDeleting = false;
+
+  // Memoization cache data bulanan & indikator titik kalender agar tap tanggal,
+  // ganti filter pil, ketik pencarian, & pilih item TIDAK scan/sort ulang seluruh histori!
+  List<TransactionViewItem>? _cacheSrcIncomes;
+  List<TransactionViewItem>? _cacheSrcExpenses;
+  List<SavingEntryViewItem>? _cacheSrcSavings;
+  List<WalletTransferViewItem>? _cacheSrcTransfers;
+  int _cacheYear = -1;
+  int _cacheMonth = -1;
+  List<TransactionViewItem> _cachedMonthTx = const [];
+  List<SavingEntryViewItem> _cachedMonthSavings = const [];
+  List<WalletTransferViewItem> _cachedMonthTransfers = const [];
+  Set<int> _cachedDayHasIncome = const {};
+  Set<int> _cachedDayHasExpense = const {};
+  Set<int> _cachedDayHasSaving = const {};
+  Map<int, int> _cachedDayCounts = const {};
+
+  void _ensureMonthCache({
+    required List<TransactionViewItem> allIncomes,
+    required List<TransactionViewItem> allExpenses,
+    required List<SavingEntryViewItem> allSavings,
+    required List<WalletTransferViewItem> allTransfers,
+  }) {
+    if (identical(_cacheSrcIncomes, allIncomes) &&
+        identical(_cacheSrcExpenses, allExpenses) &&
+        identical(_cacheSrcSavings, allSavings) &&
+        identical(_cacheSrcTransfers, allTransfers) &&
+        _cacheYear == _viewYear &&
+        _cacheMonth == _viewMonth) {
+      return;
+    }
+
+    _cacheSrcIncomes = allIncomes;
+    _cacheSrcExpenses = allExpenses;
+    _cacheSrcSavings = allSavings;
+    _cacheSrcTransfers = allTransfers;
+    _cacheYear = _viewYear;
+    _cacheMonth = _viewMonth;
+
+    final monthPrefix =
+        '${_viewYear.toString().padLeft(4, '0')}-${_viewMonth.toString().padLeft(2, '0')}-';
+
+    final monthTx = <TransactionViewItem>[
+      for (final e in allIncomes)
+        if (e.transaction.date.startsWith(monthPrefix)) e,
+      for (final e in allExpenses)
+        if (e.transaction.date.startsWith(monthPrefix)) e,
+    ]..sort((a, b) {
+        final d = b.transaction.date.compareTo(a.transaction.date);
+        if (d != 0) return d;
+        return b.transaction.id.compareTo(a.transaction.id);
+      });
+
+    final monthSavings = <SavingEntryViewItem>[
+      for (final s in allSavings)
+        if (s.entry.date.startsWith(monthPrefix)) s,
+    ];
+
+    final monthTransfers = <WalletTransferViewItem>[
+      for (final tr in allTransfers)
+        if (tr.transfer.date.startsWith(monthPrefix)) tr,
+    ];
+
+    final dayHasIncome = <int>{};
+    final dayHasExpense = <int>{};
+    final dayHasSaving = <int>{};
+    final dayCounts = <int, int>{};
+
+    for (final item in monthTx) {
+      final day = int.tryParse(item.transaction.date.substring(8, 10));
+      if (day == null) continue;
+      if (item.transaction.type == 'income') {
+        dayHasIncome.add(day);
+      } else {
+        dayHasExpense.add(day);
+      }
+      dayCounts[day] = (dayCounts[day] ?? 0) + 1;
+    }
+    for (final s in monthSavings) {
+      final day = int.tryParse(s.entry.date.substring(8, 10));
+      if (day == null) continue;
+      dayHasSaving.add(day);
+      if (s.entry.entryType == 'withdraw' && s.entry.deductsRealBalance) {
+        dayHasExpense.add(day);
+      }
+      dayCounts[day] = (dayCounts[day] ?? 0) + 1;
+    }
+    for (final tr in monthTransfers) {
+      final day = int.tryParse(tr.transfer.date.substring(8, 10));
+      if (day == null) continue;
+      dayHasSaving.add(day);
+      dayCounts[day] = (dayCounts[day] ?? 0) + 1;
+    }
+
+    _cachedMonthTx = monthTx;
+    _cachedMonthSavings = monthSavings;
+    _cachedMonthTransfers = monthTransfers;
+    _cachedDayHasIncome = dayHasIncome;
+    _cachedDayHasExpense = dayHasExpense;
+    _cachedDayHasSaving = dayHasSaving;
+    _cachedDayCounts = dayCounts;
+  }
 
   void _exitSelectionMode() {
     setState(() {
@@ -154,58 +257,19 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final allTransfers =
         walletTransfersAsync.valueOrNull ?? const <WalletTransferViewItem>[];
 
-    final monthPrefix =
-        '${_viewYear.toString().padLeft(4, '0')}-${_viewMonth.toString().padLeft(2, '0')}-';
-
-    // Kumpulkan transaksi pada bulan yang sedang dibuka di kalender
-    final monthTx = <TransactionViewItem>[
-      ...allIncomes.where((e) => e.transaction.date.startsWith(monthPrefix)),
-      ...allExpenses.where((e) => e.transaction.date.startsWith(monthPrefix)),
-    ]..sort((a, b) {
-        final d = b.transaction.date.compareTo(a.transaction.date);
-        if (d != 0) return d;
-        return b.transaction.id.compareTo(a.transaction.id);
-      });
-
-    final monthSavings = allSavings
-        .where((s) => s.entry.date.startsWith(monthPrefix))
-        .toList();
-
-    final monthTransfers = allTransfers
-        .where((tr) => tr.transfer.date.startsWith(monthPrefix))
-        .toList();
-
-    // Petakan indikator titik per tanggal pada kalender (income, expense, saving)
-    final dayHasIncome = <int>{};
-    final dayHasExpense = <int>{};
-    final dayHasSaving = <int>{};
-    final dayCounts = <int, int>{};
-
-    for (final item in monthTx) {
-      final day = int.tryParse(item.transaction.date.substring(8, 10));
-      if (day == null) continue;
-      if (item.transaction.type == 'income') {
-        dayHasIncome.add(day);
-      } else {
-        dayHasExpense.add(day);
-      }
-      dayCounts[day] = (dayCounts[day] ?? 0) + 1;
-    }
-    for (final s in monthSavings) {
-      final day = int.tryParse(s.entry.date.substring(8, 10));
-      if (day == null) continue;
-      dayHasSaving.add(day);
-      if (s.entry.entryType == 'withdraw' && s.entry.deductsRealBalance) {
-        dayHasExpense.add(day);
-      }
-      dayCounts[day] = (dayCounts[day] ?? 0) + 1;
-    }
-    for (final tr in monthTransfers) {
-      final day = int.tryParse(tr.transfer.date.substring(8, 10));
-      if (day == null) continue;
-      dayHasSaving.add(day);
-      dayCounts[day] = (dayCounts[day] ?? 0) + 1;
-    }
+    _ensureMonthCache(
+      allIncomes: allIncomes,
+      allExpenses: allExpenses,
+      allSavings: allSavings,
+      allTransfers: allTransfers,
+    );
+    final monthTx = _cachedMonthTx;
+    final monthSavings = _cachedMonthSavings;
+    final monthTransfers = _cachedMonthTransfers;
+    final dayHasIncome = _cachedDayHasIncome;
+    final dayHasExpense = _cachedDayHasExpense;
+    final dayHasSaving = _cachedDayHasSaving;
+    final dayCounts = _cachedDayCounts;
 
     // Filter daftar berdasarkan tanggal terpilih (atau semua di bulan ini) + search + filter tipe
     final selectedIso =
@@ -518,6 +582,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     required List<WalletTransferViewItem> visibleTransfers,
     required DateTime activeDateForAdd,
   }) {
+    final s = ref.watch(appStringsProvider);
     final hasSearch = _showSearch;
     final headerCount = hasSearch ? 4 : 3;
     final isEmpty =
@@ -600,6 +665,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: _ActivityTxTile(
                 item: item,
+                strings: s,
                 selectionMode: _selectionMode,
                 isSelected: isSelected,
                 onToggleSelect: () => _toggleTxSelection(item.transaction.id),
@@ -624,6 +690,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: _ActivityTransferTile(
                 item: trItem,
+                strings: s,
                 selectionMode: _selectionMode,
                 isSelected: isTrSelected,
                 onToggleSelect: () =>
@@ -644,6 +711,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             padding: const EdgeInsets.only(bottom: 8),
             child: _ActivitySavingTile(
               item: savItem,
+              strings: s,
               selectionMode: _selectionMode,
               isSelected: isSavSelected,
               onToggleSelect: () => _toggleSavingSelection(savItem.entry.id),
@@ -1529,6 +1597,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: _ActivityTxTile(
                 item: item,
+                strings: ref.watch(appStringsProvider),
                 selectionMode: _selectionMode,
                 isSelected: _selectedTxIds.contains(item.transaction.id),
                 onToggleSelect: () => _toggleTxSelection(item.transaction.id),
@@ -1548,6 +1617,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: _ActivityTransferTile(
                 item: tr,
+                strings: ref.watch(appStringsProvider),
                 selectionMode: _selectionMode,
                 isSelected: _selectedTransferIds.contains(tr.transfer.id),
                 onToggleSelect: () => _toggleTransferSelection(tr.transfer.id),
@@ -1559,15 +1629,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ),
           ),
           ...visibleSavings.map(
-            (s) => Padding(
+            (sav) => Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: _ActivitySavingTile(
-                item: s,
+                item: sav,
+                strings: ref.watch(appStringsProvider),
                 selectionMode: _selectionMode,
-                isSelected: _selectedSavingIds.contains(s.entry.id),
-                onToggleSelect: () => _toggleSavingSelection(s.entry.id),
-                onLongPress: () => _toggleSavingSelection(s.entry.id),
-                onDelete: () => _confirmDeleteSaving(context, s),
+                isSelected: _selectedSavingIds.contains(sav.entry.id),
+                onToggleSelect: () => _toggleSavingSelection(sav.entry.id),
+                onLongPress: () => _toggleSavingSelection(sav.entry.id),
+                onDelete: () => _confirmDeleteSaving(context, sav),
               ),
             ),
           ),
@@ -1919,9 +1990,10 @@ class _CalendarDot extends StatelessWidget {
   }
 }
 
-class _ActivityTxTile extends ConsumerWidget {
+class _ActivityTxTile extends StatelessWidget {
   const _ActivityTxTile({
     required this.item,
+    required this.strings,
     required this.onTap,
     required this.onDelete,
     this.onEdit,
@@ -1932,6 +2004,7 @@ class _ActivityTxTile extends ConsumerWidget {
   });
 
   final TransactionViewItem item;
+  final AppStrings strings;
   final VoidCallback onTap;
   final VoidCallback? onEdit;
   final VoidCallback onDelete;
@@ -1941,8 +2014,8 @@ class _ActivityTxTile extends ConsumerWidget {
   final VoidCallback? onLongPress;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProvider);
+  Widget build(BuildContext context) {
+    final s = strings;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isIncome = item.transaction.type == 'income';
@@ -2134,9 +2207,10 @@ class _ActivityTxTile extends ConsumerWidget {
   }
 }
 
-class _ActivitySavingTile extends ConsumerWidget {
+class _ActivitySavingTile extends StatelessWidget {
   const _ActivitySavingTile({
     required this.item,
+    required this.strings,
     required this.onDelete,
     this.onTap,
     this.onEdit,
@@ -2146,6 +2220,7 @@ class _ActivitySavingTile extends ConsumerWidget {
     this.onLongPress,
   });
   final SavingEntryViewItem item;
+  final AppStrings strings;
   final VoidCallback onDelete;
   final VoidCallback? onTap;
   final VoidCallback? onEdit;
@@ -2155,8 +2230,8 @@ class _ActivitySavingTile extends ConsumerWidget {
   final VoidCallback? onLongPress;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProvider);
+  Widget build(BuildContext context) {
+    final s = strings;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isWd = item.entry.entryType == 'withdraw';
@@ -2353,9 +2428,10 @@ class _ActivitySavingTile extends ConsumerWidget {
   }
 }
 
-class _ActivityTransferTile extends ConsumerWidget {
+class _ActivityTransferTile extends StatelessWidget {
   const _ActivityTransferTile({
     required this.item,
+    required this.strings,
     required this.onTap,
     required this.onDelete,
     this.onEdit,
@@ -2366,6 +2442,7 @@ class _ActivityTransferTile extends ConsumerWidget {
   });
 
   final WalletTransferViewItem item;
+  final AppStrings strings;
   final VoidCallback onTap;
   final VoidCallback? onEdit;
   final VoidCallback onDelete;
@@ -2375,8 +2452,8 @@ class _ActivityTransferTile extends ConsumerWidget {
   final VoidCallback? onLongPress;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProvider);
+  Widget build(BuildContext context) {
+    final s = strings;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     const accent = Color(0xFF0284C7);

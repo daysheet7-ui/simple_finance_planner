@@ -11,6 +11,7 @@ import '../../providers/app_providers.dart';
 import '../../services/privacy_shield_guard.dart';
 import '../theme/app_theme.dart';
 import 'card_image_helper.dart' as img_helper;
+import 'keyboard_inset_padding.dart';
 import 'pro_upgrade_sheet.dart';
 import 'profile_photo_cropper_dialog.dart';
 import 'unsaved_changes_guard.dart';
@@ -505,14 +506,12 @@ Future<void> showEditProfileSheet(
           strings: ref.read(appStringsProvider),
           isEdit: true,
           onSave: saveProfile,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              4,
-              20,
-              MediaQuery.viewInsetsOf(ctx).bottom + 20,
-            ),
-          child: SingleChildScrollView(
+          child: KeyboardInsetPadding(
+            horizontal: 20,
+            top: 4,
+            extraBottom: 20,
+            child: RepaintBoundary(
+              child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -721,6 +720,7 @@ Future<void> showEditProfileSheet(
                 ),
               ],
             ),
+          ),
           ),
           ),
         );

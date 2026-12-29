@@ -1,12 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5054,
-  "latest_sub_version": "0025",
+  "latest_build_number": 5055,
+  "latest_sub_version": "0026",
   "release_date": "2026-12-29",
   "force_update": false,
   "changelog": [
-    "Editor potong (crop) foto profil bulat ala WhatsApp: geser kiri/kanan/atas/bawah, cubit zoom in/out, ketuk 2x, dan slider zoom presisi sebelum disimpan",
-    "Layar belakang kini tetap bersih (tidak berubah hijau) saat membuka galeri foto maupun pemilih file backup di HP"
+    "Optimalisasi kenceng menyeluruh di semua tab, scroll, & modal (tanpa mengubah tampilan, fitur, maupun animasi)",
+    "Modal dropdown blur kini di-cache 1x di GPU & seluruh bottom sheet terisolasi dari rebuild animasi keyboard",
+    "Query SQLite paralel + agregasi O(N) bebas N+1, memoization tab Aktivitas, lazy ListView Profil, serta isolasi rebuild Beranda & menubar"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

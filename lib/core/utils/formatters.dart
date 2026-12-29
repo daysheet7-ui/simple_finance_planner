@@ -12,16 +12,42 @@ class Formatters {
     isEnglish = value;
   }
 
-  static String _localeCode(bool? isEn) =>
-      (isEn ?? isEnglish) ? 'en_US' : 'id_ID';
-
   static final NumberFormat _idrFormat = NumberFormat.currency(
     locale: 'id_ID',
     symbol: 'Rp ',
     decimalDigits: 0,
   );
 
-  static final NumberFormat _plainNumberFormat = NumberFormat.decimalPattern('id_ID');
+  static final NumberFormat _plainNumberFormat =
+      NumberFormat.decimalPattern('id_ID');
+  static final RegExp _nonDigitsRegex = RegExp(r'[^0-9]');
+
+  // Cache DateFormat per locale agar tidak mengalokasi & parsing pola ICU
+  // ratusan kali per detik saat scroll kalender/daftar transaksi.
+  static DateFormat? _dateShortId;
+  static DateFormat? _dateShortEn;
+  static DateFormat? _dateFullId;
+  static DateFormat? _dateFullEn;
+  static DateFormat? _monthYearId;
+  static DateFormat? _monthYearEn;
+  static DateFormat? _monthNameId;
+  static DateFormat? _monthNameEn;
+
+  static DateFormat _shortFmt(bool en) => en
+      ? (_dateShortEn ??= DateFormat('dd MMM yyyy', 'en_US'))
+      : (_dateShortId ??= DateFormat('dd MMM yyyy', 'id_ID'));
+
+  static DateFormat _fullFmt(bool en) => en
+      ? (_dateFullEn ??= DateFormat('EEEE, dd MMM yyyy', 'en_US'))
+      : (_dateFullId ??= DateFormat('EEEE, dd MMM yyyy', 'id_ID'));
+
+  static DateFormat _monthYearFmt(bool en) => en
+      ? (_monthYearEn ??= DateFormat('MMMM yyyy', 'en_US'))
+      : (_monthYearId ??= DateFormat('MMMM yyyy', 'id_ID'));
+
+  static DateFormat _monthNameFmt(bool en) => en
+      ? (_monthNameEn ??= DateFormat('MMMM', 'en_US'))
+      : (_monthNameId ??= DateFormat('MMMM', 'id_ID'));
 
   static String rupiah(int amount, {bool showSign = false}) {
     final absFormatted = _idrFormat.format(amount.abs());
@@ -57,26 +83,25 @@ class Formatters {
   }
 
   static int parseRupiah(String input) {
-    final digitsOnly = input.replaceAll(RegExp(r'[^0-9]'), '');
+    final digitsOnly = input.replaceAll(_nonDigitsRegex, '');
     if (digitsOnly.isEmpty) return 0;
     return int.tryParse(digitsOnly) ?? 0;
   }
 
   static String dateShort(DateTime date, {bool? isEn}) {
-    return DateFormat('dd MMM yyyy', _localeCode(isEn)).format(date);
+    return _shortFmt(isEn ?? isEnglish).format(date);
   }
 
   static String dateFull(DateTime date, {bool? isEn}) {
-    return DateFormat('EEEE, dd MMM yyyy', _localeCode(isEn)).format(date);
+    return _fullFmt(isEn ?? isEnglish).format(date);
   }
 
   static String monthYear(int year, int month, {bool? isEn}) {
-    return DateFormat('MMMM yyyy', _localeCode(isEn))
-        .format(DateTime(year, month));
+    return _monthYearFmt(isEn ?? isEnglish).format(DateTime(year, month));
   }
 
   static String monthName(int month, {bool? isEn}) {
-    return DateFormat('MMMM', _localeCode(isEn)).format(DateTime(2026, month));
+    return _monthNameFmt(isEn ?? isEnglish).format(DateTime(2026, month));
   }
 
   static String isoDate(DateTime date) {
@@ -235,7 +260,7 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    final digits = newValue.text.replaceAll(Formatters._nonDigitsRegex, '');
     if (digits.isEmpty) {
       return const TextEditingValue(text: '');
     }

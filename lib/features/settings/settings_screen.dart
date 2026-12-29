@@ -21,6 +21,7 @@ import '../../core/widgets/daysheet_copyright_footer.dart';
 import '../../core/widgets/fimo_app_tour.dart';
 import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
+import '../../core/widgets/keyboard_inset_padding.dart';
 import '../../core/widgets/payment_bank_card.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../core/widgets/saved_file_sheet.dart';
@@ -111,8 +112,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     };
     final performanceMode = ref.watch(performanceModeProvider);
     final effectiveLowEnd = ref.watch(effectiveLowEndModeProvider);
-    final navBarOffset = ref.watch(navBarBottomOffsetProvider);
-    final isRepositioningNavBar = ref.watch(navBarRepositionModeProvider);
     final userProfile = ref.watch(userProfileProvider);
     final isPro = ref.watch(isProPlanProvider);
     final adsFeed = ref.watch(promoAdsProvider).valueOrNull;
@@ -144,50 +143,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     final isIos = AppPlatform.isIosUi(context);
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Column(
-        children: [
-          // Judul halaman Pengaturan FIXED di atas (seragam Android & iOS)
-          SafeArea(
-            bottom: false,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1000),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 10),
-                    child: Text(
-                      s.tr('Pengaturan', 'Settings'),
-                      textAlign: TextAlign.left,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              controller: _scrollCtrl,
-              key: const PageStorageKey<String>('settings_list_scroll'),
-              physics: AppPlatform.scrollPhysics(context),
-              cacheExtent: 650,
-              padding: EdgeInsets.only(
-                top: 4,
-                bottom: ResponsiveLayout.isTabletOrLarger(context)
-                    ? 32
-                    : MediaQuery.paddingOf(context).bottom + 14,
-              ),
-              children: [
-          // Kartu Profil (bentuk asli tetap utuh) menyatu di kotak putih bersama tombol Upgrade ke Pro
-          sectionWrap(
+    final settingsSections = <Widget Function(BuildContext)>[
+      // 0: Kartu Profil + Upgrade ke Pro
+      (ctx) => sectionWrap(
             Container(
               key: const Key('settings_plan_card'),
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
@@ -411,8 +369,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           // KIRI = Banner Iklan Portrait (auto-slide mulus menyambung tanpa pembatas),
           // KANAN = Kartu Data Utama (Kelola Dompet & Kelola Kategori) setinggi banner.
           // Saat offline / tidak ada promo -> Data Utama tampil penuh seperti biasa.
-          const SizedBox(height: 12),
-          sectionWrap(
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: sectionWrap(
             hasPromoBanners
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -718,18 +677,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ],
                   ),
+            ),
           ),
-          const SizedBox(height: 18),
-          sectionWrap(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SectionHeader(
-                  title: s.tr(
-                    'Rekening Koran',
-                    'Bank Statements',
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: sectionWrap(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SectionHeader(
+                    title: s.tr(
+                      'Rekening Koran',
+                      'Bank Statements',
+                    ),
                   ),
-                ),
                 Card(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -832,18 +793,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
+            ),
           ),
-          const SizedBox(height: 18),
-          sectionWrap(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SectionHeader(
-                  title: s.tr(
-                    'Cadangkan & Pulihkan Data SQLite',
-                    'Backup & Restore SQLite Database',
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: sectionWrap(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SectionHeader(
+                    title: s.tr(
+                      'Cadangkan & Pulihkan Data SQLite',
+                      'Backup & Restore SQLite Database',
+                    ),
                   ),
-                ),
                 Card(
                   child: Column(
                     children: [
@@ -928,15 +891,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
+            ),
           ),
-          const SizedBox(height: 18),
-          sectionWrap(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SectionHeader(
-                  title: s.tr('Tampilan & Aplikasi', 'Appearance & App'),
-                ),
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: sectionWrap(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SectionHeader(
+                    title: s.tr('Tampilan & Aplikasi', 'Appearance & App'),
+                  ),
                 Card(
                   child: Column(
                     children: [
@@ -1111,192 +1076,221 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               },
                             ),
                             const SizedBox(height: 14),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    s.tr(
-                                      'Posisi Menubar Bawah',
-                                      'Bottom Menu Bar Position',
-                                    ),
-                                    style: itemTitleStyle,
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary.withValues(
-                                      alpha: isDark ? 0.22 : 0.10,
-                                    ),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    '${navBarOffset.round()} dp',
-                                    key: const Key(
-                                      'settings_navbar_offset_badge',
-                                    ),
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: isDark
-                                          ? AppColors.primaryLight
-                                          : AppColors.primary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              s.tr(
-                                'Tarik menubar bebas dari mentok bawah (0 dp) hingga tinggi sesuai layar HP Anda. Posisi terkunci otomatis agar aman bagi gestur layar penuh.',
-                                'Drag the menu bar freely from the bottom edge (0 dp) upward to fit your screen. It locks automatically to stay safe with full-screen gestures.',
-                              ),
-                              style: itemSubtitleStyle,
-                            ),
-                            const SizedBox(height: 6),
-                            SliderTheme(
-                              data: SliderTheme.of(context).copyWith(
-                                trackHeight: 4,
-                                thumbShape: const RoundSliderThumbShape(
-                                  enabledThumbRadius: 8,
-                                ),
-                                overlayShape: const RoundSliderOverlayShape(
-                                  overlayRadius: 16,
-                                ),
-                              ),
-                              child: Slider(
-                                key: const Key(
-                                  'settings_navbar_offset_slider',
-                                ),
-                                value: navBarOffset.clamp(
-                                  NavBarBottomOffsetNotifier.minOffset,
-                                  NavBarBottomOffsetNotifier.maxOffset,
-                                ),
-                                min: NavBarBottomOffsetNotifier.minOffset,
-                                max: NavBarBottomOffsetNotifier.maxOffset,
-                                activeColor: isDark
-                                    ? AppColors.primaryLight
-                                    : AppColors.primary,
-                                onChanged: (v) => ref
-                                    .read(navBarBottomOffsetProvider.notifier)
-                                    .setPreviewOffset(v),
-                                onChangeEnd: (v) => ref
-                                    .read(navBarBottomOffsetProvider.notifier)
-                                    .commitOffset(v),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    key: const Key(
-                                      'settings_navbar_reposition_btn',
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: isRepositioningNavBar
-                                          ? Colors.white
-                                          : (isDark
-                                              ? AppColors.primaryLight
-                                              : AppColors.primary),
-                                      backgroundColor: isRepositioningNavBar
-                                          ? AppColors.primary
-                                          : null,
-                                      side: BorderSide(
-                                        color: isDark
-                                            ? AppColors.primaryLight
-                                                .withValues(alpha: 0.55)
-                                            : AppColors.primary
-                                                .withValues(alpha: 0.45),
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 10,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(12),
-                                      ),
-                                    ),
-                                    icon: Icon(
-                                      isRepositioningNavBar
-                                          ? Icons.check_rounded
-                                          : Icons.swap_vert_rounded,
-                                      size: 18,
-                                    ),
-                                    label: Text(
-                                      isRepositioningNavBar
-                                          ? s.tr(
-                                              'Kunci Posisi',
-                                              'Lock Position',
-                                            )
-                                          : s.tr(
-                                              'Geser Atas-Bawah',
-                                              'Drag Up / Down',
+                            // Consumer kecil agar geser slider/posisi menubar HANYA me-rebuild
+                            // bagian kontrol posisi ini (0 rebuild seluruh halaman Pengaturan!)
+                            Consumer(
+                              builder: (navCtx, navRef, _) {
+                                final navBarOffset =
+                                    navRef.watch(navBarBottomOffsetProvider);
+                                final isRepositioningNavBar =
+                                    navRef.watch(navBarRepositionModeProvider);
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            s.tr(
+                                              'Posisi Menubar Bawah',
+                                              'Bottom Menu Bar Position',
                                             ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
+                                            style: itemTitleStyle,
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.primary.withValues(
+                                              alpha: isDark ? 0.22 : 0.10,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            '${navBarOffset.round()} dp',
+                                            key: const Key(
+                                              'settings_navbar_offset_badge',
+                                            ),
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: isDark
+                                                  ? AppColors.primaryLight
+                                                  : AppColors.primary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      s.tr(
+                                        'Tarik menubar bebas dari mentok bawah (0 dp) hingga tinggi sesuai layar HP Anda. Posisi terkunci otomatis agar aman bagi gestur layar penuh.',
+                                        'Drag the menu bar freely from the bottom edge (0 dp) upward to fit your screen. It locks automatically to stay safe with full-screen gestures.',
+                                      ),
+                                      style: itemSubtitleStyle,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    SliderTheme(
+                                      data: SliderTheme.of(navCtx).copyWith(
+                                        trackHeight: 4,
+                                        thumbShape: const RoundSliderThumbShape(
+                                          enabledThumbRadius: 8,
+                                        ),
+                                        overlayShape:
+                                            const RoundSliderOverlayShape(
+                                          overlayRadius: 16,
+                                        ),
+                                      ),
+                                      child: Slider(
+                                        key: const Key(
+                                          'settings_navbar_offset_slider',
+                                        ),
+                                        value: navBarOffset.clamp(
+                                          NavBarBottomOffsetNotifier.minOffset,
+                                          NavBarBottomOffsetNotifier.maxOffset,
+                                        ),
+                                        min:
+                                            NavBarBottomOffsetNotifier.minOffset,
+                                        max:
+                                            NavBarBottomOffsetNotifier.maxOffset,
+                                        activeColor: isDark
+                                            ? AppColors.primaryLight
+                                            : AppColors.primary,
+                                        onChanged: (v) => navRef
+                                            .read(navBarBottomOffsetProvider
+                                                .notifier)
+                                            .setPreviewOffset(v),
+                                        onChangeEnd: (v) => navRef
+                                            .read(navBarBottomOffsetProvider
+                                                .notifier)
+                                            .commitOffset(v),
                                       ),
                                     ),
-                                    onPressed: () {
-                                      if (isRepositioningNavBar) {
-                                        ref
-                                            .read(
-                                              navBarBottomOffsetProvider
-                                                  .notifier,
-                                            )
-                                            .commitOffset(navBarOffset);
-                                        ref
-                                            .read(
-                                              navBarRepositionModeProvider
-                                                  .notifier,
-                                            )
-                                            .state = false;
-                                      } else {
-                                        ref
-                                            .read(
-                                              navBarRepositionModeProvider
-                                                  .notifier,
-                                            )
-                                            .state = true;
-                                      }
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                TextButton(
-                                  key: const Key('settings_navbar_reset_btn'),
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 10,
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            key: const Key(
+                                              'settings_navbar_reposition_btn',
+                                            ),
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor:
+                                                  isRepositioningNavBar
+                                                      ? Colors.white
+                                                      : (isDark
+                                                          ? AppColors
+                                                              .primaryLight
+                                                          : AppColors.primary),
+                                              backgroundColor:
+                                                  isRepositioningNavBar
+                                                      ? AppColors.primary
+                                                      : null,
+                                              side: BorderSide(
+                                                color: isDark
+                                                    ? AppColors.primaryLight
+                                                        .withValues(alpha: 0.55)
+                                                    : AppColors.primary
+                                                        .withValues(
+                                                            alpha: 0.45),
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 12,
+                                                vertical: 10,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                            ),
+                                            icon: Icon(
+                                              isRepositioningNavBar
+                                                  ? Icons.check_rounded
+                                                  : Icons.swap_vert_rounded,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              isRepositioningNavBar
+                                                  ? s.tr(
+                                                      'Kunci Posisi',
+                                                      'Lock Position',
+                                                    )
+                                                  : s.tr(
+                                                      'Geser Atas-Bawah',
+                                                      'Drag Up / Down',
+                                                    ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            onPressed: () {
+                                              if (isRepositioningNavBar) {
+                                                navRef
+                                                    .read(
+                                                      navBarBottomOffsetProvider
+                                                          .notifier,
+                                                    )
+                                                    .commitOffset(navBarOffset);
+                                                navRef
+                                                    .read(
+                                                      navBarRepositionModeProvider
+                                                          .notifier,
+                                                    )
+                                                    .state = false;
+                                              } else {
+                                                navRef
+                                                    .read(
+                                                      navBarRepositionModeProvider
+                                                          .notifier,
+                                                    )
+                                                    .state = true;
+                                              }
+                                            },
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        TextButton(
+                                          key: const Key(
+                                              'settings_navbar_reset_btn'),
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 10,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                          ),
+                                          onPressed: () => navRef
+                                              .read(
+                                                navBarBottomOffsetProvider
+                                                    .notifier,
+                                              )
+                                              .resetDefault(),
+                                          child: Text(
+                                            s.tr('Reset', 'Reset'),
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: itemSubtitleStyle.color,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  onPressed: () => ref
-                                      .read(
-                                        navBarBottomOffsetProvider.notifier,
-                                      )
-                                      .resetDefault(),
-                                  child: Text(
-                                    s.tr('Reset', 'Reset'),
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: itemSubtitleStyle.color,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                                  ],
+                                );
+                              },
                             ),
                           ],
                         ),
@@ -1418,11 +1412,60 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
+            ),
           ),
-          const SizedBox(height: 22),
-          sectionWrap(const DaysheetCopyrightFooter(showSubtitle: true)),
-        ],
-      ),
+      (ctx) => Padding(
+            padding: const EdgeInsets.only(top: 22),
+            child: sectionWrap(
+              const DaysheetCopyrightFooter(showSubtitle: true),
+            ),
+          ),
+    ];
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Column(
+        children: [
+          // Judul halaman Pengaturan FIXED di atas (seragam Android & iOS)
+          SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1000),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 10),
+                    child: Text(
+                      s.tr('Pengaturan', 'Settings'),
+                      textAlign: TextAlign.left,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              controller: _scrollCtrl,
+              key: const PageStorageKey<String>('settings_list_scroll'),
+              physics: AppPlatform.scrollPhysics(context),
+              cacheExtent: 650,
+              padding: EdgeInsets.only(
+                top: 4,
+                bottom: ResponsiveLayout.isTabletOrLarger(context)
+                    ? 32
+                    : MediaQuery.paddingOf(context).bottom + 14,
+              ),
+              itemCount: settingsSections.length,
+              itemBuilder: (itemCtx, idx) => settingsSections[idx](itemCtx),
+            ),
           ),
         ],
       ),
@@ -2928,14 +2971,12 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                   expand: false,
                   initialChildSize: 0.9,
                   maxChildSize: 0.96,
-                  builder: (ctx, scrollCtrl) => Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      18,
-                      12,
-                      18,
-                      MediaQuery.viewInsetsOf(ctx).bottom + 18,
-                    ),
-                    child: Form(
+                  builder: (ctx, scrollCtrl) => KeyboardInsetPadding(
+                    horizontal: 18,
+                    top: 12,
+                    extraBottom: 18,
+                    child: RepaintBoundary(
+                      child: Form(
                       key: formKey,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3485,6 +3526,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                       ],
                     ),
                   ),
+                ),
                 ),
                 ),
               );

@@ -10,6 +10,7 @@ import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/fimo_app_tour.dart';
 import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
+import '../../core/widgets/keyboard_inset_padding.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../core/widgets/unsaved_changes_guard.dart';
 import '../../data/models/finance_models.dart';
@@ -26,6 +27,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
   // ValueNotifier agar perubahan visibilitas pil bulan saat scroll HANYA me-rebuild
   // tombol pil di AppBar (0 rebuild daftar kartu Anggaran -> scroll mulus tanpa patah!)
   final ValueNotifier<bool> _showHeaderMonthPill = ValueNotifier<bool>(false);
+  BudgetPeriodSummary? _cachedSummary;
 
   @override
   void dispose() {
@@ -156,98 +158,101 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
     required BudgetPeriodSelection period,
     required AsyncValue<BudgetPeriodSummary> budgetAsync,
   }) {
+    final latestSummary = budgetAsync.valueOrNull;
+    if (latestSummary != null) _cachedSummary = latestSummary;
+    final effectiveSummary = latestSummary ?? _cachedSummary;
+
     final items = <Widget Function(BuildContext)>[
-      (ctx) => Card(
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Bulan Sebelumnya',
-                    icon: const Icon(Icons.chevron_left_rounded),
-                    onPressed: () {
-                      final prev = DateTime(period.year, period.month - 1);
-                      ref.read(budgetPeriodSelectionProvider.notifier).state =
-                          period.copyWith(
-                        periodType: 'monthly',
-                        year: prev.year,
-                        month: prev.month,
-                      );
-                    },
-                  ),
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => _pickMonthYear(ctx, ref, period),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 10, horizontal: 12),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border.all(color: theme.dividerColor),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.calendar_month_rounded,
-                              size: 16,
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                Formatters.monthYear(
-                                  period.year,
-                                  period.month,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
+      (ctx) => RepaintBoundary(
+            child: Card(
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Bulan Sebelumnya',
+                      icon: const Icon(Icons.chevron_left_rounded),
+                      onPressed: () {
+                        final prev = DateTime(period.year, period.month - 1);
+                        ref.read(budgetPeriodSelectionProvider.notifier).state =
+                            period.copyWith(
+                          periodType: 'monthly',
+                          year: prev.year,
+                          month: prev.month,
+                        );
+                      },
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => _pickMonthYear(ctx, ref, period),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 10, horizontal: 12),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            border: Border.all(color: theme.dividerColor),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.calendar_month_rounded,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  Formatters.monthYear(
+                                    period.year,
+                                    period.month,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Bulan Berikutnya',
-                    icon: const Icon(Icons.chevron_right_rounded),
-                    onPressed: () {
-                      final next = DateTime(period.year, period.month + 1);
-                      ref.read(budgetPeriodSelectionProvider.notifier).state =
-                          period.copyWith(
-                        periodType: 'monthly',
-                        year: next.year,
-                        month: next.month,
-                      );
-                    },
-                  ),
-                ],
+                    IconButton(
+                      tooltip: 'Bulan Berikutnya',
+                      icon: const Icon(Icons.chevron_right_rounded),
+                      onPressed: () {
+                        final next = DateTime(period.year, period.month + 1);
+                        ref.read(budgetPeriodSelectionProvider.notifier).state =
+                            period.copyWith(
+                          periodType: 'monthly',
+                          year: next.year,
+                          month: next.month,
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-      ...budgetAsync.when<List<Widget Function(BuildContext)>>(
-        data: (summary) => _buildBudgetItems(ref, summary),
-        loading: () => [
-          (_) => const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: FimoLogoLoader(width: 84),
-                ),
+      if (effectiveSummary != null)
+        ..._buildBudgetItems(ref, effectiveSummary)
+      else if (budgetAsync.hasError)
+        (_) => Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Text('Error: ${budgetAsync.error}'),
+            )
+      else
+        (_) => const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: FimoLogoLoader(width: 84),
               ),
-        ],
-        error: (e, _) => [
-          (_) => Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: Text('Error: $e'),
-              ),
-        ],
-      ),
+            ),
     ];
 
     return ListView.builder(
@@ -263,9 +268,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
             : MediaQuery.paddingOf(context).bottom + 14,
       ),
       itemCount: items.length,
-      itemBuilder: (ctx, idx) => Builder(
-        key: ValueKey('budget_${theme.brightness.name}_$idx'),
-        builder: (itemCtx) => ResponsiveSliverItem(
+      itemBuilder: (itemCtx, idx) => RepaintBoundary(
+        child: ResponsiveSliverItem(
           child: items[idx](itemCtx),
         ),
       ),
@@ -1054,14 +1058,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
             strings: ref.read(appStringsProvider),
             isEdit: editingItem != null,
             onSave: saveQuickBudget,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                4,
-                20,
-                MediaQuery.viewInsetsOf(ctx).bottom + 20,
-              ),
-            child: SingleChildScrollView(
+            child: KeyboardInsetPadding(
+              horizontal: 20,
+              top: 4,
+              extraBottom: 20,
+              child: RepaintBoundary(
+                child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1228,6 +1230,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                   ),
                 ],
               ),
+            ),
             ),
             ),
           );
@@ -1421,14 +1424,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
               expand: false,
               initialChildSize: 0.82,
               maxChildSize: 0.95,
-              builder: (ctx, scrollCtrl) => Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  14,
-                  16,
-                  MediaQuery.viewInsetsOf(ctx).bottom + 16,
-                ),
-                child: Column(
+              builder: (ctx, scrollCtrl) => KeyboardInsetPadding(
+                horizontal: 16,
+                top: 14,
+                extraBottom: 16,
+                child: RepaintBoundary(
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
@@ -1577,6 +1578,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                   ),
                 ],
               ),
+            ),
             ),
             ),
           );

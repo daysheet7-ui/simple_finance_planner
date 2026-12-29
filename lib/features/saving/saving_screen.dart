@@ -9,6 +9,7 @@ import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/fimo_app_tour.dart';
 import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
+import '../../core/widgets/keyboard_inset_padding.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
 import '../../core/widgets/unsaved_changes_guard.dart';
@@ -959,11 +960,9 @@ class SavingScreen extends ConsumerWidget {
             strings: ref.read(appStringsProvider),
             isEdit: existing != null,
             onSave: saveEntry,
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
-              ),
-              child: SingleChildScrollView(
+            child: KeyboardInsetPadding(
+              child: RepaintBoundary(
+                child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                 child: Form(
                   key: formKey,
@@ -1118,6 +1117,7 @@ class SavingScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+            ),
             ),
             ),
           );
@@ -1282,14 +1282,12 @@ class SavingScreen extends ConsumerWidget {
               expand: false,
               initialChildSize: 0.8,
               maxChildSize: 0.95,
-              builder: (ctx, scrollCtrl) => Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  14,
-                  20,
-                  MediaQuery.viewInsetsOf(ctx).bottom + 20,
-                ),
-                child: Column(
+              builder: (ctx, scrollCtrl) => KeyboardInsetPadding(
+                horizontal: 20,
+                top: 14,
+                extraBottom: 20,
+                child: RepaintBoundary(
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
@@ -1682,6 +1680,7 @@ class SavingScreen extends ConsumerWidget {
               ),
             ),
             ),
+            ),
           );
         },
       ),
@@ -1806,11 +1805,9 @@ class SavingScreen extends ConsumerWidget {
             strings: ref.read(appStringsProvider),
             isEdit: false,
             onSave: saveTransfer,
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
-              ),
-              child: SingleChildScrollView(
+            child: KeyboardInsetPadding(
+              child: RepaintBoundary(
+                child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                 child: Form(
                   key: formKey,
@@ -2050,6 +2047,7 @@ class SavingScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+            ),
             ),
             ),
           );

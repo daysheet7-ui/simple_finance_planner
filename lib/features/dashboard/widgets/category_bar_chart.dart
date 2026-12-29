@@ -34,9 +34,10 @@ class CategoryRankingBarChart extends StatelessWidget {
     final maxAmount =
         topItems.isEmpty ? 1.0 : topItems.first.amount.toDouble();
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return RepaintBoundary(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -320,6 +321,7 @@ class CategoryRankingBarChart extends StatelessWidget {
             ],
           ],
         ),
+      ),
       ),
     );
   }

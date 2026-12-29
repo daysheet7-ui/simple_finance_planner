@@ -36,7 +36,10 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
-  String _selectedAccountTab = 'Semua';
+  // ValueNotifier lokal agar ganti tab kartu (Semua/Debit/Tabungan/E-Wallet/Tunai)
+  // HANYA me-rebuild kartu Dompet (0 rebuild grafik, KPI, tabel & aktivitas Beranda!)
+  final ValueNotifier<String> _selectedAccountTab =
+      ValueNotifier<String>('Semua');
   final _recentActivitiesScrollCtrl = ScrollController();
   DashboardSummary? _cachedSummary;
   List<PaymentMethodBalanceSummary>? _cachedBalances;
@@ -44,6 +47,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   void dispose() {
+    _selectedAccountTab.dispose();
     _recentActivitiesScrollCtrl.dispose();
     super.dispose();
   }
@@ -82,12 +86,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final activeBrightness = Theme.of(context).brightness;
     final filter = ref.watch(dashboardFilterProvider);
     final summaryAsync = ref.watch(dashboardSummaryProvider);
     final balancesAsync = ref.watch(paymentMethodBalancesProvider);
     final savingsInfoAsync = ref.watch(realtimeSavingsByMethodProvider);
-    final hideBalances = ref.watch(hideBalancesProvider);
     final pinnedIds = ref.watch(pinnedHomeAccountIdsProvider);
     final userProfile = ref.watch(userProfileProvider);
     final isPro = ref.watch(isProPlanProvider);
@@ -114,47 +116,50 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final balances = effectiveBalances ?? const <PaymentMethodBalanceSummary>[];
 
     final dashboardItems = <Widget Function(BuildContext)>[
-      (ctx) => Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: effectiveBalances != null
-                ? _buildRekeningDeckCard(
-                    ctx,
-                    balances: effectiveBalances,
-                    pinnedIds: pinnedIds,
-                    hideBalances: hideBalances,
-                  )
-                : balancesAsync.when(
-                    data: (list) => _buildRekeningDeckCard(
+      (ctx) => RepaintBoundary(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: effectiveBalances != null
+                  ? _buildRekeningDeckCard(
                       ctx,
-                      balances: list,
+                      balances: effectiveBalances,
                       pinnedIds: pinnedIds,
-                      hideBalances: hideBalances,
-                    ),
-                    loading: () => Container(
-                      height: 240,
-                      decoration: BoxDecoration(
-                        color: Theme.of(ctx).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(24),
+                    )
+                  : balancesAsync.when(
+                      data: (list) => _buildRekeningDeckCard(
+                        ctx,
+                        balances: list,
+                        pinnedIds: pinnedIds,
                       ),
-                      child: const Center(child: FimoLogoLoader(width: 84)),
+                      loading: () => Container(
+                        height: 240,
+                        decoration: BoxDecoration(
+                          color: Theme.of(ctx).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: const Center(child: FimoLogoLoader(width: 84)),
+                      ),
+                      error: (e, _) => _ErrorBox(message: '$e'),
                     ),
-                    error: (e, _) => _ErrorBox(message: '$e'),
-                  ),
-          ),
-      (ctx) => Padding(
-            padding: const EdgeInsets.only(top: 18),
-            child: _buildVeloraQuickActions(
-              ctx,
-              balances: balances,
-              hideBalances: hideBalances,
             ),
           ),
-      (ctx) => Padding(
-            padding: const EdgeInsets.only(top: 18),
-            child: _buildCompactPeriodBar(
-              ctx,
-              filter,
-              activeCatFilterCount: activeCatFilterCount,
+      (ctx) => RepaintBoundary(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 18),
+              child: _buildVeloraQuickActions(
+                ctx,
+                balances: balances,
+              ),
+            ),
+          ),
+      (ctx) => RepaintBoundary(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 18),
+              child: _buildCompactPeriodBar(
+                ctx,
+                filter,
+                activeCatFilterCount: activeCatFilterCount,
+              ),
             ),
           ),
       if (effectiveSummary != null) ...[
@@ -266,11 +271,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
               ),
         ],
-        (ctx) => Padding(
-              padding: const EdgeInsets.only(top: 14),
-              child: _buildRecentActivitiesCard(
-                ctx,
-                effectiveSummary.recentActivities,
+        (ctx) => RepaintBoundary(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: _buildRecentActivitiesCard(
+                  ctx,
+                  effectiveSummary.recentActivities,
+                ),
               ),
             ),
         (_) => const Padding(
@@ -322,11 +329,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     isWide ? 24 : MediaQuery.paddingOf(context).bottom + 12,
                   ),
                   itemCount: dashboardItems.length,
-                  itemBuilder: (ctx, idx) => Builder(
-                    key: ValueKey('dash_${activeBrightness.name}_$idx'),
-                    builder: (itemCtx) => ResponsiveSliverItem(
-                      child: dashboardItems[idx](itemCtx),
-                    ),
+                  itemBuilder: (itemCtx, idx) => ResponsiveSliverItem(
+                    child: dashboardItems[idx](itemCtx),
                   ),
                 ),
               ),
@@ -466,7 +470,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildVeloraQuickActions(
     BuildContext context, {
     required List<PaymentMethodBalanceSummary> balances,
-    required bool hideBalances,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final s = ref.watch(appStringsProvider);
@@ -648,7 +651,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     BuildContext context, {
     required List<PaymentMethodBalanceSummary> balances,
     required Set<int>? pinnedIds,
-    required bool hideBalances,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accentColor = isDark ? AppColors.primaryLight : AppColors.primary;
@@ -658,298 +660,318 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ? balances
         : balances.where((b) => pinnedIds.contains(b.paymentMethod.id)).toList();
 
-    final visibleList = _selectedAccountTab == 'Semua'
-        ? pinnedList
-        : pinnedList
-            .where((b) =>
-                b.paymentMethod.cardType.toLowerCase() ==
-                _selectedAccountTab.toLowerCase())
-            .toList();
+    return Consumer(
+      builder: (context, deckRef, _) {
+        final hideBalances = deckRef.watch(hideBalancesProvider);
+        return ValueListenableBuilder<String>(
+          valueListenable: _selectedAccountTab,
+          builder: (context, selectedAccountTab, _) {
+            final visibleList = selectedAccountTab == 'Semua'
+                ? pinnedList
+                : pinnedList
+                    .where((b) =>
+                        b.paymentMethod.cardType.toLowerCase() ==
+                        selectedAccountTab.toLowerCase())
+                    .toList();
 
-    return Container(
-      key: FimoTourKeys.walletDeck,
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-        ),
-        boxShadow: AppColors.floatingCardShadow(context),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 15, 14, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        s.tr('Dompet', 'Wallets'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                    ),
-                    InkWell(
-                      onTap: () => ref
-                          .read(hideBalancesProvider.notifier)
-                          .state = !hideBalances,
-                      borderRadius: BorderRadius.circular(10),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 4,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              s.tr('Saldo', 'Balance'),
-                              style: TextStyle(
-                                color: accentColor,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              hideBalances
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              color: accentColor,
-                              size: 16,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    InkWell(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const HomeAccountsConfigScreen(),
-                        ),
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              s.tr('Atur', 'Manage'),
-                              style: TextStyle(
-                                color: accentColor,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.tune_rounded,
-                              color: accentColor,
-                              size: 16,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+            return Container(
+              key: FimoTourKeys.walletDeck,
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.darkSurface : Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
                 ),
-                const SizedBox(height: 10),
-
-                // Pill Filter Kategori Kartu (tenang tanpa kedip/splash saat ditekan)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: _accountTabs.map((tab) {
-                      final active = _selectedAccountTab == tab.$1;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            if (_selectedAccountTab != tab.$1) {
-                              setState(() => _selectedAccountTab = tab.$1);
-                            }
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 13, vertical: 6),
-                            decoration: BoxDecoration(
-                              gradient: active
-                                  ? AppColors.brandGradient(context)
-                                  : null,
-                              color: active
-                                  ? null
-                                  : (isDark
-                                      ? AppColors.darkSurfaceElevated
-                                      : AppColors.skyTint),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              tab.$1 == 'Semua'
-                                  ? s.tr('Semua', 'All')
-                                  : (tab.$1 == 'Debit'
-                                      ? s.tr('Debit', 'Debit')
-                                      : (tab.$1 == 'Tabungan'
-                                          ? s.tr('Tabungan', 'Savings')
-                                          : (tab.$1 == 'E-Wallet'
-                                              ? s.tr('Dompet Digital', 'E-Wallet')
-                                              : s.tr('Tunai', 'Cash')))),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: active
-                                    ? Colors.white
-                                    : Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                if (visibleList.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? AppColors.darkSurfaceElevated
-                          : AppColors.skySoftCard,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Center(
-                      child: Text(
-                        _selectedAccountTab == 'Semua'
-                            ? s.tr(
-                                'Belum ada dompet keuangan aktif. Tambahkan di Pengaturan.',
-                                'No active wallets yet. Add one in Settings.',
-                              )
-                            : s.tr(
-                                'Tidak ada dompet bertipe $_selectedAccountTab.',
-                                'No ${CardStyleCatalog.localizedCardType(_selectedAccountTab, isEn: true)} wallets found.',
-                              ),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  )
-                else ...[
-                  StackedBankCardDeck(
-                    key: ValueKey('${_selectedAccountTab}_${s.isEn}'),
-                    balances: visibleList,
-                    hideBalances: hideBalances,
-                    onCardTap: (b) => _showPaymentBalanceDetail(context, b),
-                  ),
-                  if (visibleList.length > 1) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                boxShadow: AppColors.floatingCardShadow(context),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 15, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(
-                          Icons.swap_vert_rounded,
-                          size: 13,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                s.tr('Dompet', 'Wallets'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => deckRef
+                                  .read(hideBalancesProvider.notifier)
+                                  .state = !hideBalances,
+                              borderRadius: BorderRadius.circular(10),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 4,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      s.tr('Saldo', 'Balance'),
+                                      style: TextStyle(
+                                        color: accentColor,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      hideBalances
+                                          ? Icons.visibility_off_outlined
+                                          : Icons.visibility_outlined,
+                                      color: accentColor,
+                                      size: 16,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            InkWell(
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const HomeAccountsConfigScreen(),
+                                ),
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 4),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      s.tr('Atur', 'Manage'),
+                                      style: TextStyle(
+                                        color: accentColor,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.tune_rounded,
+                                      color: accentColor,
+                                      size: 16,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            s.tr(
-                              'Geser kartu ke atas / bawah untuk ganti kartu',
-                              'Swipe card up / down to switch wallet',
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color:
-                                  Theme.of(context).colorScheme.onSurfaceVariant,
-                            ),
+                        const SizedBox(height: 10),
+
+                        // Pill Filter Kategori Kartu (tenang tanpa kedip/splash saat ditekan)
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: _accountTabs.map((tab) {
+                              final active = selectedAccountTab == tab.$1;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    if (_selectedAccountTab.value != tab.$1) {
+                                      _selectedAccountTab.value = tab.$1;
+                                    }
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 13, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      gradient: active
+                                          ? AppColors.brandGradient(context)
+                                          : null,
+                                      color: active
+                                          ? null
+                                          : (isDark
+                                              ? AppColors.darkSurfaceElevated
+                                              : AppColors.skyTint),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      tab.$1 == 'Semua'
+                                          ? s.tr('Semua', 'All')
+                                          : (tab.$1 == 'Debit'
+                                              ? s.tr('Debit', 'Debit')
+                                              : (tab.$1 == 'Tabungan'
+                                                  ? s.tr('Tabungan', 'Savings')
+                                                  : (tab.$1 == 'E-Wallet'
+                                                      ? s.tr('Dompet Digital',
+                                                          'E-Wallet')
+                                                      : s.tr('Tunai', 'Cash')))),
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: active
+                                            ? Colors.white
+                                            : Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
                           ),
                         ),
+                        const SizedBox(height: 14),
+
+                        if (visibleList.isEmpty)
+                          Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkSurfaceElevated
+                                  : AppColors.skySoftCard,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Center(
+                              child: Text(
+                                selectedAccountTab == 'Semua'
+                                    ? s.tr(
+                                        'Belum ada dompet keuangan aktif. Tambahkan di Pengaturan.',
+                                        'No active wallets yet. Add one in Settings.',
+                                      )
+                                    : s.tr(
+                                        'Tidak ada dompet bertipe $selectedAccountTab.',
+                                        'No ${CardStyleCatalog.localizedCardType(selectedAccountTab, isEn: true)} wallets found.',
+                                      ),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          )
+                        else ...[
+                          StackedBankCardDeck(
+                            key: ValueKey('${selectedAccountTab}_${s.isEn}'),
+                            balances: visibleList,
+                            hideBalances: hideBalances,
+                            onCardTap: (b) =>
+                                _showPaymentBalanceDetail(context, b),
+                          ),
+                          if (visibleList.length > 1) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.swap_vert_rounded,
+                                  size: 13,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    s.tr(
+                                      'Geser kartu ke atas / bawah untuk ganti kartu',
+                                      'Swipe card up / down to switch wallet',
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
                       ],
                     ),
-                  ],
-                ],
-              ],
-            ),
-          ),
+                  ),
 
-          // Footer Strip Soft Lavender -> Lihat Semua Kartu
-          Material(
-            color: isDark ? AppColors.darkSurfaceElevated : AppColors.skyTint,
-            borderRadius: const BorderRadius.vertical(
-              bottom: Radius.circular(23),
-            ),
-            child: InkWell(
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(23),
-              ),
-              onTap: () =>
-                  _showAllCardsGallerySheet(context, balances, hideBalances),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        gradient: AppColors.brandGradient(context),
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: const Icon(
-                        Icons.style_rounded,
-                        size: 15,
-                        color: Colors.white,
-                      ),
+                  // Footer Strip Soft Lavender -> Lihat Semua Kartu
+                  Material(
+                    color: isDark
+                        ? AppColors.darkSurfaceElevated
+                        : AppColors.skyTint,
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(23),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        s.tr(
-                          'Lihat semua dompet',
-                          'View all wallets',
+                    child: InkWell(
+                      borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(23),
+                      ),
+                      onTap: () => _showAllCardsGallerySheet(
+                          context, balances, hideBalances),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                gradient: AppColors.brandGradient(context),
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: const Icon(
+                                Icons.style_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                s.tr(
+                                  'Lihat semua dompet',
+                                  'View all wallets',
+                                ),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                  color: accentColor,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 18,
+                              color: accentColor,
+                            ),
+                          ],
                         ),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: accentColor,
-                        ),
                       ),
                     ),
-                    Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 18,
-                      color: accentColor,
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ),
-          ),
-        ],
-      ),
+            );
+          },
+        );
+      },
     );
   }
 

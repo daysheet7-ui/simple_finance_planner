@@ -407,6 +407,8 @@ class PaymentBankCard extends StatelessWidget {
                 )
               else
                 CustomPaint(
+                  isComplex: true,
+                  willChange: false,
                   painter: _BankCardArtworkPainter(
                     preset: preset,
                     cornerRadius: 22,
