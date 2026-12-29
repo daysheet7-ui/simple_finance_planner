@@ -1,13 +1,11 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5052,
-  "latest_sub_version": "0023",
-  "release_date": "2026-12-26",
+  "latest_build_number": 5053,
+  "latest_sub_version": "0024",
+  "release_date": "2026-12-29",
   "force_update": false,
   "changelog": [
-    "Optimasi animasi modal dropdown agar buka/tutup jauh lebih mulus tanpa patah-patah (sigma blur statis & terpisah)",
-    "Perbaikan suhu HP lebih adem & hemat baterai: hapus kunci paksa refresh rate permanen, nonaktifkan overdraw layer privasi saat aktif, hentikan timer banner saat di tab lain/background, dan aktifkan TickerMode per tab",
-    "Scroll lebih halus di Aktivitas (lazy swipe controller & RepaintBoundary), Anggaran (ValueNotifier pil bulan), Beranda (hapus IntrinsicHeight 2-pass), serta Pengaturan"
+    "Ganti foto profil kini jauh lebih praktis: ketuk langsung lingkaran foto di Edit Profil & Avatar untuk membuka galeri HP (ala WhatsApp) tanpa harus membidik ikon kamera"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

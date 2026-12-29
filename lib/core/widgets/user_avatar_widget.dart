@@ -1,6 +1,9 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../providers/app_providers.dart';
 import '../theme/app_theme.dart';
@@ -434,17 +437,37 @@ Future<void> showEditProfileSheet(
             );
             return;
           }
+          if (pickingPhoto) return;
           setSheetState(() => pickingPhoto = true);
           try {
-            final picked = await FilePicker.platform.pickFiles(
-              type: FileType.image,
-              withData: true,
-            );
-            if (picked != null && picked.files.isNotEmpty) {
+            String? sourcePath;
+            final bytes = await (() async {
+              if (!kIsWeb &&
+                  (defaultTargetPlatform == TargetPlatform.android ||
+                      defaultTargetPlatform == TargetPlatform.iOS)) {
+                final xFile = await ImagePicker().pickImage(
+                  source: ImageSource.gallery,
+                  maxWidth: 1024,
+                  imageQuality: 88,
+                );
+                if (xFile == null) return null;
+                sourcePath = xFile.path;
+                return xFile.readAsBytes();
+              }
+              final picked = await FilePicker.platform.pickFiles(
+                type: FileType.image,
+                withData: true,
+              );
+              if (picked == null || picked.files.isEmpty) return null;
               final f = picked.files.first;
+              sourcePath = kIsWeb ? null : f.path;
+              return f.bytes;
+            })();
+
+            if (sourcePath != null || (bytes != null && bytes.isNotEmpty)) {
               final saved = await img_helper.persistCustomCardImage(
-                sourcePath: f.path,
-                bytes: f.bytes,
+                sourcePath: sourcePath,
+                bytes: bytes,
               );
               if (saved != null) {
                 draftAvatarPath = saved;
@@ -480,44 +503,68 @@ Future<void> showEditProfileSheet(
                 ),
                 const SizedBox(height: 14),
                 Center(
-                  child: Stack(
-                    alignment: Alignment.bottomRight,
-                    children: [
-                      UserAvatarWidget(
-                        profile: previewProfile,
-                        size: 84,
-                        borderWidth: 2.5,
-                        borderColor: AppColors.primary.withValues(alpha: 0.45),
-                      ),
-                      Material(
-                        color: isPro ? AppColors.primary : const Color(0xFFD97706),
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          key: const Key('profile_camera_upload_btn'),
-                          customBorder: const CircleBorder(),
-                          onTap: pickingPhoto ? null : pickFromGallery,
-                          child: Padding(
-                            padding: const EdgeInsets.all(7),
-                            child: pickingPhoto
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
+                  child: Tooltip(
+                    message: s.tr(
+                      'Ketuk foto untuk ganti dari galeri HP',
+                      'Tap photo to change from gallery',
+                    ),
+                    child: GestureDetector(
+                      key: const Key('profile_avatar_tap_target'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: pickingPhoto ? null : pickFromGallery,
+                      child: Stack(
+                        alignment: Alignment.bottomRight,
+                        children: [
+                          Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              UserAvatarWidget(
+                                profile: previewProfile,
+                                size: 88,
+                                borderWidth: 2.5,
+                                borderColor:
+                                    AppColors.primary.withValues(alpha: 0.45),
+                              ),
+                              if (pickingPhoto)
+                                Container(
+                                  width: 88,
+                                  height: 88,
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.38),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const SizedBox(
+                                    width: 24,
+                                    height: 24,
                                     child: CircularProgressIndicator(
-                                      strokeWidth: 2,
+                                      strokeWidth: 2.4,
                                       color: Colors.white,
                                     ),
-                                  )
-                                : Icon(
-                                    isPro
-                                        ? Icons.camera_alt_rounded
-                                        : Icons.lock_rounded,
-                                    size: 16,
-                                    color: Colors.white,
                                   ),
+                                ),
+                            ],
                           ),
-                        ),
+                          Material(
+                            key: const Key('profile_camera_upload_btn'),
+                            color: isPro
+                                ? AppColors.primary
+                                : const Color(0xFFD97706),
+                            shape: const CircleBorder(),
+                            child: Padding(
+                              padding: const EdgeInsets.all(7),
+                              child: Icon(
+                                isPro
+                                    ? Icons.camera_alt_rounded
+                                    : Icons.lock_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 14),
