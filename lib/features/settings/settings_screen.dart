@@ -35,6 +35,7 @@ import '../../providers/custom_card_designs_provider.dart';
 import '../../services/backup_service.dart';
 import '../../services/device_tracker_service.dart';
 import '../../services/export_service.dart';
+import '../../services/privacy_shield_guard.dart';
 import '../../services/update_service.dart';
 import '../ads/promo_banner_carousel.dart';
 import '../statement/bank_statement_screen.dart';
@@ -2701,7 +2702,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                 setSheetState(() => pickingGallery = true);
                 try {
                   String? sourcePath;
-                  var bytes = await (() async {
+                  var bytes = await PrivacyShieldGuard.runWithoutShield(() async {
                     if (!kIsWeb &&
                         (defaultTargetPlatform == TargetPlatform.android ||
                             defaultTargetPlatform == TargetPlatform.iOS)) {
@@ -2723,7 +2724,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                       sourcePath = kIsWeb ? null : f.path;
                       return f.bytes;
                     }
-                  })();
+                  });
 
                   if (sourcePath == null && (bytes == null || bytes.isEmpty)) {
                     return;

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
@@ -6,9 +8,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../providers/app_providers.dart';
+import '../../services/privacy_shield_guard.dart';
 import '../theme/app_theme.dart';
 import 'card_image_helper.dart' as img_helper;
 import 'pro_upgrade_sheet.dart';
+import 'profile_photo_cropper_dialog.dart';
 import 'unsaved_changes_guard.dart';
 
 /// 3 Pilihan Cepat Avatar bergaya ilustrasi modern (acuan Livin' by Mandiri)
@@ -439,19 +443,18 @@ Future<void> showEditProfileSheet(
           }
           if (pickingPhoto) return;
           setSheetState(() => pickingPhoto = true);
+          Uint8List? pickedBytes;
           try {
-            String? sourcePath;
-            final bytes = await (() async {
+            pickedBytes = await PrivacyShieldGuard.runWithoutShield(() async {
               if (!kIsWeb &&
                   (defaultTargetPlatform == TargetPlatform.android ||
                       defaultTargetPlatform == TargetPlatform.iOS)) {
                 final xFile = await ImagePicker().pickImage(
                   source: ImageSource.gallery,
-                  maxWidth: 1024,
-                  imageQuality: 88,
+                  maxWidth: 1600,
+                  imageQuality: 92,
                 );
                 if (xFile == null) return null;
-                sourcePath = xFile.path;
                 return xFile.readAsBytes();
               }
               final picked = await FilePicker.platform.pickFiles(
@@ -459,19 +462,36 @@ Future<void> showEditProfileSheet(
                 withData: true,
               );
               if (picked == null || picked.files.isEmpty) return null;
-              final f = picked.files.first;
-              sourcePath = kIsWeb ? null : f.path;
-              return f.bytes;
-            })();
+              return picked.files.first.bytes;
+            });
+          } finally {
+            if (ctx.mounted) {
+              setSheetState(() => pickingPhoto = false);
+            }
+          }
 
-            if (sourcePath != null || (bytes != null && bytes.isNotEmpty)) {
-              final saved = await img_helper.persistCustomCardImage(
-                sourcePath: sourcePath,
-                bytes: bytes,
-              );
-              if (saved != null) {
-                draftAvatarPath = saved;
-              }
+          if (pickedBytes == null || pickedBytes.isEmpty || !ctx.mounted) {
+            return;
+          }
+
+          // Buka layar potong (crop) bulat ala WhatsApp: geser kiri/kanan/atas/bawah & zoom in/out
+          final croppedBytes = await showProfilePhotoCropper(
+            ctx,
+            imageBytes: pickedBytes,
+            strings: ref.read(appStringsProvider),
+          );
+          if (croppedBytes == null || croppedBytes.isEmpty || !ctx.mounted) {
+            return;
+          }
+
+          setSheetState(() => pickingPhoto = true);
+          try {
+            final saved = await img_helper.persistCustomCardImage(
+              sourcePath: 'profile_avatar.png',
+              bytes: croppedBytes,
+            );
+            if (saved != null) {
+              draftAvatarPath = saved;
             }
           } finally {
             if (ctx.mounted) {

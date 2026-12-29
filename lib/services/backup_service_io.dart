@@ -13,6 +13,7 @@ import '../data/database/connection/connection_native.dart';
 import '../providers/app_providers.dart';
 import 'backup_models.dart';
 import 'local_file_saver.dart';
+import 'privacy_shield_guard.dart';
 
 class BackupService {
   BackupService._();
@@ -75,9 +76,11 @@ class BackupService {
     WidgetRef ref, {
     RestoreDatabaseMode mode = RestoreDatabaseMode.replace,
   }) async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.any,
-      withData: false,
+    final result = await PrivacyShieldGuard.runWithoutShield(
+      () => FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: false,
+      ),
     );
     if (result == null || result.files.isEmpty) {
       return mode == RestoreDatabaseMode.merge

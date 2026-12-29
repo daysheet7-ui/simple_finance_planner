@@ -31,6 +31,7 @@ import 'providers/app_providers.dart';
 import 'services/device_tracker_service.dart';
 import 'services/home_widget_service.dart';
 import 'services/local_file_saver.dart';
+import 'services/privacy_shield_guard.dart';
 import 'services/pro_license_service.dart';
 
 class SimpleFinancialPlannerApp extends ConsumerWidget {
@@ -159,6 +160,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
   ];
 
   void _setPrivacyShield(bool visible) {
+    if (visible && PrivacyShieldGuard.isSuppressed) return;
     if (!mounted || _showPrivacyShield == visible) return;
     setState(() => _showPrivacyShield = visible);
     if (visible) {

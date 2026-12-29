@@ -47,6 +47,7 @@ class MainActivity : FlutterActivity() {
     private var privacyShieldView: ImageView? = null
     private var homeWidgetChannel: MethodChannel? = null
     private var privacyChannel: MethodChannel? = null
+    private var suppressPrivacyShield: Boolean = false
     private var pendingWidgetAction: String? = null
     private var ignoreBottomEdgeTouchSequence: Boolean = false
     private var hasActiveFlutterTouch: Boolean = false
@@ -125,6 +126,7 @@ class MainActivity : FlutterActivity() {
 
     private fun showPrivacyShield() {
         cancelPendingFocusLossShield()
+        if (suppressPrivacyShield) return
         try {
             privacyChannel?.invokeMethod("setShield", true)
         } catch (_: Throwable) {}
@@ -359,7 +361,21 @@ class MainActivity : FlutterActivity() {
         privacyChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             PRIVACY_CHANNEL
-        )
+        ).also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setSuppressed" -> {
+                        val suppressed = call.arguments == true
+                        suppressPrivacyShield = suppressed
+                        if (suppressed) {
+                            hidePrivacyShield()
+                        }
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             INSTALLER_CHANNEL

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart'
@@ -6,6 +7,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img_pkg;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simple_financial_planner/app.dart';
@@ -20,8 +22,10 @@ import 'package:simple_financial_planner/core/widgets/fimo_logo_loader.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_splash_overlay.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/payment_bank_card.dart';
+import 'package:simple_financial_planner/core/widgets/profile_photo_cropper_dialog.dart';
 import 'package:simple_financial_planner/core/widgets/sliding_pill_control.dart';
 import 'package:simple_financial_planner/core/widgets/stacked_bank_card_deck.dart';
+import 'package:simple_financial_planner/services/privacy_shield_guard.dart';
 import 'package:simple_financial_planner/data/database/app_database.dart';
 import 'package:simple_financial_planner/data/models/finance_models.dart';
 import 'package:simple_financial_planner/data/repositories/finance_repository.dart';
@@ -3074,6 +3078,86 @@ void main() {
     await tester.tap(find.text('Gelap'));
     await tester.pumpAndSettle();
     expect(find.byType(ModernBottomNavBar), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'PrivacyShieldGuard suppresses green shield while picking & circular Profile Photo Cropper pans, zooms and exports 512x512 PNG',
+      (WidgetTester tester) async {
+    // 1. Verifikasi PrivacyShieldGuard menyembunyikan layar hijau selama picker terbuka
+    expect(PrivacyShieldGuard.isSuppressed, isFalse);
+    await tester.runAsync(() async {
+      await PrivacyShieldGuard.runWithoutShield(() async {
+        expect(PrivacyShieldGuard.isSuppressed, isTrue);
+      });
+    });
+    expect(PrivacyShieldGuard.isSuppressed, isFalse);
+
+    // 2. Siapkan gambar uji PNG 320x200
+    final sample = img_pkg.Image(width: 320, height: 200);
+    img_pkg.fill(sample, color: img_pkg.ColorRgba8(16, 185, 129, 255));
+    final sampleBytes = Uint8List.fromList(img_pkg.encodePng(sample));
+
+    Uint8List? croppedResult;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: FilledButton(
+                key: const Key('open_cropper_test_btn'),
+                onPressed: () async {
+                  croppedResult = await showProfilePhotoCropper(
+                    ctx,
+                    imageBytes: sampleBytes,
+                    strings: const AppStrings(AppLanguage.id),
+                  );
+                },
+                child: const Text('Buka Cropper'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open_cropper_test_btn')));
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 220)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('profile_photo_cropper_page')), findsOneWidget);
+    expect(
+      find.byKey(const Key('profile_cropper_gesture_area')),
+      findsOneWidget,
+    );
+
+    // Geser foto + zoom dengan slider + tekan Potong & Gunakan
+    await tester.drag(
+      find.byKey(const Key('profile_cropper_gesture_area')),
+      const Offset(40, -25),
+    );
+    await tester.pump();
+
+    final sliderFinder = find.byKey(const Key('profile_cropper_zoom_slider'));
+    await tester.tapAt(tester.getCenter(sliderFinder));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('profile_cropper_confirm_btn')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 260)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(croppedResult, isNotNull);
+    final decoded = img_pkg.decodePng(croppedResult!);
+    expect(decoded, isNotNull);
+    expect(decoded!.width, 512);
+    expect(decoded.height, 512);
     expect(tester.takeException(), isNull);
   });
 }
