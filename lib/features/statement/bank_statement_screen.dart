@@ -231,27 +231,55 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                                 children: [
                                   Expanded(
                                     child: FilledButton.icon(
+                                      key: const Key('statement_export_pdf_btn'),
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size(0, 46),
+                                        fixedSize: const Size.fromHeight(46),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                        ),
+                                      ),
                                       onPressed: (_busy || report == null)
                                           ? null
                                           : () => _downloadPdf(report),
                                       icon: const Icon(
-                                          Icons.picture_as_pdf_rounded,
-                                          size: 18),
-                                      label: Text(
-                                        s.tr('Unduh PDF', 'Download PDF'),
+                                        Icons.picture_as_pdf_rounded,
+                                        size: 18,
+                                      ),
+                                      label: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          s.tr('Unduh PDF', 'Download PDF'),
+                                          maxLines: 1,
+                                        ),
                                       ),
                                     ),
                                   ),
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: OutlinedButton.icon(
+                                      key: const Key(
+                                          'statement_export_excel_btn'),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 46),
+                                        fixedSize: const Size.fromHeight(46),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                        ),
+                                      ),
                                       onPressed: (_busy || report == null)
                                           ? null
                                           : () => _downloadExcel(report),
-                                      icon: const Icon(Icons.table_view_rounded,
-                                          size: 18),
-                                      label: Text(
-                                        s.tr('Unduh Excel', 'Download Excel'),
+                                      icon: const Icon(
+                                        Icons.table_view_rounded,
+                                        size: 18,
+                                      ),
+                                      label: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          s.tr('Unduh Excel', 'Download Excel'),
+                                          maxLines: 1,
+                                        ),
                                       ),
                                     ),
                                   ),

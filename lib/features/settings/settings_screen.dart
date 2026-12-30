@@ -37,6 +37,7 @@ import '../../services/backup_service.dart';
 import '../../services/device_tracker_service.dart';
 import '../../services/export_service.dart';
 import '../../services/privacy_shield_guard.dart';
+import '../../services/reset_undo_service.dart';
 import '../../services/update_service.dart';
 import '../ads/promo_banner_carousel.dart';
 import '../statement/bank_statement_screen.dart';
@@ -760,22 +761,51 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               children: [
                                 Expanded(
                                   child: FilledButton.icon(
+                                    key: const Key('settings_export_excel_btn'),
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(0, 46),
+                                      fixedSize: const Size.fromHeight(46),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                      ),
+                                    ),
                                     onPressed:
                                         _busyExport ? null : _exportExcel,
-                                    icon: const Icon(Icons.table_view_rounded),
-                                    label: Text(
-                                      s.tr('Ekspor Excel', 'Export Excel'),
+                                    icon: const Icon(
+                                      Icons.table_view_rounded,
+                                      size: 18,
+                                    ),
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        s.tr('Ekspor Excel', 'Export Excel'),
+                                        maxLines: 1,
+                                      ),
                                     ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: FilledButton.tonalIcon(
+                                    key: const Key('settings_export_pdf_btn'),
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(0, 46),
+                                      fixedSize: const Size.fromHeight(46),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                      ),
+                                    ),
                                     onPressed: _busyExport ? null : _exportPdf,
                                     icon: const Icon(
-                                        Icons.picture_as_pdf_rounded),
-                                    label: Text(
-                                      s.tr('Ekspor PDF', 'Export PDF'),
+                                      Icons.picture_as_pdf_rounded,
+                                      size: 18,
+                                    ),
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        s.tr('Ekspor PDF', 'Export PDF'),
+                                        maxLines: 1,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -885,6 +915,75 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           color: AppColors.expense,
                         ),
                         onTap: _busyBackup ? null : _resetAllAppData,
+                      ),
+                      Consumer(
+                        builder: (undoCtx, undoRef, _) {
+                          final undoMeta = undoRef.watch(resetUndoMetaProvider);
+                          if (undoMeta == null) return const SizedBox.shrink();
+                          final daysLeft =
+                              undoMeta.remainingDaysAt(DateTime.now());
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Divider(),
+                              ListTile(
+                                key: const Key('settings_undo_reset_btn'),
+                                leading: _SettingsIconBadge(
+                                  icon: Icons.undo_rounded,
+                                  color: AppColors.primary,
+                                ),
+                                title: Text(
+                                  s.tr(
+                                    'Pulihkan Data Sebelum Reset (Undo)',
+                                    'Undo Last Factory Reset',
+                                  ),
+                                  style: itemTitleStyle.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  s.tr(
+                                    '${undoMeta.walletCount} dompet • ${undoMeta.transactionCount} transaksi • Berlaku $daysLeft hari lagi',
+                                    '${undoMeta.walletCount} wallets • ${undoMeta.transactionCount} transactions • $daysLeft day(s) left',
+                                  ),
+                                  style: itemSubtitleStyle,
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      key: const Key(
+                                          'settings_discard_undo_btn'),
+                                      tooltip: s.tr(
+                                        'Hapus cadangan Undo permanen',
+                                        'Discard Undo backup permanently',
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      icon: Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 19,
+                                        color: Theme.of(undoCtx)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                      onPressed: _busyBackup
+                                          ? null
+                                          : () => _discardResetUndo(undoCtx),
+                                    ),
+                                    Icon(
+                                      Icons.restore_rounded,
+                                      color: AppColors.primary,
+                                    ),
+                                  ],
+                                ),
+                                onTap: _busyBackup
+                                    ? null
+                                    : () => _undoLastReset(undoMeta),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -1833,41 +1932,189 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _resetAllAppData() async {
+  Future<void> _undoLastReset(ResetUndoMeta meta) async {
+    setState(() => _busyBackup = true);
+    try {
+      await showResetUndoRestoreDialog(context, ref, meta: meta);
+    } finally {
+      if (mounted) setState(() => _busyBackup = false);
+    }
+  }
+
+  Future<void> _discardResetUndo(BuildContext ctx) async {
     final s = ref.read(appStringsProvider);
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
+    final ok = await showDialog<bool>(
+      context: ctx,
+      builder: (dialogCtx) => AlertDialog(
         title: Text(
-          s.tr('Hapus Semua Data Aplikasi?', 'Clear All App Data?'),
+          s.tr('Hapus Cadangan Undo Permanen?', 'Discard Undo Backup?'),
         ),
         content: Text(
           s.tr(
-            'Seluruh transaksi, dompet, tabungan, anggaran, dan profil akan dihapus lalu aplikasi akan dimulai ulang dari layar Welcome & Onboarding (tanpa perlu uninstall). Pastikan Anda sudah mencadangkan data bila perlu.',
-            'All transactions, wallets, savings, budgets, and profile settings will be erased and the app will restart from the Welcome & Onboarding screen (no uninstall needed). Back up your data first if needed.',
+            'Snapshot data sebelum reset akan dihapus permanen dari perangkat ini dan tidak bisa dipulihkan lagi lewat tombol Undo.',
+            'The pre-reset snapshot will be permanently deleted from this device and can no longer be restored via Undo.',
           ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(dialogCtx, false),
             child: Text(s.tr('Batal', 'Cancel')),
           ),
           FilledButton(
-            key: const Key('confirm_reset_all_data_btn'),
+            key: const Key('confirm_discard_undo_btn'),
             style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(s.tr('Hapus & Mulai Ulang', 'Clear & Restart')),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: Text(s.tr('Hapus Permanen', 'Delete Permanently')),
           ),
         ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await ResetUndoService.discardSnapshot();
+    ref.read(resetUndoMetaProvider.notifier).clearState();
+    showActionFeedback(
+      ref,
+      s.tr(
+        'Cadangan Undo telah dihapus permanen',
+        'Undo backup permanently removed',
+      ),
+      type: ActionFeedbackType.deleted,
+    );
+  }
+
+  Future<void> _resetAllAppData() async {
+    final s = ref.read(appStringsProvider);
+    var permanentDelete = false;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            s.tr('Hapus Semua Data Aplikasi?', 'Clear All App Data?'),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.tr(
+                  'Seluruh transaksi, dompet, tabungan, anggaran, dan profil akan dihapus lalu aplikasi dimulai ulang dari layar Welcome & Onboarding (tanpa perlu uninstall).',
+                  'All transactions, wallets, savings, budgets, and profile settings will be erased and the app will restart from the Welcome & Onboarding screen (no uninstall needed).',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: permanentDelete
+                      ? AppColors.expense.withValues(alpha: 0.08)
+                      : AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: permanentDelete
+                        ? AppColors.expense.withValues(alpha: 0.28)
+                        : AppColors.primary.withValues(alpha: 0.24),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      permanentDelete
+                          ? Icons.warning_amber_rounded
+                          : Icons.shield_outlined,
+                      size: 17,
+                      color: permanentDelete
+                          ? AppColors.expense
+                          : AppColors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        permanentDelete
+                            ? s.tr(
+                                'Mode Hapus Permanen aktif: data tidak dapat di-Undo setelah dihapus.',
+                                'Permanent delete enabled: data cannot be undone after clearing.',
+                              )
+                            : s.tr(
+                                'Cadangan Undo otomatis disimpan lokal 7 hari jika Anda berubah pikiran.',
+                                'An automatic local Undo backup is kept for 7 days in case you change your mind.',
+                              ),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: permanentDelete
+                              ? AppColors.expense
+                              : AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              CheckboxListTile(
+                key: const Key('reset_permanent_checkbox'),
+                value: permanentDelete,
+                onChanged: (v) =>
+                    setDialogState(() => permanentDelete = v == true),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                dense: true,
+                title: Text(
+                  s.tr(
+                    'Hapus permanen (tanpa opsi Undo)',
+                    'Delete permanently (no Undo backup)',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(s.tr('Batal', 'Cancel')),
+            ),
+            FilledButton(
+              key: const Key('confirm_reset_all_data_btn'),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(s.tr('Hapus & Mulai Ulang', 'Clear & Restart')),
+            ),
+          ],
+        ),
       ),
     );
     if (confirm != true || !mounted) return;
 
     setState(() => _busyBackup = true);
     try {
-      await ref.read(databaseProvider).resetAllDataToFresh();
+      final db = ref.read(databaseProvider);
       final prefs = await SharedPreferences.getInstance();
+
+      // Tangkap snapshot Undo otomatis sebelum menghapus data (kecuali user pilih Hapus Permanen)
+      PreservedResetUndoHandle? preservedUndo;
+      if (!permanentDelete) {
+        preservedUndo = await ResetUndoService.captureBeforeReset(
+          db: db,
+          prefs: prefs,
+        );
+      }
+
+      await db.resetAllDataToFresh();
       await prefs.clear();
+
+      if (preservedUndo != null) {
+        await ResetUndoService.preserveAfterPrefsClear(prefs, preservedUndo);
+        ref.read(resetUndoMetaProvider.notifier).setMeta(preservedUndo.meta);
+      } else {
+        await ResetUndoService.discardSnapshot();
+        ref.read(resetUndoMetaProvider.notifier).clearState();
+      }
 
       await ref.read(userProfileProvider.notifier).updateProfile(
             displayName: 'fimo by daysheet',
@@ -1875,6 +2122,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
       await ref.read(pinnedHomeAccountIdsProvider.notifier).setPinnedIds(null);
       await ref.read(appPlanProvider.notifier).setPlanTier(AppPlanTier.free);
+      ref.invalidate(proLicenseRecordProvider);
       // Kembalikan tema, mode, bahasa, dan tab aktif ke default awal (Ocean Mint Terang)
       await ref
           .read(appThemePaletteProvider.notifier)

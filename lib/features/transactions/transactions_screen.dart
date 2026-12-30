@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/fimo_app_tour.dart';
+import '../../core/widgets/fimo_motion_widgets.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
@@ -26,12 +27,15 @@ class TransactionsScreen extends ConsumerStatefulWidget {
   ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
 }
 
-class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
+class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
+    with SingleTickerProviderStateMixin {
   late int _viewYear;
   late int _viewMonth;
   DateTime? _selectedDate; // null = tampilkan seluruh transaksi di bulan ini
   bool _showSearch = false;
   final _searchCtrl = TextEditingController();
+  late final AnimationController _entryCtrl;
+  bool _entryStarted = false;
   String _searchQuery = '';
   _TxKindFilter _kindFilter = _TxKindFilter.all;
   bool _selectionMode = false;
@@ -220,10 +224,25 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     _viewYear = now.year;
     _viewMonth = now.month;
     _selectedDate = DateTime(now.year, now.month, now.day);
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+  }
+
+  void _triggerCascadeOnceReady({required bool ready, required bool lowEnd}) {
+    if (!ready || _entryStarted) return;
+    _entryStarted = true;
+    if (lowEnd) {
+      _entryCtrl.value = 1.0;
+    } else {
+      _entryCtrl.forward(from: 0.0);
+    }
   }
 
   @override
   void dispose() {
+    _entryCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -244,10 +263,24 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
+    final lowEnd = ref.watch(effectiveLowEndModeProvider);
     final incomesAsync = ref.watch(allIncomeTransactionsProvider);
     final expensesAsync = ref.watch(allExpenseTransactionsProvider);
     final savingEntriesAsync = ref.watch(allSavingEntriesProvider);
     final walletTransfersAsync = ref.watch(allWalletTransfersProvider);
+
+    final isInitialLoading = incomesAsync.isLoading &&
+        !incomesAsync.hasValue &&
+        expensesAsync.isLoading &&
+        !expensesAsync.hasValue &&
+        savingEntriesAsync.isLoading &&
+        !savingEntriesAsync.hasValue;
+
+    _triggerCascadeOnceReady(
+      ready: FimoAppEntryScope.isEntryReady(context) && !isInitialLoading,
+      lowEnd: lowEnd,
+    );
 
     final allIncomes = incomesAsync.valueOrNull ?? const <TransactionViewItem>[];
     final allExpenses =
@@ -367,14 +400,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           letterSpacing: -0.5,
         ),
         title: Text(
-          ref.watch(appStringsProvider).tr('Aktivitas', 'Activity'),
+          s.tr('Aktivitas', 'Activity'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
           IconButton(
             visualDensity: isSmall ? VisualDensity.compact : null,
-            tooltip: 'Cari deskripsi',
+            tooltip: s.tr('Cari deskripsi', 'Search description'),
             onPressed: () {
               setState(() {
                 _showSearch = !_showSearch;
@@ -414,7 +447,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   children: [
                     Flexible(
                       child: Text(
-                        Formatters.monthYear(_viewYear, _viewMonth),
+                        Formatters.monthYear(
+                          _viewYear,
+                          _viewMonth,
+                          isEn: s.isEn,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelLarge?.copyWith(
@@ -447,7 +484,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ),
         child: _TxMiniSpeedDialFab(
           dateSuffix: _selectedDate != null
-              ? '${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month).substring(0, 3)}'
+              ? '${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month, isEn: s.isEn).substring(0, 3)}'
               : null,
           onAddIncome: () => _openForm(
             context,
@@ -465,7 +502,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ),
         ),
       ),
-      body: RefreshIndicator(
+      body: isInitialLoading
+          ? ActivitySkeleton(animate: !lowEnd)
+          : RefreshIndicator(
         onRefresh: () async => notifyDataChanged(ref, silent: true),
         child: isWide
             ? ListView(
@@ -548,11 +587,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }
 
   Widget _buildSearchField() {
+    final s = ref.watch(appStringsProvider);
     return TextField(
       controller: _searchCtrl,
       autofocus: true,
       decoration: InputDecoration(
-        hintText: 'Cari deskripsi atau kategori...',
+        hintText: s.tr(
+          'Cari deskripsi atau kategori...',
+          'Search description or category...',
+        ),
         prefixIcon: const Icon(Icons.search_rounded),
         isDense: true,
         suffixIcon: _searchQuery.isNotEmpty
@@ -608,75 +651,92 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ),
       itemCount: totalCount,
       itemBuilder: (itemCtx, index) {
+        final lowEnd = ref.read(effectiveLowEndModeProvider);
+        Widget wrap(Widget child) => FimoStaggeredEntranceItem(
+              controller: _entryCtrl,
+              index: index,
+              enabled: !lowEnd,
+              child: child,
+            );
         var i = index;
         if (hasSearch) {
           if (i == 0) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _buildSearchField(),
+            return wrap(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _buildSearchField(),
+              ),
             );
           }
           i--;
         }
         if (i == 0) {
-          return RepaintBoundary(
-            child: _buildCalendarCard(
-              itemCtx,
-              dayHasIncome: dayHasIncome,
-              dayHasExpense: dayHasExpense,
-              dayHasSaving: dayHasSaving,
-              selectedDayCount: selectedDayCount,
+          return wrap(
+            RepaintBoundary(
+              child: _buildCalendarCard(
+                itemCtx,
+                dayHasIncome: dayHasIncome,
+                dayHasExpense: dayHasExpense,
+                dayHasSaving: dayHasSaving,
+                selectedDayCount: selectedDayCount,
+              ),
             ),
           );
         }
         if (i == 1) {
-          return RepaintBoundary(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: _buildPeriodTotalsRow(
-                itemCtx,
-                expense: periodExpense,
-                income: periodIncome,
+          return wrap(
+            RepaintBoundary(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _buildPeriodTotalsRow(
+                  itemCtx,
+                  expense: periodExpense,
+                  income: periodIncome,
+                ),
               ),
             ),
           );
         }
         if (i == 2) {
-          return Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 8),
-            child: _buildDayActivityHeader(
-              itemCtx,
-              activeDateForAdd,
-              visibleTx: visibleTx,
-              visibleSavings: visibleSavings,
-              visibleTransfers: visibleTransfers,
+          return wrap(
+            Padding(
+              padding: const EdgeInsets.only(top: 16, bottom: 8),
+              child: _buildDayActivityHeader(
+                itemCtx,
+                activeDateForAdd,
+                visibleTx: visibleTx,
+                visibleSavings: visibleSavings,
+                visibleTransfers: visibleTransfers,
+              ),
             ),
           );
         }
         final rowIdx = i - 3;
         if (isEmpty) {
-          return _buildEmptyDayCard(itemCtx, activeDateForAdd);
+          return wrap(_buildEmptyDayCard(itemCtx, activeDateForAdd));
         }
         if (rowIdx < visibleTx.length) {
           final item = visibleTx[rowIdx];
           final isSelected = _selectedTxIds.contains(item.transaction.id);
-          return RepaintBoundary(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _ActivityTxTile(
-                item: item,
-                strings: s,
-                selectionMode: _selectionMode,
-                isSelected: isSelected,
-                onToggleSelect: () => _toggleTxSelection(item.transaction.id),
-                onLongPress: () => _toggleTxSelection(item.transaction.id),
-                onTap: () => showTransactionDetailSheet(itemCtx, ref, item),
-                onEdit: () => _openForm(
-                  itemCtx,
-                  initialType: item.transaction.type,
-                  existing: item,
+          return wrap(
+            RepaintBoundary(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _ActivityTxTile(
+                  item: item,
+                  strings: s,
+                  selectionMode: _selectionMode,
+                  isSelected: isSelected,
+                  onToggleSelect: () => _toggleTxSelection(item.transaction.id),
+                  onLongPress: () => _toggleTxSelection(item.transaction.id),
+                  onTap: () => showTransactionDetailSheet(itemCtx, ref, item),
+                  onEdit: () => _openForm(
+                    itemCtx,
+                    initialType: item.transaction.type,
+                    existing: item,
+                  ),
+                  onDelete: () => _confirmDelete(itemCtx, item),
                 ),
-                onDelete: () => _confirmDelete(itemCtx, item),
               ),
             ),
           );
@@ -685,20 +745,24 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           final trItem = visibleTransfers[rowIdx - visibleTx.length];
           final isTrSelected =
               _selectedTransferIds.contains(trItem.transfer.id);
-          return RepaintBoundary(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _ActivityTransferTile(
-                item: trItem,
-                strings: s,
-                selectionMode: _selectionMode,
-                isSelected: isTrSelected,
-                onToggleSelect: () =>
-                    _toggleTransferSelection(trItem.transfer.id),
-                onLongPress: () => _toggleTransferSelection(trItem.transfer.id),
-                onTap: () => showWalletTransferDetailSheet(itemCtx, ref, trItem),
-                onEdit: () => _openTransferForm(itemCtx, existing: trItem),
-                onDelete: () => _confirmDeleteTransfer(itemCtx, trItem),
+          return wrap(
+            RepaintBoundary(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _ActivityTransferTile(
+                  item: trItem,
+                  strings: s,
+                  selectionMode: _selectionMode,
+                  isSelected: isTrSelected,
+                  onToggleSelect: () =>
+                      _toggleTransferSelection(trItem.transfer.id),
+                  onLongPress: () =>
+                      _toggleTransferSelection(trItem.transfer.id),
+                  onTap: () =>
+                      showWalletTransferDetailSheet(itemCtx, ref, trItem),
+                  onEdit: () => _openTransferForm(itemCtx, existing: trItem),
+                  onDelete: () => _confirmDeleteTransfer(itemCtx, trItem),
+                ),
               ),
             ),
           );
@@ -706,25 +770,27 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         final savItem =
             visibleSavings[rowIdx - visibleTx.length - visibleTransfers.length];
         final isSavSelected = _selectedSavingIds.contains(savItem.entry.id);
-        return RepaintBoundary(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _ActivitySavingTile(
-              item: savItem,
-              strings: s,
-              selectionMode: _selectionMode,
-              isSelected: isSavSelected,
-              onToggleSelect: () => _toggleSavingSelection(savItem.entry.id),
-              onLongPress: () => _toggleSavingSelection(savItem.entry.id),
-              onTap: () => showSavingDetailSheet(itemCtx, ref, savItem),
-              onEdit: savItem.entry.entryType == 'transfer'
-                  ? null
-                  : () => SavingScreen.openEditSavingEntrySheet(
-                        itemCtx,
-                        ref,
-                        existing: savItem,
-                      ),
-              onDelete: () => _confirmDeleteSaving(itemCtx, savItem),
+        return wrap(
+          RepaintBoundary(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _ActivitySavingTile(
+                item: savItem,
+                strings: s,
+                selectionMode: _selectionMode,
+                isSelected: isSavSelected,
+                onToggleSelect: () => _toggleSavingSelection(savItem.entry.id),
+                onLongPress: () => _toggleSavingSelection(savItem.entry.id),
+                onTap: () => showSavingDetailSheet(itemCtx, ref, savItem),
+                onEdit: savItem.entry.entryType == 'transfer'
+                    ? null
+                    : () => SavingScreen.openEditSavingEntrySheet(
+                          itemCtx,
+                          ref,
+                          existing: savItem,
+                        ),
+                onDelete: () => _confirmDeleteSaving(itemCtx, savItem),
+              ),
             ),
           ),
         );
@@ -741,6 +807,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final s = ref.watch(appStringsProvider);
     final now = DateTime.now();
 
     final firstOfMonth = DateTime(_viewYear, _viewMonth, 1);
@@ -750,7 +817,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final totalCells = leadingEmpty + daysInMonth;
     final rows = (totalCells / 7).ceil();
 
-    const weekdays = ['SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB', 'MIN'];
+    final weekdays = s.isEn
+        ? const ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+        : const ['SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB', 'MIN'];
 
     return Card(
       child: Padding(
@@ -763,7 +832,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               children: [
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  tooltip: 'Bulan sebelumnya',
+                  tooltip: s.tr('Bulan sebelumnya', 'Previous month'),
                   onPressed: () => _changeMonth(-1),
                   icon: const Icon(Icons.chevron_left_rounded),
                 ),
@@ -771,7 +840,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   child: GestureDetector(
                     onTap: () => _pickMonthYear(context),
                     child: Text(
-                      Formatters.monthYear(_viewYear, _viewMonth),
+                      Formatters.monthYear(
+                        _viewYear,
+                        _viewMonth,
+                        isEn: s.isEn,
+                      ),
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -782,7 +855,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  tooltip: 'Bulan berikutnya',
+                  tooltip: s.tr('Bulan berikutnya', 'Next month'),
                   onPressed: () => _changeMonth(1),
                   icon: const Icon(Icons.chevron_right_rounded),
                 ),
@@ -949,8 +1022,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   Expanded(
                     child: Text(
                       _selectedDate != null
-                          ? 'Tanggal ${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month)} ($selectedDayCount aktivitas)'
-                          : 'Semua ${Formatters.monthName(_viewMonth)} ($selectedDayCount aktivitas)',
+                          ? s.tr(
+                              'Tanggal ${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month, isEn: false)} ($selectedDayCount aktivitas)',
+                              '${Formatters.monthName(_selectedDate!.month, isEn: true)} ${_selectedDate!.day} ($selectedDayCount ${selectedDayCount == 1 ? 'activity' : 'activities'})',
+                            )
+                          : s.tr(
+                              'Semua ${Formatters.monthName(_viewMonth, isEn: false)} ($selectedDayCount aktivitas)',
+                              'All ${Formatters.monthName(_viewMonth, isEn: true)} ($selectedDayCount ${selectedDayCount == 1 ? 'activity' : 'activities'})',
+                            ),
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
@@ -971,7 +1050,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           children: [
                             Flexible(
                               child: Text(
-                                'Tampilkan Semua',
+                                s.tr('Tampilkan Semua', 'Show All'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -1008,7 +1087,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           });
                         },
                         child: Text(
-                          'Pilih Tanggal',
+                          s.tr('Pilih Tanggal', 'Pick Date'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1078,8 +1157,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: Text(
-                      Formatters.rupiah(expense),
+                    child: AnimatedCurrencyText(
+                      amount: expense,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -1131,8 +1210,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: Text(
-                      Formatters.rupiah(income),
+                    child: AnimatedCurrencyText(
+                      amount: income,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -1159,8 +1238,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final s = ref.watch(appStringsProvider);
     final dateSubtitle = _selectedDate != null
-        ? '${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month)}'
-        : '${Formatters.monthName(_viewMonth)} $_viewYear';
+        ? (s.isEn
+            ? '${Formatters.monthName(_selectedDate!.month, isEn: true)} ${_selectedDate!.day}'
+            : '${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month, isEn: false)}')
+        : '${Formatters.monthName(_viewMonth, isEn: s.isEn)} $_viewYear';
 
     final visibleTxIdSet = visibleTx.map((e) => e.transaction.id).toSet();
     final visibleSavIdSet = visibleSavings.map((e) => e.entry.id).toSet();
@@ -1514,7 +1595,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   Widget _buildEmptyDayCard(BuildContext context, DateTime activeDateForAdd) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
     return Card(
+      key: const Key('activity_empty_state_card'),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
         child: Column(
@@ -1527,8 +1610,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             const SizedBox(height: 8),
             Text(
               _selectedDate != null
-                  ? 'Belum ada catatan pada ${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month)}'
-                  : 'Belum ada catatan pada bulan ini',
+                  ? s.tr(
+                      'Belum ada catatan pada ${_selectedDate!.day} ${Formatters.monthName(_selectedDate!.month, isEn: false)}',
+                      'No records on ${Formatters.monthName(_selectedDate!.month, isEn: true)} ${_selectedDate!.day}',
+                    )
+                  : s.tr(
+                      'Belum ada catatan pada bulan ini',
+                      'No records this month yet',
+                    ),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w600,
@@ -1548,7 +1637,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   ),
                   icon: const Icon(Icons.arrow_downward_rounded,
                       size: 16, color: AppColors.income),
-                  label: const Text('Input Income'),
+                  label: Text(s.tr('Input Pemasukan', 'Add Income')),
                 ),
                 FilledButton.icon(
                   onPressed: () => _openForm(
@@ -1557,7 +1646,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     initialDate: activeDateForAdd,
                   ),
                   icon: const Icon(Icons.arrow_upward_rounded, size: 16),
-                  label: const Text('Input Expenses'),
+                  label: Text(s.tr('Input Pengeluaran', 'Add Expense')),
                 ),
               ],
             ),
@@ -1648,13 +1737,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }
 
   Future<void> _pickMonthYear(BuildContext context) async {
+    final s = ref.read(appStringsProvider);
     var tempYear = _viewYear;
     var tempMonth = _viewMonth;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Pilih Bulan & Tahun'),
+          title: Text(s.tr('Pilih Bulan & Tahun', 'Select Month & Year')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1685,7 +1775,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 children: List.generate(12, (idx) {
                   final m = idx + 1;
                   return ChoiceChip(
-                    label: Text(Formatters.monthName(m).substring(0, 3)),
+                    label: Text(
+                      Formatters.monthName(m, isEn: s.isEn).substring(0, 3),
+                    ),
                     selected: m == tempMonth,
                     onSelected: (_) => setDialogState(() => tempMonth = m),
                   );
@@ -1696,7 +1788,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(s.tr('Batal', 'Cancel')),
             ),
             FilledButton(
               onPressed: () {
@@ -1707,7 +1799,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 });
                 Navigator.pop(ctx);
               },
-              child: const Text('Terapkan'),
+              child: Text(s.tr('Terapkan', 'Apply')),
             ),
           ],
         ),
@@ -1796,22 +1888,26 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     BuildContext context,
     TransactionViewItem item,
   ) async {
+    final s = ref.read(appStringsProvider);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Transaksi?'),
+        title: Text(s.tr('Hapus Transaksi?', 'Delete Transaction?')),
         content: Text(
-          'Hapus "${item.transaction.description}" sebesar ${Formatters.rupiah(item.transaction.amount)}? Saldo berjalan akan otomatis disesuaikan.',
+          s.tr(
+            'Hapus "${item.transaction.description}" sebesar ${Formatters.rupiah(item.transaction.amount)}? Saldo berjalan akan otomatis disesuaikan.',
+            'Delete "${item.transaction.description}" of ${Formatters.rupiah(item.transaction.amount)}? Your wallet balance will adjust automatically.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
+            child: Text(s.tr('Batal', 'Cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus'),
+            child: Text(s.tr('Hapus', 'Delete')),
           ),
         ],
       ),
@@ -2142,7 +2238,7 @@ class _ActivityTxTile extends StatelessWidget {
               ),
               if (!selectionMode)
                 PopupMenuButton<String>(
-                  tooltip: 'Opsi',
+                  tooltip: s.tr('Opsi', 'Options'),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 130),
                   icon: Icon(
@@ -2158,14 +2254,14 @@ class _ActivityTxTile extends StatelessWidget {
                       onDelete();
                     }
                   },
-                  itemBuilder: (_) => const [
+                  itemBuilder: (_) => [
                     PopupMenuItem(
                       value: 'edit',
                       child: Row(
                         children: [
-                          Icon(Icons.edit_outlined, size: 17),
-                          SizedBox(width: 10),
-                          Text('Edit'),
+                          const Icon(Icons.edit_outlined, size: 17),
+                          const SizedBox(width: 10),
+                          Text(s.tr('Edit', 'Edit')),
                         ],
                       ),
                     ),
@@ -2173,12 +2269,12 @@ class _ActivityTxTile extends StatelessWidget {
                       value: 'delete',
                       child: Row(
                         children: [
-                          Icon(Icons.delete_outline_rounded,
+                          const Icon(Icons.delete_outline_rounded,
                               size: 17, color: AppColors.expense),
-                          SizedBox(width: 10),
+                          const SizedBox(width: 10),
                           Text(
-                            'Hapus',
-                            style: TextStyle(
+                            s.tr('Hapus', 'Delete'),
+                            style: const TextStyle(
                               color: AppColors.expense,
                               fontWeight: FontWeight.w600,
                             ),
@@ -2362,7 +2458,7 @@ class _ActivitySavingTile extends StatelessWidget {
               ),
               if (!selectionMode)
                 PopupMenuButton<String>(
-                  tooltip: 'Opsi',
+                  tooltip: s.tr('Opsi', 'Options'),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 130),
                   icon: Icon(
@@ -2380,26 +2476,26 @@ class _ActivitySavingTile extends StatelessWidget {
                   },
                   itemBuilder: (_) => [
                     if (onEdit != null)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'edit',
                         child: Row(
                           children: [
-                            Icon(Icons.edit_outlined, size: 17),
-                            SizedBox(width: 10),
-                            Text('Edit'),
+                            const Icon(Icons.edit_outlined, size: 17),
+                            const SizedBox(width: 10),
+                            Text(s.tr('Edit', 'Edit')),
                           ],
                         ),
                       ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'delete',
                       child: Row(
                         children: [
-                          Icon(Icons.delete_outline_rounded,
+                          const Icon(Icons.delete_outline_rounded,
                               size: 17, color: AppColors.expense),
-                          SizedBox(width: 10),
+                          const SizedBox(width: 10),
                           Text(
-                            'Hapus',
-                            style: TextStyle(
+                            s.tr('Hapus', 'Delete'),
+                            style: const TextStyle(
                               color: AppColors.expense,
                               fontWeight: FontWeight.w600,
                             ),

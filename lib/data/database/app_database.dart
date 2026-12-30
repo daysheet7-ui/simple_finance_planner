@@ -333,4 +333,98 @@ class AppDatabase extends _$AppDatabase {
       await _seedInitialData();
     });
   }
+
+  /// Mengambil snapshot utuh seluruh 9 tabel SQLite (beserta ID asli) untuk fitur Undo Reset Data.
+  Future<Map<String, dynamic>> exportAllTablesSnapshot() async {
+    final pmRows = await select(paymentMethods).get();
+    final catRows = await select(categories).get();
+    final goalRows = await select(savingGoals).get();
+    final txRows = await select(transactions).get();
+    final savRows = await select(savingEntries).get();
+    final trRows = await select(walletTransfers).get();
+    final budRows = await select(budgets).get();
+    final budIncRows = await select(budgetIncomeCategories).get();
+    final budAllocRows = await select(budgetAllocations).get();
+
+    return <String, dynamic>{
+      'schema_version': schemaVersion,
+      'payment_methods': pmRows.map((e) => e.toJson()).toList(),
+      'categories': catRows.map((e) => e.toJson()).toList(),
+      'saving_goals': goalRows.map((e) => e.toJson()).toList(),
+      'transactions': txRows.map((e) => e.toJson()).toList(),
+      'saving_entries': savRows.map((e) => e.toJson()).toList(),
+      'wallet_transfers': trRows.map((e) => e.toJson()).toList(),
+      'budgets': budRows.map((e) => e.toJson()).toList(),
+      'budget_income_categories': budIncRows.map((e) => e.toJson()).toList(),
+      'budget_allocations': budAllocRows.map((e) => e.toJson()).toList(),
+    };
+  }
+
+  /// Memulihkan seluruh 9 tabel SQLite secara atomik beserta ID & relasi aslinya dari snapshot Undo.
+  Future<void> restoreAllTablesSnapshot(Map<String, dynamic> snapshot) async {
+    List<Map<String, dynamic>> readList(String key) {
+      final raw = snapshot[key];
+      if (raw is! List) return const [];
+      return raw
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+    }
+
+    final pmRows = readList('payment_methods')
+        .map((j) => PaymentMethod.fromJson(j).toCompanion(false))
+        .toList();
+    final catRows = readList('categories')
+        .map((j) => Category.fromJson(j).toCompanion(false))
+        .toList();
+    final goalRows = readList('saving_goals')
+        .map((j) => SavingGoal.fromJson(j).toCompanion(false))
+        .toList();
+    final txRows = readList('transactions')
+        .map((j) => Transaction.fromJson(j).toCompanion(false))
+        .toList();
+    final savRows = readList('saving_entries')
+        .map((j) => SavingEntry.fromJson(j).toCompanion(false))
+        .toList();
+    final trRows = readList('wallet_transfers')
+        .map((j) => WalletTransfer.fromJson(j).toCompanion(false))
+        .toList();
+    final budRows = readList('budgets')
+        .map((j) => Budget.fromJson(j).toCompanion(false))
+        .toList();
+    final budIncRows = readList('budget_income_categories')
+        .map((j) => BudgetIncomeCategory.fromJson(j).toCompanion(false))
+        .toList();
+    final budAllocRows = readList('budget_allocations')
+        .map((j) => BudgetAllocation.fromJson(j).toCompanion(false))
+        .toList();
+
+    await transaction(() async {
+      await delete(budgetAllocations).go();
+      await delete(budgetIncomeCategories).go();
+      await delete(budgets).go();
+      await delete(savingEntries).go();
+      await delete(walletTransfers).go();
+      await delete(transactions).go();
+      await delete(savingGoals).go();
+      await delete(categories).go();
+      await delete(paymentMethods).go();
+
+      await batch((b) {
+        if (pmRows.isNotEmpty) b.insertAll(paymentMethods, pmRows);
+        if (catRows.isNotEmpty) b.insertAll(categories, catRows);
+        if (goalRows.isNotEmpty) b.insertAll(savingGoals, goalRows);
+        if (txRows.isNotEmpty) b.insertAll(transactions, txRows);
+        if (savRows.isNotEmpty) b.insertAll(savingEntries, savRows);
+        if (trRows.isNotEmpty) b.insertAll(walletTransfers, trRows);
+        if (budRows.isNotEmpty) b.insertAll(budgets, budRows);
+        if (budIncRows.isNotEmpty) {
+          b.insertAll(budgetIncomeCategories, budIncRows);
+        }
+        if (budAllocRows.isNotEmpty) {
+          b.insertAll(budgetAllocations, budAllocRows);
+        }
+      });
+    });
+  }
 }

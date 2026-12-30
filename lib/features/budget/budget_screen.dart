@@ -9,7 +9,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/fimo_app_tour.dart';
 import '../../core/widgets/fimo_dropdown_field.dart';
-import '../../core/widgets/fimo_logo_loader.dart';
+import '../../core/widgets/fimo_motion_widgets.dart';
 import '../../core/widgets/keyboard_inset_padding.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../core/widgets/unsaved_changes_guard.dart';
@@ -23,14 +23,37 @@ class BudgetScreen extends ConsumerStatefulWidget {
   ConsumerState<BudgetScreen> createState() => _BudgetScreenState();
 }
 
-class _BudgetScreenState extends ConsumerState<BudgetScreen> {
+class _BudgetScreenState extends ConsumerState<BudgetScreen>
+    with SingleTickerProviderStateMixin {
   // ValueNotifier agar perubahan visibilitas pil bulan saat scroll HANYA me-rebuild
   // tombol pil di AppBar (0 rebuild daftar kartu Anggaran -> scroll mulus tanpa patah!)
   final ValueNotifier<bool> _showHeaderMonthPill = ValueNotifier<bool>(false);
+  late final AnimationController _entryCtrl;
+  bool _entryStarted = false;
   BudgetPeriodSummary? _cachedSummary;
 
   @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+  }
+
+  void _triggerCascadeOnceReady({required bool ready, required bool lowEnd}) {
+    if (!ready || _entryStarted) return;
+    _entryStarted = true;
+    if (lowEnd) {
+      _entryCtrl.value = 1.0;
+    } else {
+      _entryCtrl.forward(from: 0.0);
+    }
+  }
+
+  @override
   void dispose() {
+    _entryCtrl.dispose();
     _showHeaderMonthPill.dispose();
     super.dispose();
   }
@@ -112,7 +135,11 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                     children: [
                       Flexible(
                         child: Text(
-                          Formatters.monthYear(period.year, period.month),
+                          Formatters.monthYear(
+                            period.year,
+                            period.month,
+                            isEn: s.isEn,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelLarge?.copyWith(
@@ -161,6 +188,36 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
     final latestSummary = budgetAsync.valueOrNull;
     if (latestSummary != null) _cachedSummary = latestSummary;
     final effectiveSummary = latestSummary ?? _cachedSummary;
+    final s = ref.watch(appStringsProvider);
+    final lowEnd = ref.watch(effectiveLowEndModeProvider);
+    final isEntryReady = FimoAppEntryScope.isEntryReady(context);
+
+    // Saat data awal belum siap, tampilkan 1 halaman Skeleton Anggaran utuh (termasuk bar bulan)
+    // tanpa mencampur kartu bulan asli dengan skeleton di bawahnya.
+    if (effectiveSummary == null && !budgetAsync.hasError) {
+      return ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          ResponsiveLayout.horizontalPadding(context),
+          8,
+          ResponsiveLayout.horizontalPadding(context),
+          MediaQuery.paddingOf(context).bottom + 20,
+        ),
+        children: [
+          ResponsiveSliverItem(
+            child: BudgetSkeleton(
+              animate: !lowEnd && isEntryReady,
+              includeMonthBar: true,
+            ),
+          ),
+        ],
+      );
+    }
+
+    _triggerCascadeOnceReady(
+      ready: isEntryReady && effectiveSummary != null,
+      lowEnd: lowEnd,
+    );
 
     final items = <Widget Function(BuildContext)>[
       (ctx) => RepaintBoundary(
@@ -171,7 +228,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 child: Row(
                   children: [
                     IconButton(
-                      tooltip: 'Bulan Sebelumnya',
+                      tooltip: s.tr('Bulan Sebelumnya', 'Previous Month'),
                       icon: const Icon(Icons.chevron_left_rounded),
                       onPressed: () {
                         final prev = DateTime(period.year, period.month - 1);
@@ -209,6 +266,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                                   Formatters.monthYear(
                                     period.year,
                                     period.month,
+                                    isEn: s.isEn,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.titleSmall?.copyWith(
@@ -222,7 +280,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Bulan Berikutnya',
+                      tooltip: s.tr('Bulan Berikutnya', 'Next Month'),
                       icon: const Icon(Icons.chevron_right_rounded),
                       onPressed: () {
                         final next = DateTime(period.year, period.month + 1);
@@ -247,12 +305,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
               child: Text('Error: ${budgetAsync.error}'),
             )
       else
-        (_) => const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: FimoLogoLoader(width: 84),
-              ),
-            ),
+        (_) => BudgetSkeleton(animate: !lowEnd),
     ];
 
     return ListView.builder(
@@ -270,7 +323,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
       itemCount: items.length,
       itemBuilder: (itemCtx, idx) => RepaintBoundary(
         child: ResponsiveSliverItem(
-          child: items[idx](itemCtx),
+          child: FimoStaggeredEntranceItem(
+            controller: _entryCtrl,
+            index: idx,
+            enabled: !lowEnd,
+            child: items[idx](itemCtx),
+          ),
         ),
       ),
     );
@@ -281,13 +339,16 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
     WidgetRef ref,
     BudgetPeriodSelection period,
   ) async {
+    final s = ref.read(appStringsProvider);
     var tempYear = period.year;
     var tempMonth = period.month;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Pilih Bulan & Tahun Budget'),
+          title: Text(
+            s.tr('Pilih Bulan & Tahun Budget', 'Select Budget Month & Year'),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -318,7 +379,9 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 children: List.generate(12, (idx) {
                   final m = idx + 1;
                   return ChoiceChip(
-                    label: Text(Formatters.monthName(m).substring(0, 3)),
+                    label: Text(
+                      Formatters.monthName(m, isEn: s.isEn).substring(0, 3),
+                    ),
                     selected: m == tempMonth,
                     onSelected: (_) => setDialogState(() => tempMonth = m),
                   );
@@ -329,7 +392,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(s.tr('Batal', 'Cancel')),
             ),
             FilledButton(
               onPressed: () {
@@ -341,7 +404,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 );
                 Navigator.pop(ctx);
               },
-              child: const Text('Terapkan'),
+              child: Text(s.tr('Terapkan', 'Apply')),
             ),
           ],
         ),
@@ -390,8 +453,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: Text(
-                              Formatters.rupiah(summary.maxIncomeCeiling),
+                            child: AnimatedCurrencyText(
+                              amount: summary.maxIncomeCeiling,
                               style: theme.textTheme.headlineSmall?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.income,
@@ -545,9 +608,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                       color: AppColors.expense.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Text(
-                      'Peringatan: Total budget yang dialokasikan melebihi total penghasilan periode ini!',
-                      style: TextStyle(
+                    child: Text(
+                      s.tr(
+                        'Peringatan: Total budget yang dialokasikan melebihi total penghasilan periode ini!',
+                        'Warning: Total allocated budget exceeds your total income for this period!',
+                      ),
+                      style: const TextStyle(
                         color: AppColors.expense,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -644,6 +710,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
     required List<BudgetCategoryProgress> items,
   }) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
     // Hanya tampilkan kategori yang memang sudah ditambahkan ke budget oleh user
     // sehingga Needs & Wants di menu Budget mulai 100% kosong sampai ditambah lewat tombol "+".
     final visibleItems = items
@@ -677,7 +744,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 const SizedBox(width: 8),
                 if (visibleItems.isNotEmpty) ...[
                   Tooltip(
-                    message: 'Kosongkan semua budget ini',
+                    message: s.tr(
+                      'Kosongkan semua budget ini',
+                      'Clear all budgets in this group',
+                    ),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(14),
                       onTap: () async {
@@ -704,7 +774,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                           vertical: 4,
                         ),
                         child: Text(
-                          'Kosongkan',
+                          s.tr('Kosongkan', 'Clear'),
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
@@ -719,7 +789,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 Material(
                   key: subType == 'needs'
                       ? FimoTourKeys.budgetAddNeedsBtn
-                      : null,
+                      : const Key('budget_add_wants_btn'),
                   color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(18),
                   child: InkWell(
@@ -742,7 +812,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                           Icon(Icons.add_rounded, size: 17, color: color),
                           const SizedBox(width: 2),
                           Text(
-                            'Tambah',
+                            s.tr('Tambah', 'Add'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
@@ -888,10 +958,19 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                           const SizedBox(height: 4),
                           Text(
                             item.allocatedAmount == 0
-                                ? 'Belum dianggarkan (tap untuk atur)'
+                                ? s.tr(
+                                    'Belum dianggarkan (tap untuk atur)',
+                                    'Not budgeted (tap to set)',
+                                  )
                                 : (item.remaining >= 0
-                                    ? 'Sisa budget: ${Formatters.rupiah(item.remaining)}'
-                                    : 'Over budget: ${Formatters.rupiah(item.remaining.abs())}'),
+                                    ? s.tr(
+                                        'Sisa budget: ${Formatters.rupiah(item.remaining)}',
+                                        'Budget left: ${Formatters.rupiah(item.remaining)}',
+                                      )
+                                    : s.tr(
+                                        'Melebihi budget: ${Formatters.rupiah(item.remaining.abs())}',
+                                        'Over budget: ${Formatters.rupiah(item.remaining.abs())}',
+                                      )),
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: item.isOverBudget
                                   ? AppColors.expense
@@ -1070,10 +1149,13 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 children: [
                   Text(
                     editingItem != null
-                        ? 'Ubah Budget ${editingItem.category.name}'
+                        ? s.tr(
+                            'Ubah Budget ${editingItem.category.name}',
+                            'Edit Budget ${editingItem.category.name}',
+                          )
                         : (subType == 'needs'
-                            ? 'Tambah Budget Needs'
-                            : 'Tambah Budget Wants'),
+                            ? s.tr('Tambah Budget Kebutuhan', 'Add Needs Budget')
+                            : s.tr('Tambah Budget Keinginan', 'Add Wants Budget')),
                     style: const TextStyle(
                       fontSize: 17.5,
                       fontWeight: FontWeight.w800,
@@ -1156,10 +1238,16 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                     enabled: editingItem == null,
                     textCapitalization: TextCapitalization.words,
                     decoration: InputDecoration(
-                      labelText: 'Nama Kategori',
+                      labelText: s.tr('Nama Kategori', 'Category Name'),
                       hintText: subType == 'needs'
-                          ? 'Misal: Transportasi, Kostan, Kuota...'
-                          : 'Misal: Kopi, Hiburan, Belanja...',
+                          ? s.tr(
+                              'Misal: Transportasi, Kostan, Kuota...',
+                              'e.g. Transport, Rent, Internet...',
+                            )
+                          : s.tr(
+                              'Misal: Kopi, Hiburan, Belanja...',
+                              'e.g. Coffee, Entertainment, Shopping...',
+                            ),
                       prefixIcon: const Icon(Icons.label_outline_rounded),
                     ),
                     onChanged: (_) => setSheetState(() {}),
@@ -1170,8 +1258,11 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                     keyboardType: TextInputType.number,
                     autofocus: editingItem != null,
                     inputFormatters: [ThousandsSeparatorInputFormatter()],
-                    decoration: const InputDecoration(
-                      labelText: 'Nominal Budget Bulanan',
+                    decoration: InputDecoration(
+                      labelText: s.tr(
+                        'Nominal Budget Bulanan',
+                        'Monthly Budget Amount',
+                      ),
                       prefixText: 'Rp ',
                       hintText: '500.000',
                     ),
@@ -1210,7 +1301,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                               );
                               if (ctx.mounted) Navigator.pop(ctx);
                             },
-                            child: const Text('Hapus Budget'),
+                            child: Text(s.tr('Hapus Budget', 'Remove Budget')),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -1223,7 +1314,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                           ),
                           onPressed: saveQuickBudget,
                           icon: const Icon(Icons.check_rounded, size: 19),
-                          label: const Text('Simpan Budget'),
+                          label: Text(s.tr('Simpan Budget', 'Save Budget')),
                         ),
                       ),
                     ],
@@ -1252,6 +1343,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
         .getCategories(type: 'income');
     if (!context.mounted) return;
 
+    final s = ref.read(appStringsProvider);
     var mode = summary.incomeFilterMode;
     final selected = Set<int>.from(summary.selectedIncomeCategoryIds);
 
@@ -1259,7 +1351,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Filter Sumber Penghasilan Budget'),
+          title: Text(
+            s.tr(
+              'Filter Sumber Penghasilan Budget',
+              'Budget Income Source Filter',
+            ),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1270,16 +1367,26 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                   onChanged: (v) {
                     if (v != null) setDialogState(() => mode = v);
                   },
-                  child: const Column(
+                  child: Column(
                     children: [
                       RadioListTile<String>(
                         contentPadding: EdgeInsets.zero,
-                        title: Text('Semua Kategori Penghasilan'),
+                        title: Text(
+                          s.tr(
+                            'Semua Kategori Penghasilan',
+                            'All Income Categories',
+                          ),
+                        ),
                         value: 'all',
                       ),
                       RadioListTile<String>(
                         contentPadding: EdgeInsets.zero,
-                        title: Text('Pilih Kategori Penghasilan Tertentu'),
+                        title: Text(
+                          s.tr(
+                            'Pilih Kategori Penghasilan Tertentu',
+                            'Select Specific Income Categories',
+                          ),
+                        ),
                         value: 'selected',
                       ),
                     ],
@@ -1311,7 +1418,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(s.tr('Batal', 'Cancel')),
             ),
             FilledButton(
               onPressed: () async {
@@ -1331,7 +1438,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('Simpan'),
+              child: Text(s.tr('Simpan', 'Save')),
             ),
           ],
         ),
@@ -1436,7 +1543,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Atur Alokasi Budget',
+                          ref.read(appStringsProvider).tr(
+                                'Atur Alokasi Budget',
+                                'Edit Budget Allocations',
+                              ),
                           style: Theme.of(ctx)
                               .textTheme
                               .titleMedium
@@ -1462,8 +1572,13 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Max Penghasilan',
-                                style: TextStyle(fontSize: 11)),
+                            Text(
+                              ref.read(appStringsProvider).tr(
+                                    'Max Penghasilan',
+                                    'Max Income',
+                                  ),
+                              style: const TextStyle(fontSize: 11),
+                            ),
                             Text(
                               Formatters.rupiah(summary.maxIncomeCeiling),
                               style:
@@ -1476,8 +1591,14 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                           children: [
                             Text(
                               remaining >= 0
-                                  ? 'Sisa Belum Dialokasi'
-                                  : 'Melebihi Plafon',
+                                  ? ref.read(appStringsProvider).tr(
+                                        'Sisa Belum Dialokasi',
+                                        'Unallocated Left',
+                                      )
+                                  : ref.read(appStringsProvider).tr(
+                                        'Melebihi Plafon',
+                                        'Over Ceiling',
+                                      ),
                               style: const TextStyle(fontSize: 11),
                             ),
                             Text(
@@ -1499,9 +1620,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                     child: ListView(
                       controller: scrollCtrl,
                       children: [
-                        const Text(
-                          'NEEDS (Kebutuhan)',
-                          style: TextStyle(
+                        Text(
+                          ref.read(appStringsProvider).tr(
+                                'NEEDS (Kebutuhan)',
+                                'NEEDS',
+                              ),
+                          style: const TextStyle(
                             fontWeight: FontWeight.w800,
                             color: AppColors.needs,
                           ),
@@ -1519,8 +1643,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                               decoration: InputDecoration(
                                 labelText: item.category.name,
                                 prefixText: 'Rp ',
-                                helperText:
-                                    'Terpakai: ${Formatters.rupiah(item.spentAmount)}',
+                                helperText: ref.read(appStringsProvider).tr(
+                                      'Terpakai: ${Formatters.rupiah(item.spentAmount)}',
+                                      'Spent: ${Formatters.rupiah(item.spentAmount)}',
+                                    ),
                               ),
                               onChanged: (_) => setSheetState(() {}),
                             ),
@@ -1530,14 +1656,20 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: Text(
-                              'Belum ada budget Needs. Tambahkan lewat tombol + di kartu Needs.',
+                              ref.read(appStringsProvider).tr(
+                                    'Belum ada budget Needs. Tambahkan lewat tombol + di kartu Needs.',
+                                    'No Needs budgets yet. Add one via the + button on the Needs card.',
+                                  ),
                               style: Theme.of(ctx).textTheme.bodySmall,
                             ),
                           ),
                         const SizedBox(height: 12),
-                        const Text(
-                          'WANTS (Keinginan)',
-                          style: TextStyle(
+                        Text(
+                          ref.read(appStringsProvider).tr(
+                                'WANTS (Keinginan)',
+                                'WANTS',
+                              ),
+                          style: const TextStyle(
                             fontWeight: FontWeight.w800,
                             color: AppColors.wants,
                           ),
@@ -1555,8 +1687,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                               decoration: InputDecoration(
                                 labelText: item.category.name,
                                 prefixText: 'Rp ',
-                                helperText:
-                                    'Terpakai: ${Formatters.rupiah(item.spentAmount)}',
+                                helperText: ref.read(appStringsProvider).tr(
+                                      'Terpakai: ${Formatters.rupiah(item.spentAmount)}',
+                                      'Spent: ${Formatters.rupiah(item.spentAmount)}',
+                                    ),
                               ),
                               onChanged: (_) => setSheetState(() {}),
                             ),
@@ -1564,7 +1698,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                         ),
                         if (budgetedWants.isEmpty)
                           Text(
-                            'Belum ada budget Wants. Tambahkan lewat tombol + di kartu Wants.',
+                            ref.read(appStringsProvider).tr(
+                                  'Belum ada budget Wants. Tambahkan lewat tombol + di kartu Wants.',
+                                  'No Wants budgets yet. Add one via the + button on the Wants card.',
+                                ),
                             style: Theme.of(ctx).textTheme.bodySmall,
                           ),
                       ],
@@ -1574,7 +1711,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                   FilledButton.icon(
                     onPressed: saveAllocations,
                     icon: const Icon(Icons.save_rounded),
-                    label: const Text('Simpan Alokasi Budget'),
+                    label: Text(
+                      ref.read(appStringsProvider).tr(
+                            'Simpan Alokasi Budget',
+                            'Save Budget Allocations',
+                          ),
+                    ),
                   ),
                 ],
               ),
@@ -1693,8 +1835,8 @@ class _SubSummaryCard extends ConsumerWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(
-                Formatters.rupiah(spent),
+              child: AnimatedCurrencyText(
+                amount: spent,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: over ? AppColors.expense : null,
@@ -1702,7 +1844,10 @@ class _SubSummaryCard extends ConsumerWidget {
               ),
             ),
             Text(
-              'dari ${Formatters.rupiah(allocated)}',
+              s.tr(
+                'dari ${Formatters.rupiah(allocated)}',
+                'of ${Formatters.rupiah(allocated)}',
+              ),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

@@ -8,7 +8,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
 import '../../core/widgets/daysheet_copyright_footer.dart';
 import '../../core/widgets/fimo_app_tour.dart';
-import '../../core/widgets/fimo_logo_loader.dart';
+import '../../core/widgets/fimo_motion_widgets.dart';
 import '../../core/widgets/payment_bank_card.dart';
 import '../../core/widgets/rooster_bank_icon.dart';
 import '../../core/widgets/sliding_pill_control.dart';
@@ -35,18 +35,41 @@ class DashboardScreen extends ConsumerStatefulWidget {
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+class _DashboardScreenState extends ConsumerState<DashboardScreen>
+    with SingleTickerProviderStateMixin {
   // ValueNotifier lokal agar ganti tab kartu (Semua/Debit/Tabungan/E-Wallet/Tunai)
   // HANYA me-rebuild kartu Dompet (0 rebuild grafik, KPI, tabel & aktivitas Beranda!)
   final ValueNotifier<String> _selectedAccountTab =
       ValueNotifier<String>('Semua');
   final _recentActivitiesScrollCtrl = ScrollController();
+  late final AnimationController _entryCtrl;
+  bool _entryStarted = false;
   DashboardSummary? _cachedSummary;
   List<PaymentMethodBalanceSummary>? _cachedBalances;
   List<PaymentMethodSavingInfoRow>? _cachedSavingsRows;
 
   @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 580),
+    );
+  }
+
+  void _triggerCascadeOnceReady({required bool ready, required bool lowEnd}) {
+    if (!ready || _entryStarted) return;
+    _entryStarted = true;
+    if (lowEnd) {
+      _entryCtrl.value = 1.0;
+    } else {
+      _entryCtrl.forward(from: 0.0);
+    }
+  }
+
+  @override
   void dispose() {
+    _entryCtrl.dispose();
     _selectedAccountTab.dispose();
     _recentActivitiesScrollCtrl.dispose();
     super.dispose();
@@ -86,16 +109,46 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isEntryReady = FimoAppEntryScope.isEntryReady(context);
+    final userProfile = ref.watch(userProfileProvider);
+    final lowEnd = ref.watch(effectiveLowEndModeProvider);
+    final isWide = ResponsiveLayout.isTabletOrLarger(context);
+    final hPad = ResponsiveLayout.horizontalPadding(context);
+
+    // Selama Splash masih menutupi layar, tunda query berat SQLite agar Splash 100% ringan
+    // dan begitu Splash selesai, transisi Skeleton -> Cascade Apple-Spring tampil utuh di depan mata user!
+    if (!isEntryReady) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 8),
+                child: ResponsiveSliverItem(
+                  child: _buildVeloraTopBar(context, userProfile: userProfile),
+                ),
+              ),
+              Expanded(
+                child: DashboardFullSkeleton(
+                  animate: false,
+                  horizontalPadding: hPad,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final filter = ref.watch(dashboardFilterProvider);
     final summaryAsync = ref.watch(dashboardSummaryProvider);
     final balancesAsync = ref.watch(paymentMethodBalancesProvider);
     final savingsInfoAsync = ref.watch(realtimeSavingsByMethodProvider);
     final pinnedIds = ref.watch(pinnedHomeAccountIdsProvider);
-    final userProfile = ref.watch(userProfileProvider);
     final isPro = ref.watch(isProPlanProvider);
     final s = ref.watch(appStringsProvider);
-    final isWide = ResponsiveLayout.isTabletOrLarger(context);
-    final hPad = ResponsiveLayout.horizontalPadding(context);
 
     final activeCatFilterCount = filter.selectedIncomeCategoryIds.length +
         filter.selectedExpenseCategoryIds.length +
@@ -113,6 +166,38 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (latestSavingsRows != null) _cachedSavingsRows = latestSavingsRows;
     final effectiveSavingsRows = latestSavingsRows ?? _cachedSavingsRows;
 
+    final hasInitialError = balancesAsync.hasError || summaryAsync.hasError;
+    final isInitialLoading =
+        !hasInitialError && (effectiveBalances == null || effectiveSummary == null);
+
+    // Tampilkan 1 halaman Skeleton utuh yang seragam (tanpa mencampur kartu asli & skeleton)
+    if (isInitialLoading) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 8),
+                child: ResponsiveSliverItem(
+                  child: _buildVeloraTopBar(context, userProfile: userProfile),
+                ),
+              ),
+              Expanded(
+                child: DashboardFullSkeleton(
+                  animate: !lowEnd,
+                  horizontalPadding: hPad,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    _triggerCascadeOnceReady(ready: true, lowEnd: lowEnd);
+
     final balances = effectiveBalances ?? const <PaymentMethodBalanceSummary>[];
 
     final dashboardItems = <Widget Function(BuildContext)>[
@@ -125,22 +210,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       balances: effectiveBalances,
                       pinnedIds: pinnedIds,
                     )
-                  : balancesAsync.when(
-                      data: (list) => _buildRekeningDeckCard(
-                        ctx,
-                        balances: list,
-                        pinnedIds: pinnedIds,
-                      ),
-                      loading: () => Container(
-                        height: 240,
-                        decoration: BoxDecoration(
-                          color: Theme.of(ctx).colorScheme.surface,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: const Center(child: FimoLogoLoader(width: 84)),
-                      ),
-                      error: (e, _) => _ErrorBox(message: '$e'),
-                    ),
+                  : _ErrorBox(message: '${balancesAsync.error}'),
             ),
           ),
       (ctx) => RepaintBoundary(
@@ -290,11 +360,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               child: _ErrorBox(message: '${summaryAsync.error}'),
             )
       else
-        (_) => const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: FimoLogoLoader(width: 72),
-              ),
+        (_) => Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: DashboardSummarySkeleton(animate: !lowEnd),
             ),
     ];
 
@@ -330,7 +398,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                   itemCount: dashboardItems.length,
                   itemBuilder: (itemCtx, idx) => ResponsiveSliverItem(
-                    child: dashboardItems[idx](itemCtx),
+                    // idx == 3 adalah grid Bento 2x2 yang sudah memiliki ripple 1-2-3-4 internal per kartu
+                    child: idx == 3
+                        ? dashboardItems[idx](itemCtx)
+                        : FimoStaggeredEntranceItem(
+                            controller: _entryCtrl,
+                            index: idx > 3 ? idx + 1 : idx,
+                            enabled: !lowEnd,
+                            child: dashboardItems[idx](itemCtx),
+                          ),
                   ),
                 ),
               ),
@@ -1022,16 +1098,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          hideBalances
-                              ? s.tr(
-                                  'Total Saldo: Rp ••••••• (${balances.length} dompet)',
-                                  'Total Balance: Rp ••••••• (${balances.length} wallets)',
-                                )
-                              : s.tr(
-                                  'Total Saldo: ${Formatters.rupiah(totalReal)} (${balances.length} dompet)',
-                                  'Total Balance: ${Formatters.rupiah(totalReal)} (${balances.length} wallets)',
-                                ),
+                        AnimatedCurrencyText(
+                          amount: totalReal,
+                          masked: hideBalances,
+                          maskedText: 'Rp •••••••',
+                          prefix: s.tr('Total Saldo: ', 'Total Balance: '),
+                          suffix: s.tr(
+                            ' (${balances.length} dompet)',
+                            ' (${balances.length} wallets)',
+                          ),
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 12.5,
@@ -1399,10 +1474,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final needsLbl = s.tr('Kebutuhan', 'Needs');
     final wantsLbl = s.tr('Keinginan', 'Wants');
     final wdLbl = s.tr('Tarik', 'WD');
-    final cards = [
+    final lowEnd = ref.watch(effectiveLowEndModeProvider);
+    final rawCards = [
       _BentoKpiTile(
         title: s.tr('Uang Masuk', 'Income'),
-        value: Formatters.rupiah(summary.totalIncome),
+        amount: summary.totalIncome,
         subtitle: s.tr(
           '${summary.incomeByCategoryDesc.length} sumber kategori',
           '${summary.incomeByCategoryDesc.length} categories',
@@ -1413,7 +1489,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       _BentoKpiTile(
         title: s.tr('Uang Keluar', 'Expenses'),
-        value: Formatters.rupiah(summary.totalExpense),
+        amount: summary.totalExpense,
         subtitle: summary.totalSavingWithdrawExpense > 0
             ? '$needsLbl ${Formatters.compactRupiah(summary.totalNeedsExpense)} • $wantsLbl ${Formatters.compactRupiah(summary.totalWantsExpense)} • $wdLbl ${Formatters.compactRupiah(summary.totalSavingWithdrawExpense)}'
             : '$needsLbl ${Formatters.compactRupiah(summary.totalNeedsExpense)} • $wantsLbl ${Formatters.compactRupiah(summary.totalWantsExpense)}',
@@ -1423,7 +1499,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       _BentoKpiTile(
         title: s.tr('Selisih Arus Kas', 'Net Cashflow'),
-        value: Formatters.rupiah(summary.netCashflow, showSign: true),
+        amount: summary.netCashflow,
+        showSign: true,
         subtitle: summary.netCashflow >= 0
             ? s.tr('Surplus periode ini', 'Surplus this period')
             : s.tr('Defisit periode ini', 'Deficit this period'),
@@ -1434,7 +1511,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       _BentoKpiTile(
         title: s.tr('Tabungan (Filter)', 'Savings (Filter)'),
-        value: Formatters.rupiah(summary.periodNetSaving),
+        amount: summary.periodNetSaving,
         subtitle: summary.periodSavingOut > 0
             ? s.tr(
                 'Setor ${Formatters.compactRupiah(summary.periodSavingDeposited)} • Tarik ${Formatters.compactRupiah(summary.periodSavingOut)}',
@@ -1450,6 +1527,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         iconWidget: RoosterBankIcon(size: 15, color: AppColors.saving),
       ),
     ];
+
+    final cards = List<Widget>.generate(
+      rawCards.length,
+      (i) => FimoStaggeredEntranceItem(
+        controller: _entryCtrl,
+        index: 3,
+        subOffset: i * 0.036,
+        slideY: 18,
+        enabled: !lowEnd,
+        child: rawCards[i],
+      ),
+    );
 
     if (isWide) {
       return RepaintBoundary(
@@ -2512,16 +2601,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 class _BentoKpiTile extends StatelessWidget {
   const _BentoKpiTile({
     required this.title,
-    required this.value,
+    required this.amount,
     required this.subtitle,
     required this.accentColor,
     required this.lightTint,
     required this.icon,
+    this.showSign = false,
     this.iconWidget,
   });
 
   final String title;
-  final String value;
+  final int amount;
+  final bool showSign;
   final String subtitle;
   final Color accentColor;
   final Color lightTint;
@@ -2580,8 +2671,9 @@ class _BentoKpiTile extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              value,
+            child: AnimatedCurrencyText(
+              amount: amount,
+              showSign: showSign,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w800,
                 color: theme.colorScheme.onSurface,

@@ -180,12 +180,11 @@ class _PromoBannerCarouselState extends ConsumerState<PromoBannerCarousel>
             fit: StackFit.expand,
             children: [
               // Seamless edge-to-edge PageView: ZERO gap/border/pembatas antar slide ala Shopee
+              // itemCount: null saat >1 banner memakai infinite PageView tanpa galat floating-point itemExtent*count
               PageView.builder(
                 controller: ctrl,
                 padEnds: false,
-                itemCount: banners.length > 1
-                    ? banners.length * _loopBaseMultiplier * 2
-                    : 1,
+                itemCount: banners.length > 1 ? null : 1,
                 onPageChanged: (pageIdx) {
                   final realIdx = pageIdx % banners.length;
                   if (realIdx != _activeRealIndex && mounted) {

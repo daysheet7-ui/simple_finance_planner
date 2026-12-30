@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../utils/formatters.dart';
 import '../utils/icon_catalog.dart';
 import 'card_image_helper.dart' as card_img;
+import 'fimo_motion_widgets.dart';
 
 enum CardArtworkPattern {
   layeredWave,
@@ -357,9 +358,6 @@ class PaymentBankCard extends StatelessWidget {
       isEn: isEn,
     );
 
-    final balanceText =
-        hideBalance ? 'Rp •••••••' : Formatters.rupiah(realBalance);
-
     return RepaintBoundary(
       child: GestureDetector(
         onTap: onTap,
@@ -487,8 +485,10 @@ class PaymentBankCard extends StatelessWidget {
                                 color: Colors.white.withValues(alpha: 0.12),
                               ),
                             ),
-                            child: Text(
-                              balanceText,
+                            child: AnimatedCurrencyText(
+                              amount: realBalance,
+                              masked: hideBalance,
+                              maskedText: 'Rp •••••••',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

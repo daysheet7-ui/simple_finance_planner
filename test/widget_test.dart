@@ -19,6 +19,7 @@ import 'package:simple_financial_planner/core/utils/formatters.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_app_tour.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_dropdown_field.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_logo_loader.dart';
+import 'package:simple_financial_planner/core/widgets/fimo_motion_widgets.dart';
 import 'package:simple_financial_planner/core/widgets/fimo_splash_overlay.dart';
 import 'package:simple_financial_planner/core/widgets/modern_bottom_nav_bar.dart';
 import 'package:simple_financial_planner/core/widgets/payment_bank_card.dart';
@@ -26,6 +27,7 @@ import 'package:simple_financial_planner/core/widgets/profile_photo_cropper_dial
 import 'package:simple_financial_planner/core/widgets/sliding_pill_control.dart';
 import 'package:simple_financial_planner/core/widgets/stacked_bank_card_deck.dart';
 import 'package:simple_financial_planner/services/privacy_shield_guard.dart';
+import 'package:simple_financial_planner/services/reset_undo_service.dart';
 import 'package:simple_financial_planner/data/database/app_database.dart';
 import 'package:simple_financial_planner/data/models/finance_models.dart';
 import 'package:simple_financial_planner/data/repositories/finance_repository.dart';
@@ -3148,9 +3150,12 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.byKey(const Key('profile_cropper_confirm_btn')));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 260)),
-    );
+    await tester.pump();
+    await tester.runAsync(() async {
+      for (var i = 0; i < 40 && croppedResult == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    });
     await tester.pumpAndSettle();
 
     expect(croppedResult, isNotNull);
@@ -3230,6 +3235,360 @@ void main() {
 
     expect(find.byKey(const Key('profile_photo_viewer_page')), findsNothing);
     expect(find.text('Edit Profil & Avatar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Export PDF/Excel buttons match size identically & English mode translates Activity empty state and Budget + Add cleanly',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({'fimo_app_language_v1': 'en'});
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Tab Profile -> pastikan tombol Export Excel & Export PDF ukurannya identik
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profile'),
+    ));
+    await tester.pumpAndSettle();
+
+    final settingsScrollable = find
+        .descendant(
+          of: find.byKey(const PageStorageKey<String>('settings_list_scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_export_excel_btn')),
+      220,
+      scrollable: settingsScrollable,
+    );
+    await tester.pumpAndSettle();
+
+    final excelSize = tester.getSize(
+      find.byKey(const Key('settings_export_excel_btn')),
+    );
+    final pdfSize = tester.getSize(
+      find.byKey(const Key('settings_export_pdf_btn')),
+    );
+    expect(excelSize.height, closeTo(pdfSize.height, 0.5));
+    expect(excelSize.width, closeTo(pdfSize.width, 0.5));
+
+    // 2. Tab Activity posisi kosong -> 100% English (MON..SUN, Show All, No records, Add Income/Expense)
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Activity'),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('MON'), findsOneWidget);
+    expect(find.text('SEN'), findsNothing);
+    expect(find.text('Show All'), findsOneWidget);
+    expect(find.text('Tampilkan Semua'), findsNothing);
+
+    final txScrollable = find
+        .descendant(
+          of: find.byKey(const PageStorageKey<String>('transactions_list_scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('activity_empty_state_card')),
+      200,
+      scrollable: txScrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No records on'), findsOneWidget);
+    expect(find.textContaining('Belum ada catatan'), findsNothing);
+    expect(find.text('Add Income'), findsOneWidget);
+    expect(find.text('Add Expense'), findsOneWidget);
+
+    // 3. Tab Budget -> tombol + Add (bukan + Tambah) & label of Rp
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Budget'),
+    ));
+    await tester.pumpAndSettle();
+
+    final budgetScrollable = find
+        .descendant(
+          of: find.byKey(const PageStorageKey<String>('budget_list_scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.byKey(FimoTourKeys.budgetAddNeedsBtn),
+      200,
+      scrollable: budgetScrollable,
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(FimoTourKeys.budgetAddNeedsBtn),
+        matching: find.text('Add'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Tambah'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Skeleton screens render cleanly during loading and AnimatedCurrencyText rolls balance smoothly with mask support',
+      (WidgetTester tester) async {
+    // 1. Uji Skeleton widgets pada mode terang & gelap tanpa exception
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                DashboardWalletSkeleton(),
+                SizedBox(height: 12),
+                DashboardSummarySkeleton(),
+                SizedBox(height: 12),
+                BudgetSkeleton(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('dashboard_wallet_skeleton')), findsOneWidget);
+    expect(find.byKey(const Key('dashboard_summary_skeleton')), findsOneWidget);
+    expect(find.byKey(const Key('budget_skeleton')), findsOneWidget);
+
+    // 2. Uji AnimatedCurrencyText bergulir dari 0 -> Rp 2.500.000 lalu mendukung mode sembunyi (masked)
+    final amountNotifier = ValueNotifier<int>(2500000);
+    final maskNotifier = ValueNotifier<bool>(false);
+    addTearDown(amountNotifier.dispose);
+    addTearDown(maskNotifier.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Center(
+            child: ValueListenableBuilder<int>(
+              valueListenable: amountNotifier,
+              builder: (_, amt, _) => ValueListenableBuilder<bool>(
+                valueListenable: maskNotifier,
+                builder: (_, masked, _) => AnimatedCurrencyText(
+                  key: const Key('test_currency_counter'),
+                  amount: amt,
+                  masked: masked,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Pada frame awal (sebelum selesai) nilai sedang bergulir naik (bukan langsung 2.500.000)
+    await tester.pump(const Duration(milliseconds: 80));
+    final midText = tester
+        .widget<Text>(find.descendant(
+          of: find.byKey(const Key('test_currency_counter')),
+          matching: find.byType(Text),
+        ))
+        .data!;
+    expect(midText, isNot('Rp 2.500.000'));
+
+    // Setelah animasi selesai -> nilai tepat Rp 2.500.000
+    await tester.pumpAndSettle();
+    expect(find.text('Rp 2.500.000'), findsOneWidget);
+
+    // Mode sembunyi -> tampil Rp •••••••
+    maskNotifier.value = true;
+    await tester.pump();
+    expect(find.text('Rp •••••••'), findsOneWidget);
+
+    // Buka mata kembali -> bergulir lagi hingga Rp 2.500.000
+    maskNotifier.value = false;
+    await tester.pumpAndSettle();
+    expect(find.text('Rp 2.500.000'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Factory Reset saves 7-day Undo snapshot that restores all SQLite data, profile & Pro plan, while Permanent Delete leaves zero Undo trace',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final repo = FinanceRepository(testDb);
+
+    // 1. Seed data nyata user: dompet custom, transaksi, target saving
+    final pmId = await repo.createPaymentMethod(
+      name: 'Dompet BCA Undo',
+      cardType: 'Debit',
+      initialBalance: 2000000,
+      initialBalanceDate: DateTime(2026, 12, 1),
+    );
+    final incCats = await repo.getCategories(type: 'income');
+    await repo.addTransaction(
+      type: 'income',
+      date: DateTime(2026, 12, 15),
+      categoryId: incCats.first.id,
+      amount: 5000000,
+      description: 'Gaji Undo Test',
+      paymentMethodId: pmId,
+    );
+    await repo.createSavingGoal(name: 'Dana Darurat Undo', targetAmount: 10000000);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(testDb),
+          updateCheckProvider.overrideWith((ref) async => null),
+          promoAdsProvider.overrideWith(
+            (ref) async => const AdsFeedResult(isOnline: false, items: []),
+          ),
+          onboardingCompletedProvider.overrideWith(
+            (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+          ),
+          appPlanProvider.overrideWith(
+            (ref) => AppPlanNotifier(initialTier: AppPlanTier.pro),
+          ),
+        ],
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Set nama profil custom + persist Pro plan ke SharedPreferences
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ModernBottomNavBar)),
+    );
+    await container
+        .read(userProfileProvider.notifier)
+        .updateProfile(displayName: 'Dandi Undo');
+    await container.read(appPlanProvider.notifier).setPlanTier(AppPlanTier.pro);
+    await tester.pumpAndSettle();
+
+    // 2. Masuk ke Profil -> Hapus Data Aplikasi (Reset Awal) mode aman (default Undo 7 hari)
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+
+    final settingsScrollable = find
+        .descendant(
+          of: find.byKey(const PageStorageKey<String>('settings_list_scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_reset_all_data_btn')),
+      260,
+      scrollable: settingsScrollable,
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settings_reset_all_data_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reset_permanent_checkbox')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm_reset_all_data_btn')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 3600));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Verifikasi data benar-benar terhapus & banner Undo muncul di Onboarding!
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(find.byKey(const Key('onboarding_undo_reset_banner')), findsOneWidget);
+    expect((await repo.getSavingGoals()).isEmpty, isTrue);
+    expect((await repo.getPaymentMethods()).length, 1);
+
+    // 3. Klik Undo -> Konfirmasi Pulihkan Sekarang -> Seluruh data & profil & Pro kembali 100%!
+    await tester.tap(find.byKey(const Key('onboarding_undo_reset_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('confirm_undo_reset_btn')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm_undo_reset_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(find.byType(ModernBottomNavBar), findsOneWidget);
+    expect(
+      (await repo.getPaymentMethods()).any((m) => m.name == 'Dompet BCA Undo'),
+      isTrue,
+    );
+    expect(
+      (await repo.getSavingGoals()).any((g) => g.name == 'Dana Darurat Undo'),
+      isTrue,
+    );
+    expect(
+      (await testDb.select(testDb.transactions).get())
+          .any((t) => t.description == 'Gaji Undo Test'),
+      isTrue,
+    );
+    expect(container.read(userProfileProvider).displayName, 'Dandi Undo');
+    expect(container.read(appPlanProvider), AppPlanTier.pro);
+    expect(await ResetUndoService.loadAvailableMeta(), isNull);
+
+    // 4. Uji Reset Permanen (centang checkbox Hapus permanen) -> TIDAK ada banner Undo!
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+
+    final settingsScrollable2 = find
+        .descendant(
+          of: find.byKey(const PageStorageKey<String>('settings_list_scroll')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_reset_all_data_btn')),
+      260,
+      scrollable: settingsScrollable2,
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settings_reset_all_data_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reset_permanent_checkbox')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_reset_all_data_btn')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 3600));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(find.byKey(const Key('onboarding_undo_reset_banner')), findsNothing);
+    expect(await ResetUndoService.loadAvailableMeta(), isNull);
     expect(tester.takeException(), isNull);
   });
 }

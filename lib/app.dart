@@ -14,6 +14,7 @@ import 'core/responsive/responsive_layout.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/fimo_app_tour.dart';
 import 'core/widgets/fimo_logo_loader.dart';
+import 'core/widgets/fimo_motion_widgets.dart';
 import 'core/widgets/fimo_splash_overlay.dart';
 import 'core/widgets/modern_bottom_nav_bar.dart';
 import 'core/widgets/rooster_bank_icon.dart';
@@ -901,8 +902,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
             child: onboardingDone
-                ? KeyedSubtree(
+                ? FimoAppEntryScope(
                     key: const ValueKey<String>('main_navigation_shell_body'),
+                    isReady: !_showSplash,
                     child: shell,
                   )
                 : OnboardingScreen(

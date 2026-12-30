@@ -6,6 +6,7 @@ import '../../core/config/app_plan.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
 import '../../providers/app_providers.dart';
+import '../../services/reset_undo_service.dart';
 
 /// Onboarding 2 tahap yang tampil 1x saat aplikasi pertama kali dibuka pasca-install:
 /// - Tahap 1: Story carousel modern 2 slide (gaya clean white fintech + toggle bahasa ID/EN + progress bar cerita)
@@ -146,6 +147,121 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     }
   }
 
+  Future<void> _handleUndoReset(ResetUndoMeta meta) async {
+    if (_submitting) return;
+    _storyCtrl.stop();
+    setState(() => _submitting = true);
+    try {
+      final restored = await showResetUndoRestoreDialog(
+        context,
+        ref,
+        meta: meta,
+      );
+      if (!restored && mounted && !_showNameStep && widget.isActive) {
+        _storyCtrl.forward(from: _storyCtrl.value);
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Widget _buildUndoResetBanner(
+    AppStrings s,
+    ResetUndoMeta meta, {
+    required bool isCompact,
+  }) {
+    final daysLeft = meta.remainingDaysAt(DateTime.now());
+    return Padding(
+      padding: EdgeInsets.fromLTRB(24, isCompact ? 8 : 12, 24, 0),
+      child: Container(
+        key: const Key('onboarding_undo_reset_banner'),
+        padding: EdgeInsets.symmetric(
+          horizontal: isCompact ? 10 : 12,
+          vertical: isCompact ? 7 : 9,
+        ),
+        decoration: BoxDecoration(
+          color: _oceanSoftBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _oceanBorder),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: _oceanPrimary.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.history_rounded,
+                size: 16,
+                color: _oceanDeep,
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    s.tr('Baru saja reset data?', 'Just reset your data?'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0E1726),
+                    ),
+                  ),
+                  Text(
+                    s.tr(
+                      '${meta.walletCount} dompet • ${meta.transactionCount} transaksi • $daysLeft hari',
+                      '${meta.walletCount} wallets • ${meta.transactionCount} tx • ${daysLeft}d left',
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              key: const Key('onboarding_undo_reset_btn'),
+              style: FilledButton.styleFrom(
+                backgroundColor: _oceanPrimary,
+                foregroundColor: Colors.white,
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 7,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: _submitting ? null : () => _handleUndoReset(meta),
+              child: Text(
+                s.tr('Undo', 'Undo'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _storyCtrl.removeStatusListener(_handleStoryCompleted);
@@ -191,6 +307,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   ) {
     final size = MediaQuery.sizeOf(context);
     final isCompact = size.width < 360 || size.height < 640;
+    final undoMeta = ref.watch(resetUndoMetaProvider);
 
     final slides = <_OnboardingSlideData>[
       _OnboardingSlideData(
@@ -331,7 +448,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     ),
                   ),
 
-                  SizedBox(height: isCompact ? 16 : 28),
+                  if (undoMeta != null)
+                    _buildUndoResetBanner(s, undoMeta, isCompact: isCompact),
+
+                  SizedBox(height: isCompact ? 12 : (undoMeta != null ? 16 : 28)),
 
                   // Carousel Konten 3 Slide
                   Expanded(
