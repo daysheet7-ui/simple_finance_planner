@@ -4,7 +4,7 @@ import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 
 /// InheritedWidget penanda apakah Splash Screen sudah selesai dan konten utama
-/// siap memutar animasi masuk (Skeleton -> Staggered Entrance & Number Counter Saldo).
+/// siap memutar animasi masuk (Skeleton -> Staggered Entrance).
 /// Di luar shell utama (mis. widget test terisolasi), default bernilai `true`.
 class FimoAppEntryScope extends InheritedWidget {
   const FimoAppEntryScope({
@@ -26,12 +26,10 @@ class FimoAppEntryScope extends InheritedWidget {
       oldWidget.isReady != isReady;
 }
 
-/// Animasi angka bergulir (Number Counter Animation) untuk saldo & nominal Rupiah.
-/// - Menggulir halus dari 0 -> nominal saat layar pertama tampil (setelah Splash selesai)
-///   dan dari nilai lama -> nilai baru saat saldo berubah atau saat ikon mata dibuka.
-/// - Memakai `FontFeature.tabularFigures()` agar lebar digit stabil tanpa bergeser.
-/// - Zero rebuild parent: hanya `Text` daun yang diperbarui tiap frame.
-class AnimatedCurrencyText extends StatefulWidget {
+/// Teks nominal Rupiah yang langsung menampilkan angka aktual secara instan
+/// (tanpa efek animasi hitung/rolling) dengan dukungan mode sembunyi (`masked`)
+/// serta `FontFeature.tabularFigures()` agar lebar digit rapi dan stabil.
+class AnimatedCurrencyText extends StatelessWidget {
   const AnimatedCurrencyText({
     super.key,
     required this.amount,
@@ -44,8 +42,8 @@ class AnimatedCurrencyText extends StatefulWidget {
     this.maxLines = 1,
     this.overflow = TextOverflow.ellipsis,
     this.textAlign,
-    this.duration = const Duration(milliseconds: 460),
-    this.animateFromZero = true,
+    this.duration = Duration.zero,
+    this.animateFromZero = false,
   });
 
   final int amount;
@@ -61,130 +59,23 @@ class AnimatedCurrencyText extends StatefulWidget {
   final Duration duration;
   final bool animateFromZero;
 
-  @override
-  State<AnimatedCurrencyText> createState() => _AnimatedCurrencyTextState();
-}
-
-class _AnimatedCurrencyTextState extends State<AnimatedCurrencyText>
-    with SingleTickerProviderStateMixin {
-  static const Cubic _luxuryCounterCurve = Cubic(0.16, 1.0, 0.3, 1.0);
-
-  late final AnimationController _ctrl;
-  late Animation<double> _curved;
-  int _fromAmount = 0;
-  int _toAmount = 0;
-  bool _hasStartedEntry = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(vsync: this, duration: widget.duration);
-    _curved = CurvedAnimation(parent: _ctrl, curve: _luxuryCounterCurve);
-    _toAmount = widget.amount;
-    _fromAmount = widget.animateFromZero ? 0 : widget.amount;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final ready = FimoAppEntryScope.isEntryReady(context);
-    if (ready && !_hasStartedEntry) {
-      _hasStartedEntry = true;
-      if (widget.masked || !widget.animateFromZero || widget.amount == 0) {
-        _fromAmount = widget.amount;
-        _toAmount = widget.amount;
-        _ctrl.value = 1.0;
-      } else {
-        _fromAmount = 0;
-        _toAmount = widget.amount;
-        _ctrl.forward(from: 0.0);
-      }
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant AnimatedCurrencyText oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.duration != widget.duration) {
-      _ctrl.duration = widget.duration;
-    }
-
-    // Jika baru membuka mata (masked: true -> false), gulir halus dari 0 ke saldo asli
-    if (oldWidget.masked && !widget.masked) {
-      _toAmount = widget.amount;
-      if (_hasStartedEntry && widget.amount != 0) {
-        _fromAmount = 0;
-        _ctrl.forward(from: 0.0);
-      } else {
-        _fromAmount = widget.amount;
-        _ctrl.value = 1.0;
-      }
-      return;
-    }
-
-    if (widget.masked) {
-      _fromAmount = widget.amount;
-      _toAmount = widget.amount;
-      _ctrl.value = 1.0;
-      return;
-    }
-
-    if (oldWidget.amount != widget.amount) {
-      if (!_hasStartedEntry) {
-        _fromAmount = widget.animateFromZero ? 0 : widget.amount;
-        _toAmount = widget.amount;
-      } else {
-        final currentVal = _currentAnimatedValue();
-        _fromAmount = currentVal;
-        _toAmount = widget.amount;
-        _ctrl.forward(from: 0.0);
-      }
-    }
-  }
-
-  int _currentAnimatedValue() {
-    final t = _curved.value;
-    if (t >= 1.0) return _toAmount;
-    return (_fromAmount + (_toAmount - _fromAmount) * t).round();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
   TextStyle _mergedStyle() {
-    final base = widget.style;
+    final base = style;
     final features = base?.fontFeatures ?? const [FontFeature.tabularFigures()];
     return (base ?? const TextStyle()).copyWith(fontFeatures: features);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.masked) {
-      return Text(
-        '${widget.prefix}${widget.maskedText}${widget.suffix}',
-        maxLines: widget.maxLines,
-        overflow: widget.overflow,
-        textAlign: widget.textAlign,
-        style: _mergedStyle(),
-      );
-    }
-
-    return AnimatedBuilder(
-      animation: _curved,
-      builder: (context, _) {
-        final val = _currentAnimatedValue();
-        final formatted = Formatters.rupiah(val, showSign: widget.showSign);
-        return Text(
-          '${widget.prefix}$formatted${widget.suffix}',
-          maxLines: widget.maxLines,
-          overflow: widget.overflow,
-          textAlign: widget.textAlign,
-          style: _mergedStyle(),
-        );
-      },
+    final display = masked
+        ? '$prefix$maskedText$suffix'
+        : '$prefix${Formatters.rupiah(amount, showSign: showSign)}$suffix';
+    return Text(
+      display,
+      maxLines: maxLines,
+      overflow: overflow,
+      textAlign: textAlign,
+      style: _mergedStyle(),
     );
   }
 }

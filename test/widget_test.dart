@@ -3357,7 +3357,7 @@ void main() {
   });
 
   testWidgets(
-      'Skeleton screens render cleanly during loading and AnimatedCurrencyText rolls balance smoothly with mask support',
+      'Skeleton screens render cleanly during loading and AnimatedCurrencyText updates balance instantly without rolling counter',
       (WidgetTester tester) async {
     // 1. Uji Skeleton widgets pada mode terang & gelap tanpa exception
     await tester.pumpWidget(
@@ -3383,7 +3383,8 @@ void main() {
     expect(find.byKey(const Key('dashboard_summary_skeleton')), findsOneWidget);
     expect(find.byKey(const Key('budget_skeleton')), findsOneWidget);
 
-    // 2. Uji AnimatedCurrencyText bergulir dari 0 -> Rp 2.500.000 lalu mendukung mode sembunyi (masked)
+    // 2. Uji AnimatedCurrencyText langsung menampilkan Rp 2.500.000 tanpa efek count,
+    //    langsung terupdate saat nominal berubah, serta mendukung mode sembunyi (masked)
     final amountNotifier = ValueNotifier<int>(2500000);
     final maskNotifier = ValueNotifier<bool>(false);
     addTearDown(amountNotifier.dispose);
@@ -3410,29 +3411,23 @@ void main() {
       ),
     );
 
-    // Pada frame awal (sebelum selesai) nilai sedang bergulir naik (bukan langsung 2.500.000)
-    await tester.pump(const Duration(milliseconds: 80));
-    final midText = tester
-        .widget<Text>(find.descendant(
-          of: find.byKey(const Key('test_currency_counter')),
-          matching: find.byType(Text),
-        ))
-        .data!;
-    expect(midText, isNot('Rp 2.500.000'));
-
-    // Setelah animasi selesai -> nilai tepat Rp 2.500.000
-    await tester.pumpAndSettle();
+    // Langsung tampil Rp 2.500.000 pada frame pertama (tanpa efek count/bergulir)
     expect(find.text('Rp 2.500.000'), findsOneWidget);
+
+    // Saat nominal berubah (mis. ada pengeluaran/pemasukan) langsung berubah instan
+    amountNotifier.value = 1750000;
+    await tester.pump();
+    expect(find.text('Rp 1.750.000'), findsOneWidget);
 
     // Mode sembunyi -> tampil Rp •••••••
     maskNotifier.value = true;
     await tester.pump();
     expect(find.text('Rp •••••••'), findsOneWidget);
 
-    // Buka mata kembali -> bergulir lagi hingga Rp 2.500.000
+    // Buka mata kembali -> langsung tampil Rp 1.750.000 tanpa efek count
     maskNotifier.value = false;
-    await tester.pumpAndSettle();
-    expect(find.text('Rp 2.500.000'), findsOneWidget);
+    await tester.pump();
+    expect(find.text('Rp 1.750.000'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
