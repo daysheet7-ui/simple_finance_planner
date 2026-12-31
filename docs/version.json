@@ -1,14 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5057,
-  "latest_sub_version": "0028",
-  "release_date": "2026-12-30",
+  "latest_build_number": 5058,
+  "latest_sub_version": "0029",
+  "release_date": "2027-01-01",
   "force_update": false,
   "changelog": [
-    "Tombol Ekspor Excel & PDF kini selaras ukuran dan tingginya di Pengaturan maupun Rekening Koran",
-    "Perbaikan penuh terjemahan bahasa Inggris (EN) di tab Aktivitas (termasuk tampilan kosong & kalender) serta tombol + Add di tab Anggaran",
-    "Tampilan lebih mewah: Global Silk-Sheen Skeleton Screen, Staggered/Cascading Animation cepat + Micro-Ripple Bento, serta Number Counter Animation pada saldo",
-    "Fitur baru Undo Reset Data Awal (cadangan otomatis 7 hari dari Onboarding & Pengaturan, plus opsi Hapus Permanen tanpa Undo)"
+    "Perbaikan saldo dompet saat mengubah Tanggal Acuan Saldo Awal lintas bulan/tahun (mis. Desember ke 1 Januari 2027): sisa saldo sebelumnya otomatis terbawa (carry-over) sehingga nominal tidak lagi berubah jadi Rp 0",
+    "Rekening Koran bulan sebelumnya tetap menampilkan riwayat mutasi & saldo secara akurat meskipun tanggal acuan saldo awal dompet sudah dimajukan",
+    "Preview kartu pada Edit Dompet kini menampilkan saldo berjalan & tabungan aktual, dilengkapi tombol pemulihan cepat 1-klik bila dompet terlanjur memiliki mutasi sebelum tanggal acuan"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {
