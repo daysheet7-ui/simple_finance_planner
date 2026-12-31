@@ -2906,6 +2906,19 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
     String? customImagePath = existing?.customImagePath;
     var clearedCustomImage = false;
     var pickingGallery = false;
+    var userEditedInitBalance = false;
+    var autoCarriedBalance = false;
+
+    WalletDateProjection? dateProjection;
+    if (existing != null) {
+      dateProjection = await ref
+          .read(financeRepositoryProvider)
+          .getWalletDateProjection(
+            paymentMethodId: existing.id,
+            candidateInitialDate: initDate,
+          );
+      if (!context.mounted) return;
+    }
 
     final initialName = (existing?.name ?? '').trim();
     final initialBal = existing?.initialBalance ?? 0;
@@ -2936,6 +2949,42 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                   ? s.tr('Nama Kartu / Rekening', 'Wallet / Card Name')
                   : nameCtrl.text.trim();
               final previewBal = Formatters.parseRupiah(initBalCtrl.text);
+              final previewRealBalance = existing != null && dateProjection != null
+                  ? previewBal + dateProjection!.netOnOrAfterCandidate
+                  : previewBal;
+              final previewSavingAllocated =
+                  existing != null ? (dateProjection?.totalSavingAllocated ?? 0) : 0;
+
+              Future<void> applyPickedInitDate(DateTime nextDate) async {
+                if (existing == null) {
+                  setSheetState(() => initDate = nextDate);
+                  return;
+                }
+                final nextProj = await ref
+                    .read(financeRepositoryProvider)
+                    .getWalletDateProjection(
+                      paymentMethodId: existing.id,
+                      candidateInitialDate: nextDate,
+                    );
+                if (!ctx.mounted) return;
+                setSheetState(() {
+                  initDate = nextDate;
+                  dateProjection = nextProj;
+                  if (nextProj != null && !userEditedInitBalance) {
+                    if (nextProj.isAdvancingDate && nextProj.carriedDelta != 0) {
+                      final carried = nextProj.carriedOpeningBalance < 0
+                          ? 0
+                          : nextProj.carriedOpeningBalance;
+                      initBalCtrl.text = Formatters.plainNumber(carried);
+                      autoCarriedBalance = true;
+                    } else if (autoCarriedBalance) {
+                      initBalCtrl.text =
+                          Formatters.plainNumber(existing.initialBalance);
+                      autoCarriedBalance = false;
+                    }
+                  }
+                });
+              }
 
               Future<String?> askCustomDesignName(String initialName) async {
                 final ctrl = TextEditingController(text: initialName);
@@ -3192,6 +3241,8 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                     clearCardBadgeLabel: cleanBadge.isEmpty,
                     customDesignName: cleanDesignName,
                     clearCustomDesignName: customImagePath == null,
+                    carryOverBalanceOnDateAdvance:
+                        !autoCarriedBalance && !userEditedInitBalance,
                   );
                 }
                 notifyDataChanged(
@@ -3262,8 +3313,8 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                           topLabel: topLabelCtrl.text,
                           badgeLabel: badgeLabelCtrl.text,
                           iconName: selectedIcon,
-                          realBalance: previewBal,
-                          savingAllocated: 0,
+                          realBalance: previewRealBalance,
+                          savingAllocated: previewSavingAllocated,
                           compact: true,
                         ),
                         const SizedBox(height: 14),
@@ -3660,7 +3711,10 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                       s.tr('Saldo Awal', 'Opening Balance'),
                                   prefixText: 'Rp ',
                                 ),
-                                onChanged: (_) => setSheetState(() {}),
+                                onChanged: (_) => setSheetState(() {
+                                  userEditedInitBalance = true;
+                                  autoCarriedBalance = false;
+                                }),
                               ),
                               const SizedBox(height: 12),
                               InkWell(
@@ -3675,7 +3729,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                     locale: s.locale,
                                   );
                                   if (picked != null) {
-                                    setSheetState(() => initDate = picked);
+                                    await applyPickedInitDate(picked);
                                   }
                                 },
                                 child: InputDecorator(
@@ -3696,6 +3750,212 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                   ),
                                 ),
                               ),
+                              const SizedBox(height: 6),
+                              Text(
+                                s.tr(
+                                  'Saldo dompet otomatis berlanjut saat ganti bulan/tahun, jadi tanggal ini tidak perlu diubah tiap bulan.',
+                                  'Wallet balance carries over automatically across months/years, so you do not need to change this date each month.',
+                                ),
+                                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                                      fontSize: 11.5,
+                                      color: Theme.of(ctx)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                              ),
+                              if (existing != null &&
+                                  dateProjection != null &&
+                                  autoCarriedBalance &&
+                                  dateProjection!.carriedDelta != 0) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  key: const Key('wallet_date_carryover_banner'),
+                                  padding: const EdgeInsets.all(11),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.income
+                                        .withValues(alpha: 0.10),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: AppColors.income
+                                          .withValues(alpha: 0.32),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(
+                                        Icons.auto_fix_high_rounded,
+                                        size: 18,
+                                        color: AppColors.income,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          s.tr(
+                                            'Saldo sebelum ${Formatters.dateShort(initDate, isEn: false)} (${Formatters.rupiah(dateProjection!.carriedDelta, showSign: true)}) otomatis dibawa ke Saldo Awal agar saldo berjalan tetap ${Formatters.rupiah(previewRealBalance)}.',
+                                            'Balance prior to ${Formatters.dateShort(initDate, isEn: true)} (${Formatters.rupiah(dateProjection!.carriedDelta, showSign: true)}) is automatically carried into Opening Balance so current balance stays ${Formatters.rupiah(previewRealBalance)}.',
+                                          ),
+                                          style: const TextStyle(
+                                            fontSize: 11.8,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.income,
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ] else if (existing != null &&
+                                  dateProjection != null &&
+                                  dateProjection!.beforeCandidateCount > 0 &&
+                                  dateProjection!.earliestMovementDateIso !=
+                                      null &&
+                                  ((previewBal == 0 &&
+                                          dateProjection!.beforeCandidateNet !=
+                                              0) ||
+                                      (dateProjection!.beforeCandidateNet > 0 &&
+                                          previewBal <
+                                              dateProjection!
+                                                  .beforeCandidateNet))) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  key: const Key(
+                                    'wallet_excluded_history_banner',
+                                  ),
+                                  padding: const EdgeInsets.all(11),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF59E0B)
+                                        .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFFF59E0B)
+                                          .withValues(alpha: 0.38),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Icon(
+                                            Icons.info_outline_rounded,
+                                            size: 18,
+                                            color: Color(0xFFD97706),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              s.tr(
+                                                'Ada ${dateProjection!.beforeCandidateCount} mutasi sebelum ${Formatters.dateShort(initDate, isEn: false)} (sejak ${Formatters.dateShort(DateTime.parse(dateProjection!.earliestMovementDateIso!), isEn: false)}, selisih bersih ${Formatters.rupiah(dateProjection!.beforeCandidateNet, showSign: true)}) yang belum masuk saldo.',
+                                                'There are ${dateProjection!.beforeCandidateCount} movements before ${Formatters.dateShort(initDate, isEn: true)} (since ${Formatters.dateShort(DateTime.parse(dateProjection!.earliestMovementDateIso!), isEn: true)}, net ${Formatters.rupiah(dateProjection!.beforeCandidateNet, showSign: true)}) excluded from balance.',
+                                              ),
+                                              style: TextStyle(
+                                                fontSize: 11.8,
+                                                fontWeight: FontWeight.w600,
+                                                color: Theme.of(ctx)
+                                                            .brightness ==
+                                                        Brightness.dark
+                                                    ? const Color(0xFFFCD34D)
+                                                    : const Color(0xFF92400E),
+                                                height: 1.35,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        children: [
+                                          OutlinedButton.icon(
+                                            key: const Key(
+                                              'wallet_restore_earliest_date_btn',
+                                            ),
+                                            style: OutlinedButton.styleFrom(
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 6,
+                                              ),
+                                            ),
+                                            onPressed: () async {
+                                              final earliest = DateTime.parse(
+                                                dateProjection!
+                                                    .earliestMovementDateIso!,
+                                              );
+                                              await applyPickedInitDate(
+                                                earliest,
+                                              );
+                                            },
+                                            icon: const Icon(
+                                              Icons.history_rounded,
+                                              size: 15,
+                                            ),
+                                            label: Text(
+                                              s.tr(
+                                                'Pulihkan ke ${Formatters.dateShort(DateTime.parse(dateProjection!.earliestMovementDateIso!), isEn: false)}',
+                                                'Restore to ${Formatters.dateShort(DateTime.parse(dateProjection!.earliestMovementDateIso!), isEn: true)}',
+                                              ),
+                                              style:
+                                                  const TextStyle(fontSize: 11.5),
+                                            ),
+                                          ),
+                                          if (dateProjection!
+                                                      .beforeCandidateNet >
+                                                  0 &&
+                                              previewBal == 0)
+                                            FilledButton.tonalIcon(
+                                              key: const Key(
+                                                'wallet_carry_excluded_net_btn',
+                                              ),
+                                              style: FilledButton.styleFrom(
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 6,
+                                                ),
+                                              ),
+                                              onPressed: () {
+                                                setSheetState(() {
+                                                  initBalCtrl.text =
+                                                      Formatters.plainNumber(
+                                                    dateProjection!
+                                                        .beforeCandidateNet,
+                                                  );
+                                                  userEditedInitBalance = true;
+                                                  autoCarriedBalance = false;
+                                                });
+                                              },
+                                              icon: const Icon(
+                                                Icons.savings_outlined,
+                                                size: 15,
+                                              ),
+                                              label: Text(
+                                                s.tr(
+                                                  'Bawa ${Formatters.rupiah(dateProjection!.beforeCandidateNet)} ke ${Formatters.dateShort(initDate, isEn: false)}',
+                                                  'Carry ${Formatters.rupiah(dateProjection!.beforeCandidateNet)} to ${Formatters.dateShort(initDate, isEn: true)}',
+                                                ),
+                                                style: const TextStyle(
+                                                  fontSize: 11.5,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 14),
 
                               // 5. Ikon Kecil di Pojok Kartu

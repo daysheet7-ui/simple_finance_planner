@@ -135,6 +135,47 @@ class PaymentMethodBalanceSummary {
   final List<SavingGoalAllocationInMethod> savingBreakdowns;
 }
 
+/// Proyeksi saldo dompet saat pengguna mengubah Tanggal Acuan Saldo Awal
+/// (mis. berganti bulan/tahun dari Desember 2026 ke 1 Januari 2027).
+class WalletDateProjection {
+  const WalletDateProjection({
+    required this.oldInitialBalance,
+    required this.oldInitialBalanceDate,
+    required this.candidateDateIso,
+    required this.carriedOpeningBalance,
+    required this.carriedDelta,
+    required this.netOnOrAfterCandidate,
+    required this.currentRealBalance,
+    required this.totalSavingAllocated,
+    required this.beforeCandidateCount,
+    required this.beforeCandidateNet,
+    this.earliestMovementDateIso,
+  });
+
+  final int oldInitialBalance;
+  final String oldInitialBalanceDate;
+  final String candidateDateIso;
+  /// Saldo awal yang disarankan pada [candidateDateIso] agar saldo berjalan tidak hilang/jadi 0.
+  final int carriedOpeningBalance;
+  /// Selisih bersih mutasi pada rentang [oldInitialBalanceDate, candidateDateIso) saat tanggal dimajukan.
+  final int carriedDelta;
+  /// Total bersih mutasi pada/setelah [candidateDateIso] (date >= candidateDateIso).
+  final int netOnOrAfterCandidate;
+  /// Saldo berjalan dompet saat ini sebelum perubahan disimpan.
+  final int currentRealBalance;
+  /// Total alokasi tabungan aktif pada dompet ini.
+  final int totalSavingAllocated;
+  /// Jumlah mutasi yang berada sebelum [candidateDateIso] (date < candidateDateIso).
+  final int beforeCandidateCount;
+  /// Selisih bersih seluruh mutasi sebelum [candidateDateIso].
+  final int beforeCandidateNet;
+  /// Tanggal ISO mutasi paling awal pada dompet ini (untuk pemulihan cepat tanggal acuan).
+  final String? earliestMovementDateIso;
+
+  bool get isAdvancingDate =>
+      candidateDateIso.compareTo(oldInitialBalanceDate) > 0;
+}
+
 class SavingMethodSplit {
   const SavingMethodSplit({
     required this.paymentMethod,

@@ -88,6 +88,7 @@ class FinanceRepository {
     bool clearCardBadgeLabel = false,
     String? customDesignName,
     bool clearCustomDesignName = false,
+    bool carryOverBalanceOnDateAdvance = true,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
@@ -103,12 +104,33 @@ class FinanceRepository {
     final cleanTop = cleanOptional(cardTopLabel);
     final cleanBadge = cleanOptional(cardBadgeLabel);
     final cleanDesignName = cleanOptional(customDesignName);
+    final newDateIso = Formatters.isoDate(initialBalanceDate);
+
+    // Jika pengguna memajukan Tanggal Acuan Saldo Awal (mis. Des 2026 -> 1 Jan 2027)
+    // tanpa mengubah angka Saldo Awal secara manual, bawa otomatis saldo bersih dari
+    // rentang [tanggalLama, tanggalBaru) ke Saldo Awal baru agar saldo tidak anjlok jadi 0.
+    var effectiveInitialBalance = initialBalance;
+    if (carryOverBalanceOnDateAdvance) {
+      final existing = await (db.select(db.paymentMethods)
+            ..where((t) => t.id.equals(id)))
+          .getSingleOrNull();
+      if (existing != null &&
+          newDateIso.compareTo(existing.initialBalanceDate) > 0 &&
+          initialBalance == existing.initialBalance) {
+        final carried = await getPaymentMethodMovementSummary(
+          id,
+          startDateIso: existing.initialBalanceDate,
+          endDateExclusiveIso: newDateIso,
+        );
+        effectiveInitialBalance = existing.initialBalance + carried.netDelta;
+      }
+    }
 
     await (db.update(db.paymentMethods)..where((t) => t.id.equals(id))).write(
       PaymentMethodsCompanion(
         name: Value(trimmed),
-        initialBalance: Value(initialBalance),
-        initialBalanceDate: Value(Formatters.isoDate(initialBalanceDate)),
+        initialBalance: Value(effectiveInitialBalance),
+        initialBalanceDate: Value(newDateIso),
         iconName: Value(iconName),
         colorHex: Value(colorHex),
         cardStyle: cardStyle != null ? Value(cardStyle) : const Value.absent(),
@@ -134,6 +156,160 @@ class FinanceRepository {
                 ? Value(cleanDesignName)
                 : const Value.absent()),
       ),
+    );
+  }
+
+  /// Menghitung selisih bersih mutasi saldo real pada 1 dompet dalam rentang tanggal:
+  /// - [startDateIso] (inklusif: date >= startDateIso)
+  /// - [endDateExclusiveIso] (eksklusif: date < endDateExclusiveIso)
+  Future<({int netDelta, int movementCount, String? earliestDateIso})>
+      getPaymentMethodMovementSummary(
+    int paymentMethodId, {
+    String? startDateIso,
+    String? endDateExclusiveIso,
+  }) async {
+    final batch = await Future.wait<dynamic>([
+      (db.select(db.transactions)
+            ..where((t) => t.paymentMethodId.equals(paymentMethodId)))
+          .get(),
+      (db.select(db.walletTransfers)
+            ..where((t) =>
+                t.fromPaymentMethodId.equals(paymentMethodId) |
+                t.toPaymentMethodId.equals(paymentMethodId)))
+          .get(),
+      (db.select(db.savingEntries)
+            ..where((t) =>
+                t.paymentMethodId.equals(paymentMethodId) |
+                t.destinationPaymentMethodId.equals(paymentMethodId)))
+          .get(),
+    ]);
+    final allTx = batch[0] as List<Transaction>;
+    final allTransfers = batch[1] as List<WalletTransfer>;
+    final allSavingEntries = batch[2] as List<SavingEntry>;
+
+    bool inWindow(String dateIso) {
+      if (startDateIso != null && dateIso.compareTo(startDateIso) < 0) {
+        return false;
+      }
+      if (endDateExclusiveIso != null &&
+          dateIso.compareTo(endDateExclusiveIso) >= 0) {
+        return false;
+      }
+      return true;
+    }
+
+    var netDelta = 0;
+    var count = 0;
+    String? earliest;
+
+    void record(String dateIso, int delta) {
+      netDelta += delta;
+      count++;
+      if (earliest == null || dateIso.compareTo(earliest!) < 0) {
+        earliest = dateIso;
+      }
+    }
+
+    for (final tx in allTx) {
+      if (!inWindow(tx.date)) continue;
+      record(tx.date, tx.type == 'income' ? tx.amount : -tx.amount);
+    }
+
+    for (final tr in allTransfers) {
+      if (!inWindow(tr.date)) continue;
+      var delta = 0;
+      if (tr.fromPaymentMethodId == paymentMethodId) delta -= tr.amount;
+      if (tr.toPaymentMethodId == paymentMethodId) delta += tr.amount;
+      if (delta != 0) record(tr.date, delta);
+    }
+
+    for (final entry in allSavingEntries) {
+      if (!inWindow(entry.date)) continue;
+      var delta = 0;
+      if (entry.entryType == 'withdraw') {
+        final isTransferToOther = !entry.deductsRealBalance &&
+            entry.destinationPaymentMethodId != null &&
+            entry.destinationPaymentMethodId != entry.paymentMethodId;
+        if (entry.paymentMethodId == paymentMethodId &&
+            (entry.deductsRealBalance || isTransferToOther)) {
+          delta -= entry.amount;
+        }
+        if (isTransferToOther &&
+            entry.destinationPaymentMethodId == paymentMethodId) {
+          delta += entry.amount;
+        }
+      } else if (entry.entryType == 'transfer' && entry.deductsRealBalance) {
+        if (entry.paymentMethodId == paymentMethodId) delta -= entry.amount;
+        if (entry.destinationPaymentMethodId == paymentMethodId) {
+          delta += entry.amount;
+        }
+      }
+      if (delta != 0) record(entry.date, delta);
+    }
+
+    return (netDelta: netDelta, movementCount: count, earliestDateIso: earliest);
+  }
+
+  /// Menghitung proyeksi saldo & mutasi dompet untuk form Edit Dompet ketika
+  /// pengguna mengubah Tanggal Acuan Saldo Awal (termasuk deteksi mutasi lama yang terlewati).
+  Future<WalletDateProjection?> getWalletDateProjection({
+    required int paymentMethodId,
+    required DateTime candidateInitialDate,
+  }) async {
+    final pm = await (db.select(db.paymentMethods)
+          ..where((t) => t.id.equals(paymentMethodId)))
+        .getSingleOrNull();
+    if (pm == null) return null;
+
+    final candIso = Formatters.isoDate(candidateInitialDate);
+    final oldIso = pm.initialBalanceDate;
+    final isAdvancing = candIso.compareTo(oldIso) > 0;
+
+    final batch = await Future.wait<dynamic>([
+      _computeSingleMethodBalance(pm),
+      getPaymentMethodMovementSummary(
+        paymentMethodId,
+        startDateIso: candIso,
+      ),
+      getPaymentMethodMovementSummary(
+        paymentMethodId,
+        endDateExclusiveIso: candIso,
+      ),
+      if (isAdvancing)
+        getPaymentMethodMovementSummary(
+          paymentMethodId,
+          startDateIso: oldIso,
+          endDateExclusiveIso: candIso,
+        )
+      else
+        Future<({int netDelta, int movementCount, String? earliestDateIso})>.value(
+          (netDelta: 0, movementCount: 0, earliestDateIso: null),
+        ),
+    ]);
+
+    final currentBal = batch[0] as PaymentMethodBalanceSummary;
+    final onOrAfter =
+        batch[1] as ({int netDelta, int movementCount, String? earliestDateIso});
+    final beforeCand =
+        batch[2] as ({int netDelta, int movementCount, String? earliestDateIso});
+    final betweenOldAndCand =
+        batch[3] as ({int netDelta, int movementCount, String? earliestDateIso});
+
+    final carriedDelta = isAdvancing ? betweenOldAndCand.netDelta : 0;
+    final carriedOpening = pm.initialBalance + carriedDelta;
+
+    return WalletDateProjection(
+      oldInitialBalance: pm.initialBalance,
+      oldInitialBalanceDate: oldIso,
+      candidateDateIso: candIso,
+      carriedOpeningBalance: carriedOpening,
+      carriedDelta: carriedDelta,
+      netOnOrAfterCandidate: onOrAfter.netDelta,
+      currentRealBalance: currentBal.realBalance,
+      totalSavingAllocated: currentBal.totalSavingAllocated,
+      beforeCandidateCount: beforeCand.movementCount,
+      beforeCandidateNet: beforeCand.netDelta,
+      earliestMovementDateIso: beforeCand.earliestDateIso,
     );
   }
 
@@ -1824,12 +2000,95 @@ class FinanceRepository {
       for (final g in await getSavingGoals(includeInactive: true)) g.id: g,
     };
 
-    // 1. Hitung Saldo Sebelumnya (opening balance pada awal bulan)
+    // 1. Hitung Saldo Sebelumnya (opening balance pada awal periode)
+    // Jika tanggal acuan dompet sudah dimajukan melewati akhir periode laporan
+    // (mis. tutup buku/geser ke 1 Jan 2027, lalu user melihat Rekening Koran Des 2026),
+    // proyeksikan balik saldo pembuka periode tersebut agar histori bulan sebelumnya
+    // tetap tampil utuh dan tidak kosong/Rp 0.
     var openingBalance = 0;
+    final backProjectedPmIds = <int>{};
+    final netUntilInitByPm = <int, int>{};
+    final hasPeriodMovementByPm = <int, bool>{};
+
     for (final pm in targetMethods) {
       if (pm.initialBalanceDate.compareTo(monthEnd) <= 0) {
         openingBalance += pm.initialBalance;
+      } else {
+        backProjectedPmIds.add(pm.id);
+        netUntilInitByPm[pm.id] = 0;
+        hasPeriodMovementByPm[pm.id] = false;
       }
+    }
+
+    void trackBackProjection(int pmId, String dateIso, int delta) {
+      if (!backProjectedPmIds.contains(pmId)) return;
+      final pm = methodMap[pmId]!;
+      if (dateIso.compareTo(monthStart) < 0 ||
+          dateIso.compareTo(pm.initialBalanceDate) >= 0) {
+        return;
+      }
+      netUntilInitByPm[pmId] = (netUntilInitByPm[pmId] ?? 0) + delta;
+      if (dateIso.compareTo(monthEnd) <= 0) {
+        hasPeriodMovementByPm[pmId] = true;
+      }
+    }
+
+    if (backProjectedPmIds.isNotEmpty) {
+      for (final tx in allTx) {
+        trackBackProjection(
+          tx.paymentMethodId,
+          tx.date,
+          tx.type == 'income' ? tx.amount : -tx.amount,
+        );
+      }
+      for (final entry in allSavingEntries) {
+        if (entry.entryType == 'withdraw') {
+          final isTransferToOther = !entry.deductsRealBalance &&
+              entry.destinationPaymentMethodId != null &&
+              entry.destinationPaymentMethodId != entry.paymentMethodId;
+          if (entry.deductsRealBalance || isTransferToOther) {
+            trackBackProjection(entry.paymentMethodId, entry.date, -entry.amount);
+          }
+          if (isTransferToOther && entry.destinationPaymentMethodId != null) {
+            trackBackProjection(
+              entry.destinationPaymentMethodId!,
+              entry.date,
+              entry.amount,
+            );
+          }
+        } else if (entry.entryType == 'transfer' && entry.deductsRealBalance) {
+          trackBackProjection(entry.paymentMethodId, entry.date, -entry.amount);
+          if (entry.destinationPaymentMethodId != null) {
+            trackBackProjection(
+              entry.destinationPaymentMethodId!,
+              entry.date,
+              entry.amount,
+            );
+          }
+        }
+      }
+      for (final tr in allTransfers) {
+        trackBackProjection(tr.fromPaymentMethodId, tr.date, -tr.amount);
+        trackBackProjection(tr.toPaymentMethodId, tr.date, tr.amount);
+      }
+
+      // Aktifkan proyeksi balik hanya untuk dompet yang benar-benar punya mutasi di periode ini
+      backProjectedPmIds.removeWhere(
+        (id) => !(hasPeriodMovementByPm[id] ?? false),
+      );
+      for (final id in backProjectedPmIds) {
+        final pm = methodMap[id]!;
+        final projectedOpening = pm.initialBalance - (netUntilInitByPm[id] ?? 0);
+        openingBalance += projectedOpening >= 0 ? projectedOpening : 0;
+      }
+    }
+
+    bool includeMovementForPm(PaymentMethod pm, String dateIso) {
+      if (backProjectedPmIds.contains(pm.id)) {
+        return dateIso.compareTo(monthStart) >= 0 &&
+            dateIso.compareTo(monthEnd) <= 0;
+      }
+      return dateIso.compareTo(pm.initialBalanceDate) >= 0;
     }
 
     // Kumpulkan mutasi pada bulan berjalan (kronologis)
@@ -1838,7 +2097,7 @@ class FinanceRepository {
     for (final tx in allTx) {
       if (!targetIds.contains(tx.paymentMethodId)) continue;
       final pm = methodMap[tx.paymentMethodId]!;
-      if (tx.date.compareTo(pm.initialBalanceDate) < 0) continue;
+      if (!includeMovementForPm(pm, tx.date)) continue;
 
       if (tx.date.compareTo(monthStart) < 0) {
         if (tx.type == 'income') {
@@ -1888,7 +2147,7 @@ class FinanceRepository {
         if (srcPm != null &&
             targetIds.contains(srcPm.id) &&
             (entry.deductsRealBalance || isTransferToOther) &&
-            entry.date.compareTo(srcPm.initialBalanceDate) >= 0) {
+            includeMovementForPm(srcPm, entry.date)) {
           if (entry.date.compareTo(monthStart) < 0) {
             openingBalance -= entry.amount;
           } else if (entry.date.compareTo(monthEnd) <= 0) {
@@ -1921,7 +2180,7 @@ class FinanceRepository {
         if (isTransferToOther &&
             dstPm != null &&
             targetIds.contains(dstPm.id) &&
-            entry.date.compareTo(dstPm.initialBalanceDate) >= 0) {
+            includeMovementForPm(dstPm, entry.date)) {
           if (entry.date.compareTo(monthStart) < 0) {
             openingBalance += entry.amount;
           } else if (entry.date.compareTo(monthEnd) <= 0) {
@@ -1949,7 +2208,7 @@ class FinanceRepository {
         // Pindah saving antar payment method yang juga memindahkan saldo real
         if (srcPm != null &&
             targetIds.contains(srcPm.id) &&
-            entry.date.compareTo(srcPm.initialBalanceDate) >= 0) {
+            includeMovementForPm(srcPm, entry.date)) {
           if (entry.date.compareTo(monthStart) < 0) {
             openingBalance -= entry.amount;
           } else if (entry.date.compareTo(monthEnd) <= 0) {
@@ -1976,7 +2235,7 @@ class FinanceRepository {
 
         if (dstPm != null &&
             targetIds.contains(dstPm.id) &&
-            entry.date.compareTo(dstPm.initialBalanceDate) >= 0) {
+            includeMovementForPm(dstPm, entry.date)) {
           if (entry.date.compareTo(monthStart) < 0) {
             openingBalance += entry.amount;
           } else if (entry.date.compareTo(monthEnd) <= 0) {
@@ -2010,7 +2269,7 @@ class FinanceRepository {
 
       if (srcPm != null &&
           targetIds.contains(srcPm.id) &&
-          tr.date.compareTo(srcPm.initialBalanceDate) >= 0) {
+          includeMovementForPm(srcPm, tr.date)) {
         if (tr.date.compareTo(monthStart) < 0) {
           openingBalance -= tr.amount;
         } else if (tr.date.compareTo(monthEnd) <= 0) {
@@ -2036,7 +2295,7 @@ class FinanceRepository {
 
       if (dstPm != null &&
           targetIds.contains(dstPm.id) &&
-          tr.date.compareTo(dstPm.initialBalanceDate) >= 0) {
+          includeMovementForPm(dstPm, tr.date)) {
         if (tr.date.compareTo(monthStart) < 0) {
           openingBalance += tr.amount;
         } else if (tr.date.compareTo(monthEnd) <= 0) {

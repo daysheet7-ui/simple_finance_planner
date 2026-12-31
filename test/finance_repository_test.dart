@@ -937,4 +937,171 @@ void main() {
       200000,
     );
   });
+
+  test('Memajukan Tanggal Acuan Saldo Awal dari Des 2026 ke 1 Jan 2027 otomatis carry-over saldo (tidak jadi 0) & menjaga Rekening Koran Des 2026 + Jan 2027', () async {
+    final bcaId = await repo.createPaymentMethod(
+      name: 'BCA',
+      initialBalance: 0,
+      initialBalanceDate: DateTime(2026, 12, 15),
+    );
+    final danaId = await repo.createPaymentMethod(
+      name: 'DANA',
+      initialBalance: 500000,
+      initialBalanceDate: DateTime(2026, 12, 15),
+    );
+
+    final incomeCat = (await repo.getCategories(type: 'income')).first;
+    final needsCat =
+        (await repo.getCategories(type: 'expense', expenseSubType: 'needs'))
+            .first;
+
+    // Input transaksi di Desember 2026
+    await repo.addTransaction(
+      type: 'income',
+      date: DateTime(2026, 12, 20),
+      description: 'Gaji Des',
+      categoryId: incomeCat.id,
+      amount: 5000000,
+      paymentMethodId: bcaId,
+    );
+    await repo.addTransaction(
+      type: 'expense',
+      date: DateTime(2026, 12, 25),
+      description: 'Belanja Des',
+      categoryId: needsCat.id,
+      amount: 1200000,
+      paymentMethodId: bcaId,
+    );
+    await repo.addWalletTransfer(
+      date: DateTime(2026, 12, 28),
+      fromPaymentMethodId: bcaId,
+      toPaymentMethodId: danaId,
+      amount: 300000,
+      description: 'Top up DANA',
+    );
+    // Alokasi saving 1jt di BCA pada Desember 2026
+    final goalId = await repo.createSavingGoal(
+      name: 'Dana Darurat',
+      targetAmount: 10000000,
+    );
+    await repo.addSavingEntry(
+      date: DateTime(2026, 12, 29),
+      description: 'Nabung Des',
+      savingGoalId: goalId,
+      amount: 1000000,
+      paymentMethodId: bcaId,
+    );
+    // Transaksi di Januari 2027 (setelah tanggal baru)
+    await repo.addTransaction(
+      type: 'expense',
+      date: DateTime(2027, 1, 2),
+      description: 'Kopi Jan',
+      categoryId: needsCat.id,
+      amount: 50000,
+      paymentMethodId: bcaId,
+    );
+
+    // Sebelum ubah tanggal:
+    // BCA = 0 + 5.000.000 - 1.200.000 - 300.000 - 50.000 = 3.450.000 (saving 1.000.000, bebas 2.450.000)
+    // DANA = 500.000 + 300.000 = 800.000
+    var balances = await repo.getPaymentMethodBalances();
+    var bcaBefore = balances.firstWhere((b) => b.paymentMethod.id == bcaId);
+    var danaBefore = balances.firstWhere((b) => b.paymentMethod.id == danaId);
+    expect(bcaBefore.realBalance, 3450000);
+    expect(bcaBefore.totalSavingAllocated, 1000000);
+    expect(bcaBefore.freeBalance, 2450000);
+    expect(danaBefore.realBalance, 800000);
+
+    // Cek proyeksi UI saat user pilih 1 Jan 2027
+    final projBca = await repo.getWalletDateProjection(
+      paymentMethodId: bcaId,
+      candidateInitialDate: DateTime(2027, 1, 1),
+    );
+    expect(projBca, isNotNull);
+    expect(projBca!.isAdvancingDate, isTrue);
+    expect(projBca.carriedDelta, 3500000); // 5jt - 1.2jt - 300rb
+    expect(projBca.carriedOpeningBalance, 3500000);
+    expect(projBca.netOnOrAfterCandidate, -50000);
+    expect(projBca.totalSavingAllocated, 1000000);
+    expect(projBca.beforeCandidateCount, 3);
+    expect(projBca.earliestMovementDateIso, '2026-12-20');
+
+    // User mengubah Tanggal Acuan Saldo Awal BCA & DANA ke 1 Januari 2027 tanpa ubah nominal Saldo Awal
+    await repo.updatePaymentMethod(
+      id: bcaId,
+      name: 'BCA',
+      initialBalance: 0,
+      initialBalanceDate: DateTime(2027, 1, 1),
+      iconName: 'bank',
+      colorHex: 0xFF0F766E,
+    );
+    await repo.updatePaymentMethod(
+      id: danaId,
+      name: 'DANA',
+      initialBalance: 500000,
+      initialBalanceDate: DateTime(2027, 1, 1),
+      iconName: 'ewallet',
+      colorHex: 0xFF0EA5E9,
+    );
+
+    // Verifikasi: Saldo TIDAK anjlok jadi 0, tetap persis sama!
+    balances = await repo.getPaymentMethodBalances();
+    final bcaAfter = balances.firstWhere((b) => b.paymentMethod.id == bcaId);
+    final danaAfter = balances.firstWhere((b) => b.paymentMethod.id == danaId);
+    expect(bcaAfter.paymentMethod.initialBalanceDate, '2027-01-01');
+    expect(bcaAfter.paymentMethod.initialBalance, 3500000);
+    expect(bcaAfter.realBalance, 3450000);
+    expect(bcaAfter.totalSavingAllocated, 1000000);
+    expect(bcaAfter.freeBalance, 2450000);
+
+    expect(danaAfter.paymentMethod.initialBalanceDate, '2027-01-01');
+    expect(danaAfter.paymentMethod.initialBalance, 800000);
+    expect(danaAfter.realBalance, 800000);
+
+    // Verifikasi Rekening Koran Januari 2027: Saldo Sebelumnya 3.500.000, Debit 50.000, Sisa 3.450.000
+    final janStmt = await repo.getMonthlyBankStatement(
+      year: 2027,
+      month: 1,
+      paymentMethodId: bcaId,
+    );
+    expect(janStmt.openingBalance, 3500000);
+    expect(janStmt.totalDebit, 50000);
+    expect(janStmt.closingBalance, 3450000);
+
+    // Verifikasi Rekening Koran Desember 2026: histori tetap utuh & TIDAK kosong/Rp 0!
+    final decStmt = await repo.getMonthlyBankStatement(
+      year: 2026,
+      month: 12,
+      paymentMethodId: bcaId,
+    );
+    expect(decStmt.openingBalance, 0);
+    expect(decStmt.totalCredit, 5000000);
+    expect(decStmt.totalDebit, 1500000); // 1.2jt + 300rb transfer
+    expect(decStmt.closingBalance, 3500000);
+    expect(decStmt.lines.length, 3);
+
+    // Verifikasi jika user sebelumnya terlanjur reset manual ke 0 pada 1 Jan 2027 lalu memundurkan tanggal ke 15 Des 2026:
+    await repo.updatePaymentMethod(
+      id: bcaId,
+      name: 'BCA',
+      initialBalance: 0,
+      initialBalanceDate: DateTime(2027, 1, 1),
+      iconName: 'bank',
+      colorHex: 0xFF0F766E,
+      carryOverBalanceOnDateAdvance: false,
+    );
+    await repo.updatePaymentMethod(
+      id: bcaId,
+      name: 'BCA',
+      initialBalance: 0,
+      initialBalanceDate: DateTime(2026, 12, 15),
+      iconName: 'bank',
+      colorHex: 0xFF0F766E,
+    );
+    balances = await repo.getPaymentMethodBalances();
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == bcaId).realBalance,
+      3450000,
+    );
+  });
 }
