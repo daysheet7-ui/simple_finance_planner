@@ -551,10 +551,12 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                       ? _selectedPaymentMethodId
                       : null,
                   isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Dompet Keuangan',
-                    prefixIcon: Icon(Icons.account_balance_wallet_rounded),
-                  ),
+                decoration: InputDecoration(
+                  labelText: _type == 'income'
+                      ? s.tr('Tujuan Dompet', 'Destination Wallet')
+                      : s.tr('Sumber Dompet', 'Source Wallet'),
+                  prefixIcon: const Icon(Icons.account_balance_wallet_rounded),
+                ),
                   items: balances
                       .map(
                         (b) => DropdownMenuItem<int>(
@@ -578,7 +580,15 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                     }
                   },
                   validator: (val) => val == null
-                      ? 'Pilih dompet keuangan terlebih dahulu'
+                      ? (_type == 'income'
+                          ? s.tr(
+                              'Pilih tujuan dompet terlebih dahulu',
+                              'Please select a destination wallet',
+                            )
+                          : s.tr(
+                              'Pilih sumber dompet terlebih dahulu',
+                              'Please select a source wallet',
+                            ))
                       : null,
                 ),
               ),

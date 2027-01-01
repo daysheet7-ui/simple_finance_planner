@@ -108,7 +108,9 @@ Future<void> showTransactionDetailSheet(
     ),
     _DetailInfoRowData(
       icon: Icons.account_balance_wallet_rounded,
-      label: s.tr('Dompet Keuangan', 'Wallet'),
+      label: isIncome
+          ? s.tr('Tujuan Dompet', 'Destination Wallet')
+          : s.tr('Sumber Dompet', 'Source Wallet'),
       value: item.paymentMethod.name,
     ),
     if (item.savingGoal != null)

@@ -1,13 +1,12 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5058,
-  "latest_sub_version": "0029",
+  "latest_build_number": 5059,
+  "latest_sub_version": "0030",
   "release_date": "2027-01-01",
   "force_update": false,
   "changelog": [
-    "Perbaikan saldo dompet saat mengubah Tanggal Acuan Saldo Awal lintas bulan/tahun (mis. Desember ke 1 Januari 2027): sisa saldo sebelumnya otomatis terbawa (carry-over) sehingga nominal tidak lagi berubah jadi Rp 0",
-    "Rekening Koran bulan sebelumnya tetap menampilkan riwayat mutasi & saldo secara akurat meskipun tanggal acuan saldo awal dompet sudah dimajukan",
-    "Preview kartu pada Edit Dompet kini menampilkan saldo berjalan & tabungan aktual, dilengkapi tombol pemulihan cepat 1-klik bila dompet terlanjur memiliki mutasi sebelum tanggal acuan"
+    "Label pilihan dompet kini lebih jelas & kontekstual: Tujuan Dompet pada Catat Pemasukan dan Sumber Dompet pada Catat Pengeluaran (termasuk di Detail Transaksi & mode EN)",
+    "Tampilan nominal saldo kini langsung tampil instan tanpa efek angka bergulir agar lebih cepat terbaca"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {
