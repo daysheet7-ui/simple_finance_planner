@@ -1899,6 +1899,21 @@ class $TransactionsTable extends Transactions
       'REFERENCES saving_goals (id)',
     ),
   );
+  static const VerificationMeta _countAsIncomeMeta = const VerificationMeta(
+    'countAsIncome',
+  );
+  @override
+  late final GeneratedColumn<bool> countAsIncome = GeneratedColumn<bool>(
+    'count_as_income',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("count_as_income" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1921,6 +1936,7 @@ class $TransactionsTable extends Transactions
     amount,
     paymentMethodId,
     savingGoalId,
+    countAsIncome,
     createdAt,
   ];
   @override
@@ -2001,6 +2017,15 @@ class $TransactionsTable extends Transactions
         ),
       );
     }
+    if (data.containsKey('count_as_income')) {
+      context.handle(
+        _countAsIncomeMeta,
+        countAsIncome.isAcceptableOrUnknown(
+          data['count_as_income']!,
+          _countAsIncomeMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -2048,6 +2073,10 @@ class $TransactionsTable extends Transactions
         DriftSqlType.int,
         data['${effectivePrefix}saving_goal_id'],
       ),
+      countAsIncome: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}count_as_income'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -2076,6 +2105,11 @@ class Transaction extends DataClass implements Insertable<Transaction> {
 
   /// Opsional: diisi saat transaksi expense memakai saldo saving dari target tertentu
   final int? savingGoalId;
+
+  /// Khusus transaksi type='income': true (default) = dihitung sebagai Penghasilan
+  /// ke kotak Total Pemasukan, laporan Beranda, & plafon Anggaran.
+  /// false = hanya menambah saldo dompet (uang penampungan/omzet sementara, refund, titipan).
+  final bool countAsIncome;
   final DateTime createdAt;
   const Transaction({
     required this.id,
@@ -2086,6 +2120,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     required this.amount,
     required this.paymentMethodId,
     this.savingGoalId,
+    required this.countAsIncome,
     required this.createdAt,
   });
   @override
@@ -2101,6 +2136,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     if (!nullToAbsent || savingGoalId != null) {
       map['saving_goal_id'] = Variable<int>(savingGoalId);
     }
+    map['count_as_income'] = Variable<bool>(countAsIncome);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -2117,6 +2153,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       savingGoalId: savingGoalId == null && nullToAbsent
           ? const Value.absent()
           : Value(savingGoalId),
+      countAsIncome: Value(countAsIncome),
       createdAt: Value(createdAt),
     );
   }
@@ -2135,6 +2172,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       amount: serializer.fromJson<int>(json['amount']),
       paymentMethodId: serializer.fromJson<int>(json['paymentMethodId']),
       savingGoalId: serializer.fromJson<int?>(json['savingGoalId']),
+      countAsIncome: serializer.fromJson<bool>(json['countAsIncome']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -2150,6 +2188,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'amount': serializer.toJson<int>(amount),
       'paymentMethodId': serializer.toJson<int>(paymentMethodId),
       'savingGoalId': serializer.toJson<int?>(savingGoalId),
+      'countAsIncome': serializer.toJson<bool>(countAsIncome),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -2163,6 +2202,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     int? amount,
     int? paymentMethodId,
     Value<int?> savingGoalId = const Value.absent(),
+    bool? countAsIncome,
     DateTime? createdAt,
   }) => Transaction(
     id: id ?? this.id,
@@ -2173,6 +2213,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     amount: amount ?? this.amount,
     paymentMethodId: paymentMethodId ?? this.paymentMethodId,
     savingGoalId: savingGoalId.present ? savingGoalId.value : this.savingGoalId,
+    countAsIncome: countAsIncome ?? this.countAsIncome,
     createdAt: createdAt ?? this.createdAt,
   );
   Transaction copyWithCompanion(TransactionsCompanion data) {
@@ -2193,6 +2234,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       savingGoalId: data.savingGoalId.present
           ? data.savingGoalId.value
           : this.savingGoalId,
+      countAsIncome: data.countAsIncome.present
+          ? data.countAsIncome.value
+          : this.countAsIncome,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -2208,6 +2252,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('amount: $amount, ')
           ..write('paymentMethodId: $paymentMethodId, ')
           ..write('savingGoalId: $savingGoalId, ')
+          ..write('countAsIncome: $countAsIncome, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -2223,6 +2268,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     amount,
     paymentMethodId,
     savingGoalId,
+    countAsIncome,
     createdAt,
   );
   @override
@@ -2237,6 +2283,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.amount == this.amount &&
           other.paymentMethodId == this.paymentMethodId &&
           other.savingGoalId == this.savingGoalId &&
+          other.countAsIncome == this.countAsIncome &&
           other.createdAt == this.createdAt);
 }
 
@@ -2249,6 +2296,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<int> amount;
   final Value<int> paymentMethodId;
   final Value<int?> savingGoalId;
+  final Value<bool> countAsIncome;
   final Value<DateTime> createdAt;
   const TransactionsCompanion({
     this.id = const Value.absent(),
@@ -2259,6 +2307,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.amount = const Value.absent(),
     this.paymentMethodId = const Value.absent(),
     this.savingGoalId = const Value.absent(),
+    this.countAsIncome = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   TransactionsCompanion.insert({
@@ -2270,6 +2319,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     required int amount,
     required int paymentMethodId,
     this.savingGoalId = const Value.absent(),
+    this.countAsIncome = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : type = Value(type),
        date = Value(date),
@@ -2286,6 +2336,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<int>? amount,
     Expression<int>? paymentMethodId,
     Expression<int>? savingGoalId,
+    Expression<bool>? countAsIncome,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -2297,6 +2348,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (amount != null) 'amount': amount,
       if (paymentMethodId != null) 'payment_method_id': paymentMethodId,
       if (savingGoalId != null) 'saving_goal_id': savingGoalId,
+      if (countAsIncome != null) 'count_as_income': countAsIncome,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -2310,6 +2362,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<int>? amount,
     Value<int>? paymentMethodId,
     Value<int?>? savingGoalId,
+    Value<bool>? countAsIncome,
     Value<DateTime>? createdAt,
   }) {
     return TransactionsCompanion(
@@ -2321,6 +2374,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       amount: amount ?? this.amount,
       paymentMethodId: paymentMethodId ?? this.paymentMethodId,
       savingGoalId: savingGoalId ?? this.savingGoalId,
+      countAsIncome: countAsIncome ?? this.countAsIncome,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -2352,6 +2406,9 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (savingGoalId.present) {
       map['saving_goal_id'] = Variable<int>(savingGoalId.value);
     }
+    if (countAsIncome.present) {
+      map['count_as_income'] = Variable<bool>(countAsIncome.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2369,6 +2426,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('amount: $amount, ')
           ..write('paymentMethodId: $paymentMethodId, ')
           ..write('savingGoalId: $savingGoalId, ')
+          ..write('countAsIncome: $countAsIncome, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -6146,6 +6204,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       required int amount,
       required int paymentMethodId,
       Value<int?> savingGoalId,
+      Value<bool> countAsIncome,
       Value<DateTime> createdAt,
     });
 typedef $$TransactionsTableUpdateCompanionBuilder =
@@ -6158,6 +6217,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<int> amount,
       Value<int> paymentMethodId,
       Value<int?> savingGoalId,
+      Value<bool> countAsIncome,
       Value<DateTime> createdAt,
     });
 
@@ -6250,6 +6310,11 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<int> get amount => $composableBuilder(
     column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get countAsIncome => $composableBuilder(
+    column: $table.countAsIncome,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6362,6 +6427,11 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get countAsIncome => $composableBuilder(
+    column: $table.countAsIncome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -6462,6 +6532,11 @@ class $$TransactionsTableAnnotationComposer
 
   GeneratedColumn<int> get amount =>
       $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<bool> get countAsIncome => $composableBuilder(
+    column: $table.countAsIncome,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -6576,6 +6651,7 @@ class $$TransactionsTableTableManager
                 Value<int> amount = const Value.absent(),
                 Value<int> paymentMethodId = const Value.absent(),
                 Value<int?> savingGoalId = const Value.absent(),
+                Value<bool> countAsIncome = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => TransactionsCompanion(
                 id: id,
@@ -6586,6 +6662,7 @@ class $$TransactionsTableTableManager
                 amount: amount,
                 paymentMethodId: paymentMethodId,
                 savingGoalId: savingGoalId,
+                countAsIncome: countAsIncome,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -6598,6 +6675,7 @@ class $$TransactionsTableTableManager
                 required int amount,
                 required int paymentMethodId,
                 Value<int?> savingGoalId = const Value.absent(),
+                Value<bool> countAsIncome = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => TransactionsCompanion.insert(
                 id: id,
@@ -6608,6 +6686,7 @@ class $$TransactionsTableTableManager
                 amount: amount,
                 paymentMethodId: paymentMethodId,
                 savingGoalId: savingGoalId,
+                countAsIncome: countAsIncome,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0

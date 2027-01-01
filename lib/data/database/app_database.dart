@@ -65,6 +65,11 @@ class Transactions extends Table {
   /// Opsional: diisi saat transaksi expense memakai saldo saving dari target tertentu
   IntColumn get savingGoalId =>
       integer().nullable().references(SavingGoals, #id)();
+  /// Khusus transaksi type='income': true (default) = dihitung sebagai Penghasilan
+  /// ke kotak Total Pemasukan, laporan Beranda, & plafon Anggaran.
+  /// false = hanya menambah saldo dompet (uang penampungan/omzet sementara, refund, titipan).
+  BoolColumn get countAsIncome =>
+      boolean().withDefault(const Constant(true))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -93,7 +98,7 @@ class SavingEntries extends Table {
 /// Pindah saldo antar dompet (transfer internal):
 /// Memotong saldo bebas dompet asal dan menambah saldo bebas dompet tujuan.
 /// Jika [incomeCategoryId] null: hanya pindah saldo (tidak masuk Pemasukan/Pengeluaran).
-/// Jika [incomeCategoryId] terisi: sekaligus dicatat & dihitung sebagai Pemasukan
+/// Jika [incomeCategoryId] terisi: sekaligus dihitung sebagai Penghasilan / Pemasukan
 /// pada kategori pemasukan terpilih tanpa menggandakan saldo dompet tujuan.
 class WalletTransfers extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -167,7 +172,7 @@ class AppDatabase extends _$AppDatabase {
   /// Tingkatkan angka ini setiap ada perubahan skema, dan tambahkan migrasi
   /// NON-DESTRUKTIF di onUpgrade agar data lama user tidak pernah hilang saat update APK.
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -203,6 +208,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 8) {
             await m.addColumn(walletTransfers, walletTransfers.incomeCategoryId);
+          }
+          if (from < 9) {
+            await m.addColumn(transactions, transactions.countAsIncome);
           }
           // DILARANG keras melakukan drop/delete tabel saat upgrade!
         },
@@ -389,9 +397,10 @@ class AppDatabase extends _$AppDatabase {
     final goalRows = readList('saving_goals')
         .map((j) => SavingGoal.fromJson(j).toCompanion(false))
         .toList();
-    final txRows = readList('transactions')
-        .map((j) => Transaction.fromJson(j).toCompanion(false))
-        .toList();
+    final txRows = readList('transactions').map((j) {
+      j.putIfAbsent('countAsIncome', () => true);
+      return Transaction.fromJson(j).toCompanion(false);
+    }).toList();
     final savRows = readList('saving_entries')
         .map((j) => SavingEntry.fromJson(j).toCompanion(false))
         .toList();

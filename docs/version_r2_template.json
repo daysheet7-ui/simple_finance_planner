@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5060,
-  "latest_sub_version": "0031",
+  "latest_build_number": 5061,
+  "latest_sub_version": "0032",
   "release_date": "2027-01-01",
   "force_update": false,
   "changelog": [
-    "Kelola Dompet Keuangan kini mendukung geser urutan kartu naik/turun langsung pada kartu & fitur penanda Dompet Default Input otomatis di semua form",
-    "Mekanik Pindah Saldo kini punya opsi Hanya Pindah vs Catat Pemasukan agar transfer berkategori tampil di filter Pemasukan tanpa menggandakan total Income/saldo",
-    "Format tampilan tanggal diseragamkan ke dd/MM/yyyy & optimasi performa query SQLite serta drag kartu 120fps"
+    "Jenis Pemasukan simetris baru: Penghasilan (hasil kerja/usaha) vs Pendapatan (insidental/penampungan) lengkap dengan dukungan Pindah Saldo Catat Penghasilan anti dobel saldo",
+    "Kartu Smart Stack bergaya iPhone di dalam 1 frame rapi pada halaman Aktivitas (Pengeluaran/Kebutuhan/Keinginan & Penghasilan/Pendapatan/Semua Masuk)",
+    "Filter chip Tabungan, Total Terpilih di mode Pilih, tombol tambah kontekstual, popover Edit & Hapus modern, serta optimasi performa 120Hz"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

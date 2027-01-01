@@ -377,10 +377,11 @@ class BackupService {
         final existingTxCounts = <String, int>{};
         for (final tx in existingTxs) {
           final sig =
-              '${tx.type}|${tx.date}|${tx.description.trim()}|${tx.categoryId}|${tx.amount}|${tx.paymentMethodId}|${tx.savingGoalId ?? ''}';
+              '${tx.type}|${tx.date}|${tx.description.trim()}|${tx.categoryId}|${tx.amount}|${tx.paymentMethodId}|${tx.savingGoalId ?? ''}|${tx.countAsIncome}';
           existingTxCounts[sig] = (existingTxCounts[sig] ?? 0) + 1;
         }
         final txCols = colsOf('transactions');
+        final hasCountAsIncomeCol = txCols.contains('count_as_income');
         for (final row in sourceDb.select('SELECT * FROM transactions')) {
           final type = (asStr(row, 'type', txCols) ?? '').trim();
           final date = (asStr(row, 'date', txCols) ?? '').trim();
@@ -389,6 +390,9 @@ class BackupService {
           final amount = asInt(row, 'amount', txCols) ?? 0;
           final oldPmId = asInt(row, 'payment_method_id', txCols);
           final oldGoalId = asInt(row, 'saving_goal_id', txCols);
+          final countAsInc = type == 'income' && hasCountAsIncomeCol
+              ? asBool(row, 'count_as_income', txCols)
+              : true;
 
           final newCatId = oldCatId != null ? catIdMap[oldCatId] : null;
           final newPmId = oldPmId != null ? pmIdMap[oldPmId] : null;
@@ -402,7 +406,7 @@ class BackupService {
           }
 
           final sig =
-              '$type|$date|$desc|$newCatId|$amount|$newPmId|${newGoalId ?? ''}';
+              '$type|$date|$desc|$newCatId|$amount|$newPmId|${newGoalId ?? ''}|$countAsInc';
           final dupLeft = existingTxCounts[sig] ?? 0;
           if (dupLeft > 0) {
             existingTxCounts[sig] = dupLeft - 1;
@@ -418,6 +422,7 @@ class BackupService {
                   amount: amount,
                   paymentMethodId: newPmId,
                   savingGoalId: Value(newGoalId),
+                  countAsIncome: Value(countAsInc),
                 ),
               );
           addedTransactions++;

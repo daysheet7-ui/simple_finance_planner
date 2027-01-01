@@ -1230,6 +1230,7 @@ class FinanceRepository {
     required int amount,
     required int paymentMethodId,
     int? savingGoalId,
+    bool countAsIncome = true,
   }) async {
     if (amount <= 0) {
       throw const FinanceValidationException('Nominal transaksi harus lebih dari 0.');
@@ -1242,6 +1243,7 @@ class FinanceRepository {
     }
 
     final effectiveSavingGoalId = type == 'expense' ? savingGoalId : null;
+    final effectiveCountAsIncome = type == 'income' ? countAsIncome : true;
     if (effectiveSavingGoalId != null) {
       final avail = await getAvailableSavingForGoalInMethod(
         paymentMethodId: paymentMethodId,
@@ -1279,6 +1281,7 @@ class FinanceRepository {
             amount: amount,
             paymentMethodId: paymentMethodId,
             savingGoalId: Value(effectiveSavingGoalId),
+            countAsIncome: Value(effectiveCountAsIncome),
           ),
         );
   }
@@ -1313,6 +1316,7 @@ class FinanceRepository {
           amount: item.amount,
           paymentMethodId: item.paymentMethodId,
           savingGoalId: item.savingGoalId,
+          countAsIncome: item.countAsIncome,
         );
         insertedIds.add(id);
       }
@@ -1329,6 +1333,7 @@ class FinanceRepository {
     required int amount,
     required int paymentMethodId,
     int? savingGoalId,
+    bool countAsIncome = true,
   }) async {
     if (amount <= 0) {
       throw const FinanceValidationException('Nominal transaksi harus lebih dari 0.');
@@ -1341,6 +1346,7 @@ class FinanceRepository {
     }
 
     final effectiveSavingGoalId = type == 'expense' ? savingGoalId : null;
+    final effectiveCountAsIncome = type == 'income' ? countAsIncome : true;
     if (effectiveSavingGoalId != null) {
       final avail = await getAvailableSavingForGoalInMethod(
         paymentMethodId: paymentMethodId,
@@ -1381,6 +1387,7 @@ class FinanceRepository {
         amount: Value(amount),
         paymentMethodId: Value(paymentMethodId),
         savingGoalId: Value(effectiveSavingGoalId),
+        countAsIncome: Value(effectiveCountAsIncome),
       ),
     );
   }
@@ -2218,7 +2225,13 @@ class FinanceRepository {
             sortId: tx.id,
             description: '${tx.description}$savingTag',
             categoryOrType: tx.type == 'income'
-                ? (isEn ? 'Income • $catName' : 'Pemasukan • $catName')
+                ? (tx.countAsIncome
+                    ? (isEn
+                        ? 'Earnings • $catName'
+                        : 'Penghasilan • $catName')
+                    : (isEn
+                        ? 'Other Income • $catName'
+                        : 'Pendapatan • $catName'))
                 : (isEn ? 'Expense • $catName' : 'Pengeluaran • $catName'),
             paymentMethodName: pm.name,
             debit: tx.type == 'expense' ? tx.amount : 0,
@@ -2568,8 +2581,10 @@ class FinanceRepository {
             !filter.selectedIncomeCategoryIds.contains(cat.id)) {
           continue;
         }
-        totalIncome += tx.amount;
-        incomeByCat[cat.id] = (incomeByCat[cat.id] ?? 0) + tx.amount;
+        if (tx.countAsIncome) {
+          totalIncome += tx.amount;
+          incomeByCat[cat.id] = (incomeByCat[cat.id] ?? 0) + tx.amount;
+        }
 
         feed.add(
           ActivityFeedItem(
@@ -2583,6 +2598,8 @@ class FinanceRepository {
             colorHex: cat.colorHex,
             iconName: cat.iconName,
             createdAt: tx.createdAt,
+            countsAsIncome: tx.countAsIncome,
+            isNonIncomeCashIn: !tx.countAsIncome,
           ),
         );
       } else {
@@ -2692,9 +2709,10 @@ class FinanceRepository {
       }
     }
 
-    // Sertakan Pindah Saldo antar dompet di feed aktivitas terbaru:
-    // - TIDAK pernah menambah totalIncome, totalExpense, ataupun netCashflow (total hanya dari input Pemasukan/Pengeluaran asli).
-    // - Jika bertanda kategori Pemasukan (`incomeCategory != null`), tetap muncul saat filter kategori pemasukan cocok.
+    // Sertakan Pindah Saldo antar dompet:
+    // - Jika ditandai sebagai Penghasilan/Pemasukan (`incomeCategory != null`),
+    //   nominalnya ikut dihitung ke `totalIncome` & `incomeByCat` tanpa menggandakan saldo dompet!
+    // - Jika Hanya Pindah (`incomeCategory == null`), tidak masuk Pemasukan maupun Pengeluaran.
     for (final tr in periodTransfers) {
       final incCat = tr.incomeCategory;
       if (incCat != null) {
@@ -2702,6 +2720,10 @@ class FinanceRepository {
             !filter.selectedIncomeCategoryIds.contains(incCat.id)) {
           continue;
         }
+        catMap[incCat.id] = incCat;
+        totalIncome += tr.transfer.amount;
+        incomeByCat[incCat.id] =
+            (incomeByCat[incCat.id] ?? 0) + tr.transfer.amount;
         if (filter.selectedExpenseCategoryIds.isEmpty &&
             filter.expenseSubTypeFilter == null) {
           feed.add(
@@ -2877,12 +2899,23 @@ class FinanceRepository {
     final spanEndIso = Formatters.isoDate(
       DateTime(months.last.$1, months.last.$2 + 1, 0),
     );
-    final spanIncomes = await (db.select(db.transactions)
-          ..where((t) =>
-              t.type.equals('income') &
-              t.date.isBiggerOrEqualValue(spanStartIso) &
-              t.date.isSmallerOrEqualValue(spanEndIso)))
-        .get();
+    final spanBatch = await Future.wait<dynamic>([
+      (db.select(db.transactions)
+            ..where((t) =>
+                t.type.equals('income') &
+                t.countAsIncome.equals(true) &
+                t.date.isBiggerOrEqualValue(spanStartIso) &
+                t.date.isSmallerOrEqualValue(spanEndIso)))
+          .get(),
+      (db.select(db.walletTransfers)
+            ..where((t) =>
+                t.incomeCategoryId.isNotNull() &
+                t.date.isBiggerOrEqualValue(spanStartIso) &
+                t.date.isSmallerOrEqualValue(spanEndIso)))
+          .get(),
+    ]);
+    final spanIncomes = spanBatch[0] as List<Transaction>;
+    final spanIncomeTransfers = spanBatch[1] as List<WalletTransfer>;
 
     final incomesByMonthKey = <String, List<(int categoryId, int amount)>>{};
     for (final inc in spanIncomes) {
@@ -2891,6 +2924,13 @@ class FinanceRepository {
         incomesByMonthKey
             .putIfAbsent(key, () => [])
             .add((inc.categoryId, inc.amount));
+      }
+    }
+    for (final tr in spanIncomeTransfers) {
+      final catId = tr.incomeCategoryId;
+      if (catId != null && tr.date.length >= 7) {
+        final key = tr.date.substring(0, 7);
+        incomesByMonthKey.putIfAbsent(key, () => []).add((catId, tr.amount));
       }
     }
 
@@ -2993,10 +3033,17 @@ class FinanceRepository {
                 t.date.isSmallerOrEqualValue(endIso)))
           .get(),
       getCategories(type: 'expense', includeInactive: true),
+      (db.select(db.walletTransfers)
+            ..where((t) =>
+                t.incomeCategoryId.isNotNull() &
+                t.date.isBiggerOrEqualValue(startIso) &
+                t.date.isSmallerOrEqualValue(endIso)))
+          .get(),
     ]);
     final budget = budgetInitBatch[0] as Budget?;
     final periodTxs = budgetInitBatch[1] as List<Transaction>;
     final allExpenseCats = budgetInitBatch[2] as List<Category>;
+    final periodIncomeTransfers = budgetInitBatch[3] as List<WalletTransfer>;
     final incomeFilterMode = budget?.incomeFilterMode ?? 'all';
 
     final selectedIncomeIds = <int>{};
@@ -3024,12 +3071,20 @@ class FinanceRepository {
     final spentMap = <int, int>{};
     for (final tx in periodTxs) {
       if (tx.type == 'income') {
+        if (!tx.countAsIncome) continue;
         if (incomeFilterMode == 'all' ||
             selectedIncomeIds.contains(tx.categoryId)) {
           maxIncomeCeiling += tx.amount;
         }
       } else {
         spentMap[tx.categoryId] = (spentMap[tx.categoryId] ?? 0) + tx.amount;
+      }
+    }
+    for (final tr in periodIncomeTransfers) {
+      final catId = tr.incomeCategoryId;
+      if (catId == null) continue;
+      if (incomeFilterMode == 'all' || selectedIncomeIds.contains(catId)) {
+        maxIncomeCeiling += tr.amount;
       }
     }
 

@@ -283,6 +283,7 @@ class ActivityFeedItem {
     this.expenseSubType,
     this.usedSavingGoalName,
     this.countsAsIncome = false,
+    this.isNonIncomeCashIn = false,
   });
 
   final int id;
@@ -298,6 +299,7 @@ class ActivityFeedItem {
   final String? expenseSubType;
   final String? usedSavingGoalName;
   final bool countsAsIncome;
+  final bool isNonIncomeCashIn;
 }
 
 class CategoryAmountTotal {
@@ -511,6 +513,7 @@ class BatchTransactionInput {
     required this.amount,
     required this.paymentMethodId,
     this.savingGoalId,
+    this.countAsIncome = true,
   });
 
   final String type;
@@ -520,4 +523,5 @@ class BatchTransactionInput {
   final int amount;
   final int paymentMethodId;
   final int? savingGoalId;
+  final bool countAsIncome;
 }

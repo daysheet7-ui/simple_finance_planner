@@ -25,12 +25,14 @@ class TransactionFormSheet extends ConsumerStatefulWidget {
     required this.initialType,
     this.initialDate,
     this.existingItem,
+    this.initialCountAsIncome = true,
   });
 
   /// 'income' atau 'expense'
   final String initialType;
   final DateTime? initialDate;
   final TransactionViewItem? existingItem;
+  final bool initialCountAsIncome;
 
   @override
   ConsumerState<TransactionFormSheet> createState() =>
@@ -50,6 +52,7 @@ class _QueuedTransactionDraft {
     required this.paymentMethodName,
     this.savingGoalId,
     this.savingGoalName,
+    this.countAsIncome = true,
   });
 
   final String type;
@@ -63,6 +66,7 @@ class _QueuedTransactionDraft {
   final String paymentMethodName;
   final int? savingGoalId;
   final String? savingGoalName;
+  final bool countAsIncome;
 
   BatchTransactionInput toBatchInput() => BatchTransactionInput(
         type: type,
@@ -72,6 +76,7 @@ class _QueuedTransactionDraft {
         amount: amount,
         paymentMethodId: paymentMethodId,
         savingGoalId: savingGoalId,
+        countAsIncome: type == 'income' ? countAsIncome : true,
       );
 }
 
@@ -87,6 +92,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   int? _selectedCategoryId;
   int? _selectedPaymentMethodId;
   bool _useSaving = false;
+  bool _countAsIncome = true;
   bool _showSavingLocations = true;
   int? _selectedSavingGoalId;
 
@@ -102,6 +108,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   int? _initialCategoryId;
   int? _initialPaymentMethodId;
   late final bool _initialUseSaving;
+  late final bool _initialCountAsIncome;
   int? _initialSavingGoalId;
 
   @override
@@ -117,6 +124,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
       _selectedCategoryId = existing.transaction.categoryId;
       _selectedPaymentMethodId = existing.transaction.paymentMethodId;
       _useSaving = existing.transaction.savingGoalId != null;
+      _countAsIncome = existing.transaction.countAsIncome;
       _selectedSavingGoalId = existing.transaction.savingGoalId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_selectedPaymentMethodId != null) {
@@ -126,6 +134,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
     } else {
       _type = widget.initialType;
       _selectedDate = widget.initialDate ?? DateTime.now();
+      _countAsIncome = widget.initialCountAsIncome;
     }
     _initialType = _type;
     _initialExpenseSubType = _expenseSubType;
@@ -135,6 +144,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
     _initialCategoryId = _selectedCategoryId;
     _initialPaymentMethodId = _selectedPaymentMethodId;
     _initialUseSaving = _useSaving;
+    _initialCountAsIncome = _countAsIncome;
     _initialSavingGoalId = _selectedSavingGoalId;
   }
 
@@ -152,7 +162,8 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
           _type != _initialType ||
           _expenseSubType != _initialExpenseSubType ||
           Formatters.isoDate(_selectedDate) != _initialDateIso ||
-          _useSaving != _initialUseSaving;
+          _useSaving != _initialUseSaving ||
+          (_type == 'income' && _countAsIncome != _initialCountAsIncome);
     }
     return _descCtrl.text.trim() != _initialDesc.trim() ||
         Formatters.parseRupiah(_amountCtrl.text) !=
@@ -163,6 +174,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
         _selectedCategoryId != _initialCategoryId ||
         _selectedPaymentMethodId != _initialPaymentMethodId ||
         _useSaving != _initialUseSaving ||
+        (_type == 'income' && _countAsIncome != _initialCountAsIncome) ||
         _selectedSavingGoalId != _initialSavingGoalId;
   }
 
@@ -406,6 +418,70 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                 },
               ),
               const SizedBox(height: 12),
+
+              // Sub-jenis Pemasukan: Penghasilan (hasil kerja rutin) vs Pendapatan (insidental/non-kerja)
+              if (_type == 'income') ...[
+                Text(
+                  s.tr('Jenis Pemasukan', 'Income Type'),
+                  style: theme.textTheme.labelMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                SlidingPillControl<bool>(
+                  key: const Key('tx_income_subtype_pill'),
+                  selectedValue: _countAsIncome,
+                  options: [
+                    SlidingPillOption<bool>(
+                      value: true,
+                      label: s.tr('Penghasilan', 'Earnings'),
+                    ),
+                    SlidingPillOption<bool>(
+                      value: false,
+                      label: s.tr('Pendapatan', 'Other Income'),
+                    ),
+                  ],
+                  onChanged: (nextSub) {
+                    setState(() => _countAsIncome = nextSub);
+                  },
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      _countAsIncome
+                          ? Icons.work_outline_rounded
+                          : Icons.card_giftcard_rounded,
+                      size: 14,
+                      color: _countAsIncome
+                          ? AppColors.income
+                          : const Color(0xFF0891B2),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _countAsIncome
+                            ? s.tr(
+                                'Hasil kerja/usaha/gaji rutin — masuk ke total Penghasilan, Beranda, & plafon Anggaran.',
+                                'Regular work/business earnings — counted in Earnings, Home, & Budget ceiling.',
+                              )
+                            : s.tr(
+                                'Uang masuk insidental (jual barang, hadiah, refund, penampungan) — hanya menambah saldo dompet.',
+                                'Incidental cash in (selling items, gifts, refunds, holding) — adds to wallet balance only.',
+                              ),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: _countAsIncome
+                              ? AppColors.income
+                              : const Color(0xFF0891B2),
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
 
               // Sub-kategori Pengeluaran: Kebutuhan vs Keinginan (slider kapsul hijau menyatu bisa digeser)
               if (_type == 'expense') ...[
@@ -1224,6 +1300,10 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               item.categoryName,
               item.paymentMethodName,
               Formatters.dateShort(item.date),
+              if (isIncome)
+                item.countAsIncome
+                    ? s.tr('Penghasilan', 'Earnings')
+                    : s.tr('Pendapatan', 'Other Income'),
               if (item.savingGoalName != null)
                 '${s.tr('Tabungan', 'Saving')}: ${item.savingGoalName}',
             ];
@@ -1437,6 +1517,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
       paymentMethodName: pickedBalance.paymentMethod.name,
       savingGoalId: savingGoalId,
       savingGoalName: savingGoalId != null ? selectedSavingBucket?.goal.name : null,
+      countAsIncome: _type == 'income' ? _countAsIncome : true,
     );
 
     setState(() {
@@ -1458,6 +1539,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
       _selectedCategoryId = item.categoryId;
       _selectedPaymentMethodId = item.paymentMethodId;
       _useSaving = item.savingGoalId != null;
+      _countAsIncome = item.type == 'income' ? item.countAsIncome : true;
       _selectedSavingGoalId = item.savingGoalId;
     });
     await _loadAvailableSavings(
@@ -1539,6 +1621,8 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
       final amount = Formatters.parseRupiah(_amountCtrl.text);
       final savingGoalId =
           (_type == 'expense' && _useSaving) ? _selectedSavingGoalId : null;
+      final effectiveCountAsIncome =
+          _type == 'income' ? _countAsIncome : true;
 
       String feedbackMsg;
       if (isEdit) {
@@ -1551,6 +1635,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
           amount: amount,
           paymentMethodId: _selectedPaymentMethodId!,
           savingGoalId: savingGoalId,
+          countAsIncome: effectiveCountAsIncome,
         );
         feedbackMsg = s.tr(
           'Perubahan transaksi berhasil disimpan',
@@ -1568,6 +1653,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
               amount: amount,
               paymentMethodId: _selectedPaymentMethodId!,
               savingGoalId: savingGoalId,
+              countAsIncome: effectiveCountAsIncome,
             ),
         ];
         await repo.addTransactionsBatch(batch);
@@ -1606,12 +1692,18 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
           amount: amount,
           paymentMethodId: _selectedPaymentMethodId!,
           savingGoalId: savingGoalId,
+          countAsIncome: effectiveCountAsIncome,
         );
         feedbackMsg = _type == 'income'
-            ? s.tr(
-                'Pemasukan ${Formatters.rupiah(amount)} berhasil disimpan',
-                'Income ${Formatters.rupiah(amount)} saved',
-              )
+            ? (effectiveCountAsIncome
+                ? s.tr(
+                    'Pemasukan ${Formatters.rupiah(amount)} berhasil disimpan',
+                    'Income ${Formatters.rupiah(amount)} saved',
+                  )
+                : s.tr(
+                    'Uang masuk ${Formatters.rupiah(amount)} disimpan (tanpa menambah Total Pemasukan)',
+                    'Cash in ${Formatters.rupiah(amount)} saved (excluded from Total Income)',
+                  ))
             : s.tr(
                 'Pengeluaran ${Formatters.rupiah(amount)} berhasil disimpan',
                 'Expense ${Formatters.rupiah(amount)} saved',

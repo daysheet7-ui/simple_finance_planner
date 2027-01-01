@@ -3803,7 +3803,7 @@ void main() {
   });
 
   testWidgets(
-      'WalletTransferSheet supports Hanya Pindah vs Catat Pemasukan without double-counting balance and shows in Income filter, Dashboard, Budget & Statement',
+      'Option 1 2-stage payout: Hitung sebagai Penghasilan toggle on Income & Transfer, Penghasilan vs Semua Uang Masuk switcher, Selection Total & Tabungan filter',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.view.physicalSize = const Size(412, 915);
@@ -3820,14 +3820,14 @@ void main() {
 
     final danaId = await repo.createPaymentMethod(
       name: 'DANA',
-      initialBalance: 1000000,
+      initialBalance: 1500000,
       initialBalanceDate: now,
       cardStyle: 'dana_azure',
       cardType: 'E-Wallet',
     );
     final mandiriId = await repo.createPaymentMethod(
       name: 'Mandiri',
-      initialBalance: 2000000,
+      initialBalance: 0,
       initialBalanceDate: now,
       cardStyle: 'mandiri_navy',
       cardType: 'Debit',
@@ -3838,6 +3838,8 @@ void main() {
       iconName: 'business',
       colorHex: 0xFF10B981,
     );
+    final gajiCats = await repo.getCategories(type: 'income');
+    final gajiCatId = gajiCats.firstWhere((c) => c.name == 'Gaji').id;
 
     final container = ProviderContainer(
       overrides: [
@@ -3853,11 +3855,69 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    // 1. Buka WalletTransferSheet untuk transfer DANA -> Mandiri sebagai Pemasukan (Endorse)
+    // 1. Tahap 1 (Dompet Penampungan): Input "WD affiliate tiktok" +Rp 50.088 ke DANA via UI dengan saklar "Hitung sebagai Penghasilan?" OFF
+    await container
+        .read(defaultWalletIdProvider.notifier)
+        .setDefaultWalletId(danaId);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          key: const ValueKey('stage1_income_app'),
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: TransactionFormSheet(
+              initialType: 'income',
+              initialDate: now,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('tx_income_subtype_pill')), findsOneWidget);
+    expect(find.text('Jenis Pemasukan'), findsOneWidget);
+    expect(find.text('Penghasilan'), findsOneWidget);
+    expect(find.text('Pendapatan'), findsOneWidget);
+
+    await tester.tap(find.text('Pendapatan'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(FimoTourKeys.txAmountField), '50088');
+    await tester.enterText(
+      find.byKey(FimoTourKeys.txDescField),
+      'WD affiliate tiktok',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(FimoTourKeys.txSaveBtn));
+    await tester.tap(find.byKey(FimoTourKeys.txSaveBtn));
+    await tester.pumpAndSettle();
+
+    // Tambahkan 2 pemasukan gajian biasa (default countAsIncome = true) ke Mandiri
+    await repo.addTransaction(
+      type: 'income',
+      date: now,
+      description: 'Gajian Lynkid',
+      categoryId: gajiCatId,
+      amount: 4325670,
+      paymentMethodId: mandiriId,
+    );
+    await repo.addTransaction(
+      type: 'income',
+      date: now,
+      description: 'Gajian desember',
+      categoryId: gajiCatId,
+      amount: 126000,
+      paymentMethodId: mandiriId,
+    );
+
+    // 2. Tahap 2 (Cairkan Gajian dari DANA -> Mandiri): Buka WalletTransferSheet & aktifkan "Catat Pemasukan" untuk Gajian Endorse Rp 250.000
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          key: const ValueKey('stage2_transfer_app'),
           theme: AppTheme.light(),
           home: Scaffold(
             body: WalletTransferSheet(
@@ -3870,17 +3930,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Default: Hanya Pindah
     expect(find.text('Hanya Pindah'), findsOneWidget);
-    expect(find.text('Catat Pemasukan'), findsOneWidget);
+    expect(find.text('Catat Penghasilan'), findsOneWidget);
     expect(find.text('Kategori Pemasukan'), findsNothing);
 
-    // Geser/tap ke mode "Catat Pemasukan" -> dropdown Kategori Pemasukan muncul
-    await tester.tap(find.text('Catat Pemasukan'));
+    await tester.tap(find.text('Catat Penghasilan'));
     await tester.pumpAndSettle();
     expect(find.text('Kategori Pemasukan'), findsOneWidget);
 
-    // Pilih kategori "Endorse" (tap tengah FimoDropdownField kategori lalu scroll di modal)
     await tester.tap(find.byType(FimoDropdownField<int>).first);
     await tester.pumpAndSettle();
     final modalScroll = find.descendant(
@@ -3896,20 +3953,18 @@ void main() {
     await tester.tap(find.text('Endorse').last);
     await tester.pumpAndSettle();
 
-    // Pastikan dompet tujuan = Mandiri (bukan Dompet Tunai)
     await tester.tap(find.byType(FimoDropdownField<int>).last);
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Mandiri (Saldo:').last);
     await tester.pumpAndSettle();
 
-    // Isi nominal Rp 500.000 & catatan -> Simpan
     await tester.enterText(
       find.byKey(const Key('transfer_amount_input')),
-      '500000',
+      '250000',
     );
     await tester.enterText(
       find.byKey(const Key('transfer_desc_input')),
-      'Cair Endorse Brand A',
+      'Gajian Endorse',
     );
     await tester.pumpAndSettle();
 
@@ -3918,14 +3973,22 @@ void main() {
     await tester.tap(submitBtn);
     await tester.pumpAndSettle();
 
-    // Tambahkan juga 1 pemasukan asli Rp 500.000 di DANA + 1 transfer "Hanya Pindah" Rp 100.000 Mandiri -> DANA
-    await repo.addTransaction(
-      type: 'income',
+    // Tambahkan 2 transfer gajian lainnya + 1 transfer "Hanya Pindah" + 1 setoran Tabungan
+    await repo.addWalletTransfer(
       date: now,
-      description: 'Pemasukan Asli Endorse',
-      categoryId: endorseCatId,
-      amount: 500000,
-      paymentMethodId: danaId,
+      fromPaymentMethodId: danaId,
+      toPaymentMethodId: mandiriId,
+      amount: 820000,
+      description: 'Gajian custom',
+      incomeCategoryId: gajiCatId,
+    );
+    await repo.addWalletTransfer(
+      date: now,
+      fromPaymentMethodId: danaId,
+      toPaymentMethodId: mandiriId,
+      amount: 50000,
+      description: 'Gajian Affiliate Tiktok',
+      incomeCategoryId: gajiCatId,
     );
     await repo.addWalletTransfer(
       date: now,
@@ -3934,19 +3997,33 @@ void main() {
       amount: 100000,
       description: 'Top up biasa',
     );
+    final goalId = await repo.createSavingGoal(
+      name: 'Dana Darurat',
+      targetAmount: 5000000,
+    );
+    await repo.addSavingEntry(
+      date: now,
+      description: 'Nabung Bulanan',
+      savingGoalId: goalId,
+      amount: 300000,
+      paymentMethodId: mandiriId,
+    );
 
-    // 2. Verifikasi saldo dompet TIDAK dobel:
-    //    DANA    = 1.000.000 + 500.000 (income) - 500.000 (trf out) + 100.000 (trf in) = 1.100.000
-    //    Mandiri = 2.000.000 + 500.000 (trf in) - 100.000 (trf out) = 2.400.000
+    // 3. Verifikasi saldo semua dompet 100% akurat (TIDAK dobel):
+    //    DANA    = 1.500.000 + 50.088 - (250.000 + 820.000 + 50.000) + 100.000 = 530.088
+    //    Mandiri = 0 + 4.325.670 + 126.000 + (250.000 + 820.000 + 50.000) - 100.000 = 5.471.670
     final balances = await repo.getPaymentMethodBalances();
-    final danaBal = balances.firstWhere((b) => b.paymentMethod.id == danaId);
-    final mandiriBal =
-        balances.firstWhere((b) => b.paymentMethod.id == mandiriId);
-    expect(danaBal.realBalance, 1100000);
-    expect(mandiriBal.realBalance, 2400000);
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == danaId).realBalance,
+      530088,
+    );
+    expect(
+      balances.firstWhere((b) => b.paymentMethod.id == mandiriId).realBalance,
+      5471670,
+    );
 
-    // 3. Verifikasi total Pemasukan Dashboard & Budget HANYA menghitung transaksi pemasukan asli (500.000),
-    //    TIDAK menggandakan menjadi 1.000.000 karena transfer!
+    // 4. Verifikasi Total Penghasilan = tepat Rp 5.571.670 (4.325.670 + 126.000 + 820.000 + 50.000 + 250.000)
+    //    tanpa WD affiliate tiktok (50.088) dan tanpa Top up biasa (100.000)!
     final dash = await repo.getDashboardSummary(
       DashboardFilter(
         timeMode: DashboardTimeFilterMode.monthYear,
@@ -3956,11 +4033,11 @@ void main() {
         endDate: DateTime(now.year, now.month + 1, 0),
       ),
     );
-    expect(dash.totalIncome, 500000);
+    expect(dash.totalIncome, 5571670);
     expect(dash.totalExpense, 0);
     expect(
       dash.incomeByCategoryDesc.any(
-        (c) => c.category.id == endorseCatId && c.amount == 500000,
+        (c) => c.category.id == endorseCatId && c.amount == 250000,
       ),
       isTrue,
     );
@@ -3970,27 +4047,28 @@ void main() {
       year: now.year,
       month: now.month,
     );
-    expect(budget.maxIncomeCeiling, 500000);
+    expect(budget.maxIncomeCeiling, 5571670);
 
-    final mandiriStatement = await repo.getMonthlyBankStatement(
+    final danaStatement = await repo.getMonthlyBankStatement(
       year: now.year,
       month: now.month,
-      paymentMethodId: mandiriId,
+      paymentMethodId: danaId,
     );
     expect(
-      mandiriStatement.lines.any(
+      danaStatement.lines.any(
         (e) =>
-            e.credit == 500000 &&
-            e.categoryOrType.contains('Pemasukan') &&
-            e.categoryOrType.contains('Endorse'),
+            e.credit == 50088 &&
+            e.categoryOrType.contains('Pendapatan'),
       ),
       isTrue,
     );
-    expect(mandiriStatement.closingBalance, 2400000);
 
-    // 4. Verifikasi layar Aktivitas:
-    //    - Total kartu Pemasukan di atas = Rp 500.000 (TIDAK dobel jadi Rp 1.000.000!)
-    //    - Filter "Pemasukan" tetap menampilkan Cair Endorse Brand A (TIDAK menampilkan Top up biasa)
+    // 5. Verifikasi layar Aktivitas:
+    //    - Kotak Penghasilan atas menampilkan tepat Rp 5.571.670 + caption "Semua masuk: Rp 4.501.758"
+    //    - Tap kartu Penghasilan menukar tampilan ke "Semua Pemasukan" Rp 4.501.758
+    //    - Filter chip "Pendapatan" menampilkan WD affiliate tiktok bertanda PENDAPATAN
+    //    - Filter chip "Penghasilan" menampilkan tepat 5 item gajian (Total Terpilih = Rp 5.571.670)
+    //    - Chip filter "Tabungan" menampilkan Nabung Bulanan
     container.read(dataRevisionProvider.notifier).state++;
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -4006,60 +4084,121 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // Tap filter pill "Pemasukan"
-    final incomeFilterPill = find.text('Pemasukan').last;
-    await tester.ensureVisible(incomeFilterPill);
-    await tester.tap(incomeFilterPill);
+    expect(find.text('Rp 5.571.670'), findsOneWidget);
+
+    // iPhone Smart Stack kartu kanan: Penghasilan (Rp 5.571.670) -> Pendapatan (Rp 50.088) -> Semua Masuk (Rp 4.501.758) -> Penghasilan
+    await tester.tap(find.byKey(const Key('activity_income_mode_toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('Rp 50.088'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('activity_income_mode_toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('Semua Masuk'), findsOneWidget);
+    expect(find.text('Rp 4.501.758'), findsOneWidget);
+
+    // Swipe atas (flick) -> kembali ke Penghasilan (Rp 5.571.670)
+    await tester.fling(
+      find.byKey(const Key('activity_income_mode_toggle')),
+      const Offset(0, -70),
+      600,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Rp 5.571.670'), findsOneWidget);
+
+    // iPhone Smart Stack kartu kiri: Pengeluaran -> Kebutuhan -> Keinginan -> Pengeluaran
+    await tester.tap(find.byKey(const Key('activity_expense_stack_card')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('activity_expense_stack_card')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('activity_expense_stack_card')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Pemasukan Asli Endorse'), findsOneWidget);
-    expect(find.text('Cair Endorse Brand A'), findsOneWidget);
-    expect(find.textContaining('PEMASUKAN • Endorse'), findsOneWidget);
+    // Tap filter pill "Pendapatan" -> hanya WD affiliate bertanda PENDAPATAN
+    final otherIncomeFilterPill = find.text('Pendapatan').last;
+    await tester.ensureVisible(otherIncomeFilterPill);
+    await tester.tap(otherIncomeFilterPill);
+    await tester.pumpAndSettle();
+    expect(find.text('WD affiliate tiktok'), findsOneWidget);
+    expect(find.text('PENDAPATAN'), findsOneWidget);
+    expect(find.text('Gajian Lynkid'), findsNothing);
+
+    // Tap filter pill "Penghasilan" -> 5 item gajian (termasuk Gajian Endorse bertanda PENGHASILAN • Endorse)
+    final earningsFilterPill = find.text('Penghasilan').last;
+    await tester.ensureVisible(earningsFilterPill);
+    await tester.tap(earningsFilterPill);
+    await tester.pumpAndSettle();
+
+    expect(find.text('WD affiliate tiktok'), findsNothing);
+    expect(find.text('PENGHASILAN'), findsWidgets);
     expect(find.text('Top up biasa'), findsNothing);
-    // Format tanggal tampilan adalah dd/MM/yyyy (bukan YYYY-MM-DD)
     expect(Formatters.dateSlashFromIso('2027-01-01'), '01/01/2027');
     expect(find.textContaining(Formatters.dateSlash(now)), findsWidgets);
-    expect(find.text(Formatters.isoDate(now)), findsNothing);
-    // Total Pemasukan di atas tetap Rp 500.000, bukan Rp 1.000.000
-    expect(find.text('Rp 1.000.000'), findsNothing);
 
-    // Tap filter pill "Pindah Saldo" -> keduanya tampil
+    // Mode Pilih pada filter "Penghasilan": "Pilih" -> "Pilih Semua" -> Total Terpilih (5 item) = Rp 5.571.670!
+    await tester.tap(find.text('Pilih'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih Semua'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('selection_total_amount_bar')),
+        matching: find.text('Rp 5.571.670'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Total Terpilih (5 item)'), findsOneWidget);
+    await tester.tap(find.byTooltip('Keluar mode pilih'));
+    await tester.pumpAndSettle();
+
+    // Gulir sedikit ke bawah untuk memastikan transfer Gajian Endorse tampil dengan badge PENGHASILAN • Endorse
+    final txListScroll =
+        find.byKey(const PageStorageKey<String>('transactions_list_scroll'));
+    await tester.drag(txListScroll, const Offset(0, -320));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('PENGHASILAN • Endorse'), findsOneWidget);
+    await tester.drag(txListScroll, const Offset(0, 320));
+    await tester.pumpAndSettle();
+
+    // Tap chip filter "Tabungan" di sebelah Keinginan -> menampilkan Nabung Bulanan
+    final savingFilterPill = find.text('Tabungan').last;
+    await tester.ensureVisible(savingFilterPill);
+    await tester.tap(savingFilterPill);
+    await tester.pumpAndSettle();
+    expect(find.text('Nabung Bulanan'), findsOneWidget);
+    expect(find.text('SETOR TABUNGAN'), findsOneWidget);
+    expect(find.text('Gajian Lynkid'), findsNothing);
+
+    // Tap tombol menu titik tiga modern (FimoActionMenuButton) -> muncul popover Edit & Hapus berikon rapi
+    await tester.tap(find.byIcon(Icons.more_vert_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Hapus'), findsOneWidget);
+    expect(find.byIcon(Icons.edit_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+    await tester.tapAt(const Offset(16, 16));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsNothing);
+
+    // Cek kontekstual empty state & tombol + Tambah: filter "Kebutuhan" (kosong) hanya tampilkan Input Pengeluaran (bukan Input Pemasukan)
+    final needsFilterPill = find.text('Kebutuhan').last;
+    await tester.ensureVisible(needsFilterPill);
+    await tester.tap(needsFilterPill);
+    await tester.pumpAndSettle();
+    expect(find.text('Input Pengeluaran'), findsOneWidget);
+    expect(find.text('Input Pemasukan'), findsNothing);
+
+    // Cek tombol + Tambah pada filter "Pindah Saldo" langsung membuka sheet Pindah Saldo (bukan Pengeluaran!)
     final transferFilterPill = find.text('Pindah Saldo').last;
     await tester.ensureVisible(transferFilterPill);
     await tester.tap(transferFilterPill);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Tambah'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hanya Pindah'), findsOneWidget);
+    expect(find.text('Catat Penghasilan'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded).last);
+    await tester.pumpAndSettle();
 
-    expect(find.text('Cair Endorse Brand A'), findsOneWidget);
-    expect(find.text('Top up biasa'), findsOneWidget);
-
-    // 5. Ubah kembali ke Hanya Pindah -> tidak lagi muncul di filter Pemasukan, saldo & total Income tetap 500.000!
-    final transfers = await repo.getWalletTransferViewItems();
-    final endorseTransfer = transfers
-        .firstWhere((t) => t.transfer.description == 'Cair Endorse Brand A');
-    await repo.updateWalletTransfer(
-      id: endorseTransfer.transfer.id,
-      date: now,
-      fromPaymentMethodId: danaId,
-      toPaymentMethodId: mandiriId,
-      amount: 500000,
-      description: 'Cair Endorse Brand A',
-      incomeCategoryId: null,
-    );
-    final dashAfter = await repo.getDashboardSummary(
-      DashboardFilter(
-        timeMode: DashboardTimeFilterMode.monthYear,
-        selectedYear: now.year,
-        selectedMonth: now.month,
-        startDate: DateTime(now.year, now.month, 1),
-        endDate: DateTime(now.year, now.month + 1, 0),
-      ),
-    );
-    expect(dashAfter.totalIncome, 500000);
-    final balancesAfter = await repo.getPaymentMethodBalances();
-    expect(
-      balancesAfter.firstWhere((b) => b.paymentMethod.id == mandiriId).realBalance,
-      2400000,
-    );
     expect(tester.takeException(), isNull);
   });
 }

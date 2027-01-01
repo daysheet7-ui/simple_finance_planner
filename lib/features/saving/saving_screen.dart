@@ -6,6 +6,7 @@ import '../../core/responsive/responsive_layout.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/icon_catalog.dart';
+import '../../core/widgets/fimo_action_menu_button.dart';
 import '../../core/widgets/fimo_app_tour.dart';
 import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/fimo_logo_loader.dart';
@@ -20,6 +21,22 @@ import '../../providers/app_providers.dart';
 
 class SavingScreen extends ConsumerWidget {
   const SavingScreen({super.key});
+
+  /// Helper publik agar halaman lain (Beranda / Aktivitas) bisa membuka form
+  /// tambah Setoran Tabungan secara langsung pada tanggal tertentu.
+  static Future<void> openAddSavingEntrySheet(
+    BuildContext context,
+    WidgetRef ref, {
+    DateTime? initialDate,
+    int? preselectedGoalId,
+  }) {
+    return const SavingScreen()._openSavingEntryForm(
+      context,
+      ref,
+      initialDate: initialDate,
+      preselectedGoalId: preselectedGoalId,
+    );
+  }
 
   /// Helper publik agar halaman lain (Beranda / Aktivitas) bisa membuka form edit
   /// Setoran atau Withdraw Saving secara langsung.
@@ -607,23 +624,15 @@ class SavingScreen extends ConsumerWidget {
               color: badgeColor,
             ),
           ),
-          PopupMenuButton<String>(
-            onSelected: (action) async {
-              if (action == 'edit') {
-                await _openSavingEntryForm(
-                  context,
-                  ref,
-                  existing: e,
-                );
-              } else if (action == 'delete') {
-                await _deleteSavingEntry(context, ref, e);
-              }
-            },
-            itemBuilder: (_) => [
-              if (!isTransfer)
-                const PopupMenuItem(value: 'edit', child: Text('Edit')),
-              const PopupMenuItem(value: 'delete', child: Text('Hapus')),
-            ],
+          const SizedBox(width: 4),
+          FimoActionMenuButton(
+            tooltip: ref.read(appStringsProvider).tr('Opsi', 'Options'),
+            editLabel: ref.read(appStringsProvider).tr('Edit', 'Edit'),
+            deleteLabel: ref.read(appStringsProvider).tr('Hapus', 'Delete'),
+            onEdit: isTransfer
+                ? null
+                : () => _openSavingEntryForm(context, ref, existing: e),
+            onDelete: () => _deleteSavingEntry(context, ref, e),
           ),
         ],
       ),
@@ -833,6 +842,7 @@ class SavingScreen extends ConsumerWidget {
   Future<void> _openSavingEntryForm(
     BuildContext context,
     WidgetRef ref, {
+    DateTime? initialDate,
     int? preselectedGoalId,
     SavingEntryViewItem? existing,
   }) async {
@@ -874,7 +884,7 @@ class SavingScreen extends ConsumerWidget {
     final formKey = GlobalKey<FormState>();
     var selectedDate = existing != null
         ? DateTime.parse(existing.entry.date)
-        : DateTime.now();
+        : (initialDate ?? DateTime.now());
     var selectedGoalId = existing?.entry.savingGoalId ??
         preselectedGoalId ??
         goals.first.id;

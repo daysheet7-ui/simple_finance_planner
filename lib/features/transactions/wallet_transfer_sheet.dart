@@ -210,7 +210,7 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                     ),
                     SlidingPillOption<bool>(
                       value: true,
-                      label: s.tr('Catat Pemasukan', 'As Income'),
+                      label: s.tr('Catat Penghasilan', 'As Earnings'),
                       icon: Icons.arrow_downward_rounded,
                     ),
                   ],
@@ -264,12 +264,12 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                         child: Text(
                           _recordAsIncome
                               ? s.tr(
-                                  'Memindahkan saldo antar dompet & menampilkannya di filter Pemasukan sesuai kategori terpilih (tidak menambah angka total Pemasukan/Pengeluaran).',
-                                  'Moves balance between wallets & shows it under the Income filter with the selected category (does not inflate total Income/Expense).',
+                                  'Memindahkan saldo antar dompet (saldo tidak dobel) sekaligus mencatatnya sebagai Penghasilan ke Beranda & Anggaran.',
+                                  'Moves balance between wallets (no double balance) and records it as Earnings in Home & Budget.',
                                 )
                               : s.tr(
-                                  'Memindahkan dana antar dompet secara langsung. Tidak dihitung sebagai Pengeluaran maupun Pemasukan.',
-                                  'Moves funds directly between wallets. Not counted as Expense or Income.',
+                                  'Memindahkan dana antar dompet secara langsung. Tidak dihitung sebagai Pengeluaran maupun Penghasilan.',
+                                  'Moves funds directly between wallets. Not counted as Expense or Earnings.',
                                 ),
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontSize: 12,
@@ -638,8 +638,8 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                                 ? s.tr('Simpan Perubahan', 'Save Changes')
                                 : (_recordAsIncome
                                     ? s.tr(
-                                        'Pindah & Catat Pemasukan',
-                                        'Transfer & Record Income',
+                                        'Pindah & Catat Penghasilan',
+                                        'Transfer & Record Earnings',
                                       )
                                     : s.tr('Pindahkan Saldo', 'Transfer Now')),
                           ),

@@ -2051,19 +2051,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     ActivityFeedItem item,
   ) {
     final isIncome = item.activityType == ActivityType.income;
+    final isNonIncomeCashIn = isIncome && item.isNonIncomeCashIn;
     final isSaving = item.activityType == ActivityType.saving;
     final isSavingWithdraw = item.activityType == ActivityType.savingWithdraw;
     final isSavingTransfer = item.activityType == ActivityType.savingTransfer;
     final isWalletTransfer = item.activityType == ActivityType.walletTransfer;
     final isTransferIncome = isWalletTransfer && item.countsAsIncome;
-    final amountColor = (isIncome || isTransferIncome)
-        ? AppColors.income
-        : (isSaving
-            ? AppColors.saving
-            : ((isSavingTransfer || isWalletTransfer)
-                ? const Color(0xFF0284C7)
-                : (isSavingWithdraw ? Color(item.colorHex) : AppColors.expense)));
-    final prefix = isIncome
+    final amountColor = isNonIncomeCashIn
+        ? const Color(0xFF0891B2)
+        : ((isIncome || isTransferIncome)
+            ? AppColors.income
+            : (isSaving
+                ? AppColors.saving
+                : ((isSavingTransfer || isWalletTransfer)
+                    ? const Color(0xFF0284C7)
+                    : (isSavingWithdraw
+                        ? Color(item.colorHex)
+                        : AppColors.expense))));
+    final prefix = (isIncome || isTransferIncome)
         ? '+'
         : ((isSaving || isSavingTransfer || isWalletTransfer) ? '' : '-');
 
@@ -2112,70 +2117,76 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-                if (isSaving ||
+                if (isNonIncomeCashIn ||
+                    isIncome ||
+                    isSaving ||
                     isSavingTransfer ||
                     isWalletTransfer ||
                     isSavingWithdraw ||
                     item.usedSavingGoalName != null ||
                     item.expenseSubType != null) ...[
                   const SizedBox(height: 3),
-                  if (isTransferIncome)
-                    _MiniTag(
-                      text: ref.watch(appStringsProvider).tr(
-                            'PINDAH SALDO • PEMASUKAN',
-                            'TRANSFER • INCOME',
+                  Builder(
+                    builder: (_) {
+                      final s = ref.watch(appStringsProvider);
+                      if (isNonIncomeCashIn) {
+                        return _MiniTag(
+                          text: s.tr('PENDAPATAN', 'OTHER IN'),
+                          color: const Color(0xFF0891B2),
+                        );
+                      } else if (isIncome) {
+                        return _MiniTag(
+                          text: s.tr('PENGHASILAN', 'EARNINGS'),
+                          color: AppColors.income,
+                        );
+                      } else if (isTransferIncome) {
+                        return _MiniTag(
+                          text: s.tr(
+                            'PINDAH SALDO • PENGHASILAN',
+                            'TRANSFER • EARNINGS',
                           ),
-                      color: AppColors.income,
-                    )
-                  else if (isWalletTransfer)
-                    _MiniTag(
-                      text: ref
-                          .watch(appStringsProvider)
-                          .tr('PINDAH SALDO', 'TRANSFER'),
-                      color: const Color(0xFF0284C7),
-                    )
-                  else if (isSaving)
-                    _MiniTag(
-                      text: ref
-                          .watch(appStringsProvider)
-                          .tr('TABUNGAN', 'SAVING'),
-                      color: AppColors.saving,
-                    )
-                  else if (isSavingTransfer)
-                    _MiniTag(
-                      text: ref
-                          .watch(appStringsProvider)
-                          .tr('PINDAH', 'TRANSFER'),
-                      color: const Color(0xFF0EA5E9),
-                    )
-                  else if (isSavingWithdraw)
-                    _MiniTag(
-                      text: ref
-                          .watch(appStringsProvider)
-                          .tr('TARIK DANA', 'WITHDRAW'),
-                      color: Color(item.colorHex),
-                    )
-                  else if (item.usedSavingGoalName != null)
-                    _MiniTag(
-                      text: ref.watch(appStringsProvider).tr(
+                          color: AppColors.income,
+                        );
+                      } else if (isWalletTransfer) {
+                        return _MiniTag(
+                          text: s.tr('PINDAH SALDO', 'TRANSFER'),
+                          color: const Color(0xFF0284C7),
+                        );
+                      } else if (isSaving) {
+                        return _MiniTag(
+                          text: s.tr('TABUNGAN', 'SAVING'),
+                          color: AppColors.saving,
+                        );
+                      } else if (isSavingTransfer) {
+                        return _MiniTag(
+                          text: s.tr('PINDAH', 'TRANSFER'),
+                          color: const Color(0xFF0EA5E9),
+                        );
+                      } else if (isSavingWithdraw) {
+                        return _MiniTag(
+                          text: s.tr('TARIK DANA', 'WITHDRAW'),
+                          color: Color(item.colorHex),
+                        );
+                      } else if (item.usedSavingGoalName != null) {
+                        return _MiniTag(
+                          text: s.tr(
                             'Pakai: ${item.usedSavingGoalName}',
                             'From: ${item.usedSavingGoalName}',
                           ),
-                      color: AppColors.saving,
-                    )
-                  else if (item.expenseSubType != null)
-                    _MiniTag(
-                      text: item.expenseSubType == 'needs'
-                          ? ref
-                              .watch(appStringsProvider)
-                              .tr('KEBUTUHAN', 'NEEDS')
-                          : ref
-                              .watch(appStringsProvider)
-                              .tr('KEINGINAN', 'WANTS'),
-                      color: item.expenseSubType == 'needs'
-                          ? AppColors.needs
-                          : AppColors.wants,
-                    ),
+                          color: AppColors.saving,
+                        );
+                      } else {
+                        return _MiniTag(
+                          text: item.expenseSubType == 'needs'
+                              ? s.tr('KEBUTUHAN', 'NEEDS')
+                              : s.tr('KEINGINAN', 'WANTS'),
+                          color: item.expenseSubType == 'needs'
+                              ? AppColors.needs
+                              : AppColors.wants,
+                        );
+                      }
+                    },
+                  ),
                 ],
               ],
             ),
@@ -2726,6 +2737,9 @@ class _MiniTag extends StatelessWidget {
       ),
       child: Text(
         text,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 9.5,
           fontWeight: FontWeight.w800,

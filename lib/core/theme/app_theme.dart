@@ -580,6 +580,17 @@ class AppTheme {
         thickness: 1,
         space: 1,
       ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 10,
+        shadowColor: Colors.black.withValues(alpha: 0.14),
+        menuPadding: const EdgeInsets.all(6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: AppColors.lightBorder),
+        ),
+      ),
       cupertinoOverrideTheme: CupertinoThemeData(
         brightness: Brightness.light,
         primaryColor: AppColors.primary,
@@ -824,6 +835,17 @@ class AppTheme {
         color: AppColors.darkBorder,
         thickness: 1,
         space: 1,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.darkSurfaceElevated,
+        surfaceTintColor: Colors.transparent,
+        elevation: 12,
+        shadowColor: Colors.black.withValues(alpha: 0.50),
+        menuPadding: const EdgeInsets.all(6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: AppColors.darkBorder),
+        ),
       ),
       cupertinoOverrideTheme: CupertinoThemeData(
         brightness: Brightness.dark,

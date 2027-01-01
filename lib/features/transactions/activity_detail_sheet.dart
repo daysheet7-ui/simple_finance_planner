@@ -63,13 +63,18 @@ Future<void> showTransactionDetailSheet(
   final tx = item.transaction;
   final cat = item.category;
   final isIncome = tx.type == 'income';
-  final accentColor = isIncome ? AppColors.income : AppColors.expense;
+  final isPendapatan = isIncome && !tx.countAsIncome;
+  final accentColor = isPendapatan
+      ? const Color(0xFF0891B2)
+      : (isIncome ? AppColors.income : AppColors.expense);
   final catColor = Color(cat.colorHex);
   final s = ref.read(appStringsProvider);
 
   String typeBadge;
-  if (isIncome) {
-    typeBadge = s.tr('PEMASUKAN', 'INCOME');
+  if (isPendapatan) {
+    typeBadge = s.tr('PEMASUKAN • PENDAPATAN', 'INCOME • OTHER');
+  } else if (isIncome) {
+    typeBadge = s.tr('PEMASUKAN • PENGHASILAN', 'INCOME • EARNINGS');
   } else if (cat.expenseSubType == 'needs') {
     typeBadge = s.tr('PENGELUARAN • KEBUTUHAN', 'EXPENSE • NEEDS');
   } else if (cat.expenseSubType == 'wants') {
@@ -97,14 +102,20 @@ Future<void> showTransactionDetailSheet(
       icon: IconCatalog.fromName(cat.iconName),
       label: s.tr('Kategori', 'Category'),
       value: cat.name,
-      trailingBadge: cat.expenseSubType == null
-          ? null
+      trailingBadge: isIncome
+          ? (isPendapatan
+              ? s.tr('PENDAPATAN', 'OTHER IN')
+              : s.tr('PENGHASILAN', 'EARNINGS'))
+          : (cat.expenseSubType == null
+              ? null
+              : (cat.expenseSubType == 'needs'
+                  ? s.tr('KEBUTUHAN', 'NEEDS')
+                  : s.tr('KEINGINAN', 'WANTS'))),
+      trailingBadgeColor: isIncome
+          ? (isPendapatan ? const Color(0xFF0891B2) : AppColors.income)
           : (cat.expenseSubType == 'needs'
-              ? s.tr('KEBUTUHAN', 'NEEDS')
-              : s.tr('KEINGINAN', 'WANTS')),
-      trailingBadgeColor: cat.expenseSubType == 'needs'
-          ? AppColors.needs
-          : (cat.expenseSubType == 'wants' ? AppColors.wants : null),
+              ? AppColors.needs
+              : (cat.expenseSubType == 'wants' ? AppColors.wants : null)),
     ),
     _DetailInfoRowData(
       icon: Icons.account_balance_wallet_rounded,
@@ -113,6 +124,20 @@ Future<void> showTransactionDetailSheet(
           : s.tr('Sumber Dompet', 'Source Wallet'),
       value: item.paymentMethod.name,
     ),
+    if (isIncome)
+      _DetailInfoRowData(
+        icon: Icons.info_outline_rounded,
+        label: s.tr('Pengaruh Laporan', 'Report Impact'),
+        value: tx.countAsIncome
+            ? s.tr(
+                'Dicatat sebagai Penghasilan (masuk ke total Penghasilan, Beranda, & plafon Anggaran).',
+                'Recorded as Earnings (counted in Earnings total, Home, & Budget ceiling).',
+              )
+            : s.tr(
+                'Dicatat sebagai Pendapatan insidental (menambah saldo dompet, terpisah dari total Penghasilan & Anggaran).',
+                'Recorded as Other Income (adds to wallet balance, separate from Earnings & Budget).',
+              ),
+      ),
     if (item.savingGoal != null)
       _DetailInfoRowData(
         icon: Icons.savings_rounded,
@@ -224,12 +249,12 @@ Future<void> showWalletTransferDetailSheet(
       label: s.tr('Pengaruh Laporan', 'Report Impact'),
       value: isIncomeTransfer
           ? s.tr(
-              'Memindahkan saldo dari ${item.fromMethod.name} ke ${item.toMethod.name} & tampil di filter Pemasukan (${item.incomeCategory!.name}). Tidak menambah angka total Pemasukan/Pengeluaran.',
-              'Moves balance from ${item.fromMethod.name} to ${item.toMethod.name} & shown in Income filter (${item.incomeCategory!.name}). Does not inflate total Income/Expense.',
+              'Memindahkan saldo dari ${item.fromMethod.name} ke ${item.toMethod.name} (saldo tidak dobel) & dihitung ke total Penghasilan (${item.incomeCategory!.name}).',
+              'Moves balance from ${item.fromMethod.name} to ${item.toMethod.name} (no double balance) & counted toward Earnings (${item.incomeCategory!.name}).',
             )
           : s.tr(
-              'Hanya memindahkan saldo antar dompet (tidak masuk Pengeluaran maupun Pemasukan).',
-              'Only moves balance between wallets (not counted as Expense or Income).',
+              'Hanya memindahkan saldo antar dompet (tidak masuk Pengeluaran maupun Penghasilan).',
+              'Only moves balance between wallets (not counted as Expense or Earnings).',
             ),
     ),
   ];
@@ -239,10 +264,12 @@ Future<void> showWalletTransferDetailSheet(
     ref: ref,
     title: s.tr('Detail Pindah Saldo', 'Transfer Detail'),
     typeBadge: isIncomeTransfer
-        ? s.tr('PINDAH SALDO • PEMASUKAN', 'TRANSFER • INCOME')
+        ? s.tr('PINDAH SALDO • PENGHASILAN', 'TRANSFER • EARNINGS')
         : s.tr('PINDAH SALDO', 'WALLET TRANSFER'),
     typeBadgeColor: accentColor,
-    amountText: Formatters.rupiah(tr.amount),
+    amountText: isIncomeTransfer
+        ? '+${Formatters.rupiah(tr.amount)}'
+        : Formatters.rupiah(tr.amount),
     amountColor: accentColor,
     leadingIcon: Container(
       width: 48,
