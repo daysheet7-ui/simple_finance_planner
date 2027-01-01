@@ -113,9 +113,9 @@ class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
         pageBuilder: (dialogCtx, _, _) {
           final screenSize = MediaQuery.sizeOf(dialogCtx);
           final maxDialogHeight = (screenSize.height * 0.58).clamp(220.0, 460.0);
-          final maxListHeight = (maxDialogHeight - 66.0).clamp(140.0, 394.0);
+          final maxListHeight = (maxDialogHeight - 76.0).clamp(140.0, 384.0);
           final listHeight =
-              (widget.items.length * 52.0 + 18.0).clamp(64.0, maxListHeight);
+              (widget.items.length * 62.0 + 20.0).clamp(64.0, maxListHeight);
 
           return SafeArea(
             child: Center(
@@ -218,10 +218,11 @@ class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
                             thickness: 0.8,
                             color: theme.dividerColor.withValues(alpha: 0.65),
                           ),
-                          // Daftar Opsi Scrollable (single-pass height tanpa shrinkWrap)
-                          SizedBox(
-                            height: listHeight,
-                            child: Scrollbar(
+                          // Daftar Opsi Scrollable (Flexible agar aman walau header membesar di font scale tinggi)
+                          Flexible(
+                            child: SizedBox(
+                              height: listHeight,
+                              child: Scrollbar(
                               controller: _menuScrollCtrl,
                               thumbVisibility: widget.items.length > 5,
                               radius: const Radius.circular(8),
@@ -313,6 +314,7 @@ class _FimoDropdownFieldState<T> extends State<FimoDropdownField<T>> {
                                   );
                                 },
                               ),
+                            ),
                             ),
                           ),
                         ],

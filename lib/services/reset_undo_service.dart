@@ -307,6 +307,17 @@ class ResetUndoService {
           pinnedRaw?.map((e) => int.tryParse(e)).whereType<int>().toSet(),
         );
 
+    final walletOrderRaw = prefs.getStringList(WalletOrderNotifier.prefKey);
+    await ref.read(walletOrderIdsProvider.notifier).setOrder(
+          walletOrderRaw?.map(int.tryParse).whereType<int>().toList() ??
+              const <int>[],
+        );
+
+    final defaultWalletRaw = prefs.getInt(DefaultWalletNotifier.prefKey);
+    await ref
+        .read(defaultWalletIdProvider.notifier)
+        .setDefaultWalletId(defaultWalletRaw);
+
     final planRaw = prefs.getString(AppPlanNotifier.prefKey);
     await ref.read(appPlanProvider.notifier).setPlanTier(
           planRaw == AppPlanTier.pro.name ? AppPlanTier.pro : AppPlanTier.free,

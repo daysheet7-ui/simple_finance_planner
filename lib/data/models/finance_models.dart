@@ -250,17 +250,22 @@ class SavingEntryViewItem {
   final PaymentMethod? destinationPaymentMethod;
 }
 
-/// View item untuk riwayat Pindah Saldo antar Dompet (tidak masuk pengeluaran/pemasukan).
+/// View item untuk riwayat Pindah Saldo antar Dompet.
+/// Jika [incomeCategory] terisi, pindah saldo ini juga tercatat sebagai Pemasukan.
 class WalletTransferViewItem {
   const WalletTransferViewItem({
     required this.transfer,
     required this.fromMethod,
     required this.toMethod,
+    this.incomeCategory,
   });
 
   final WalletTransfer transfer;
   final PaymentMethod fromMethod;
   final PaymentMethod toMethod;
+  final Category? incomeCategory;
+
+  bool get countsAsIncome => incomeCategory != null;
 }
 
 class ActivityFeedItem {
@@ -277,6 +282,7 @@ class ActivityFeedItem {
     required this.createdAt,
     this.expenseSubType,
     this.usedSavingGoalName,
+    this.countsAsIncome = false,
   });
 
   final int id;
@@ -291,6 +297,7 @@ class ActivityFeedItem {
   final DateTime createdAt;
   final String? expenseSubType;
   final String? usedSavingGoalName;
+  final bool countsAsIncome;
 }
 
 class CategoryAmountTotal {

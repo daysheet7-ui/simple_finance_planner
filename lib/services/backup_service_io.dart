@@ -491,7 +491,7 @@ class BackupService {
           final existingTrfCounts = <String, int>{};
           for (final tr in existingTrfs) {
             final sig =
-                '${tr.date}|${tr.description.trim()}|${tr.fromPaymentMethodId}|${tr.toPaymentMethodId}|${tr.amount}';
+                '${tr.date}|${tr.description.trim()}|${tr.fromPaymentMethodId}|${tr.toPaymentMethodId}|${tr.amount}|${tr.incomeCategoryId ?? ''}';
             existingTrfCounts[sig] = (existingTrfCounts[sig] ?? 0) + 1;
           }
           final trfCols = colsOf('wallet_transfers');
@@ -500,9 +500,12 @@ class BackupService {
             final desc = (asStr(row, 'description', trfCols) ?? '').trim();
             final oldFrom = asInt(row, 'from_payment_method_id', trfCols);
             final oldTo = asInt(row, 'to_payment_method_id', trfCols);
+            final oldIncomeCatId = asInt(row, 'income_category_id', trfCols);
             final amount = asInt(row, 'amount', trfCols) ?? 0;
             final newFrom = oldFrom != null ? pmIdMap[oldFrom] : null;
             final newTo = oldTo != null ? pmIdMap[oldTo] : null;
+            final newIncomeCatId =
+                oldIncomeCatId != null ? catIdMap[oldIncomeCatId] : null;
             if (date.isEmpty ||
                 amount <= 0 ||
                 newFrom == null ||
@@ -511,7 +514,8 @@ class BackupService {
               continue;
             }
 
-            final sig = '$date|$desc|$newFrom|$newTo|$amount';
+            final sig =
+                '$date|$desc|$newFrom|$newTo|$amount|${newIncomeCatId ?? ''}';
             final dupLeft = existingTrfCounts[sig] ?? 0;
             if (dupLeft > 0) {
               existingTrfCounts[sig] = dupLeft - 1;
@@ -525,6 +529,7 @@ class BackupService {
                     fromPaymentMethodId: newFrom,
                     toPaymentMethodId: newTo,
                     amount: amount,
+                    incomeCategoryId: Value(newIncomeCatId),
                   ),
                 );
             addedWalletTransfers++;

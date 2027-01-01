@@ -37,6 +37,8 @@ import 'package:simple_financial_planner/features/dashboard/widgets/category_bar
 import 'package:simple_financial_planner/features/dashboard/widgets/planned_actual_bar_chart.dart';
 import 'package:simple_financial_planner/features/onboarding/onboarding_screen.dart';
 import 'package:simple_financial_planner/features/statement/bank_statement_screen.dart';
+import 'package:simple_financial_planner/features/transactions/transaction_form_sheet.dart';
+import 'package:simple_financial_planner/features/transactions/wallet_transfer_sheet.dart';
 import 'package:simple_financial_planner/providers/ads_providers.dart';
 import 'package:simple_financial_planner/providers/app_providers.dart';
 import 'package:simple_financial_planner/services/ads_service.dart';
@@ -3584,6 +3586,480 @@ void main() {
     expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(find.byKey(const Key('onboarding_undo_reset_banner')), findsNothing);
     expect(await ResetUndoService.loadAvailableMeta(), isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Wallet drag-reorder & Default Wallet marker propagate across Kelola Dompet, TransactionFormSheet, WalletTransferSheet & Reset Undo',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final repo = FinanceRepository(testDb);
+    final now = DateTime.now();
+
+    final initialMethods = await repo.getPaymentMethods();
+    final cashId = initialMethods.first.id;
+    final mandiriId = await repo.createPaymentMethod(
+      name: 'Mandiri',
+      initialBalance: 8750307,
+      initialBalanceDate: now,
+      cardStyle: 'mandiri_navy',
+      cardType: 'Debit',
+    );
+    final shopeeId = await repo.createPaymentMethod(
+      name: 'Shopeepay',
+      initialBalance: 500000,
+      initialBalanceDate: now,
+      cardStyle: 'seabank_coral',
+      cardType: 'E-Wallet',
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(testDb),
+        updateCheckProvider.overrideWith((ref) async => null),
+        promoAdsProvider.overrideWith(
+          (ref) async => const AdsFeedResult(isOnline: false, items: []),
+        ),
+        onboardingCompletedProvider.overrideWith(
+          (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Buka Profil -> Kelola Dompet Keuangan
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Profil'),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Kelola Dompet Keuangan'));
+    await tester.pumpAndSettle();
+
+    // Default awal mengikuti kartu #1 (Dompet Tunai)
+    expect(find.byKey(const Key('wallets_active_default_badge')), findsOneWidget);
+    expect(find.text('Default Input: Dompet Tunai'), findsOneWidget);
+    expect(find.byKey(Key('wallet_default_badge_$cashId')), findsOneWidget);
+    expect(find.byKey(Key('wallet_set_default_btn_$mandiriId')), findsOneWidget);
+
+    // 2. Drag langsung pada kartu Mandiri (0ms tanpa nahan lama, langsung klik & geser naik melewati Dompet Tunai)
+    final mandiriCard = find.byKey(ValueKey('wallet_card_item_$mandiriId'));
+    final cashCard = find.byKey(ValueKey('wallet_card_item_$cashId'));
+    expect(mandiriCard, findsOneWidget);
+    expect(cashCard, findsOneWidget);
+    // Pastikan tidak ada teks "Default" di dalam PaymentBankCard (desain kartu tetap bersih)
+    expect(
+      find.descendant(
+        of: find.byType(PaymentBankCard),
+        matching: find.text('Default'),
+      ),
+      findsNothing,
+    );
+    final startPos = tester.getCenter(mandiriCard);
+    final targetPos = Offset(startPos.dx, tester.getTopLeft(cashCard).dy + 20);
+    final dragGesture = await tester.startGesture(startPos);
+    const steps = 12;
+    for (var i = 1; i <= steps; i++) {
+      final pos = Offset.lerp(startPos, targetPos, i / steps)!;
+      await dragGesture.moveTo(pos);
+      await tester.pump(const Duration(milliseconds: 24));
+    }
+    await dragGesture.up();
+    await tester.pumpAndSettle();
+
+    final reorderedBalances =
+        await container.read(paymentMethodBalancesProvider.future);
+    expect(
+      reorderedBalances.map((b) => b.paymentMethod.id).toList(),
+      [mandiriId, cashId, shopeeId],
+    );
+    // Karena belum ada bank yang dikunci default, geser Mandiri ke #1 otomatis menjadikannya Default Input
+    expect(find.text('Default Input: Mandiri'), findsOneWidget);
+    expect(find.byKey(Key('wallet_default_badge_$mandiriId')), findsOneWidget);
+
+    // Pastikan tap biasa pada kartu TETAP membuka form Edit Dompet Keuangan
+    await tester.tap(find.descendant(
+      of: find.byKey(ValueKey('wallet_card_item_$mandiriId')),
+      matching: find.byType(PaymentBankCard),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Dompet Keuangan'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded).last);
+    await tester.pumpAndSettle();
+
+    // 3. Tandai Shopeepay (#3) secara eksplisit sebagai Dompet Default (scroll via area ringkasan atas)
+    final setShopeeDefaultBtn =
+        find.byKey(Key('wallet_set_default_btn_$shopeeId'));
+    final summaryCardArea = find.byKey(const Key('wallets_active_default_badge'));
+    if (tester.widgetList(setShopeeDefaultBtn).isEmpty) {
+      await tester.drag(summaryCardArea, const Offset(0, -260));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(setShopeeDefaultBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(setShopeeDefaultBtn);
+    await tester.pumpAndSettle();
+
+    expect(container.read(defaultWalletIdProvider), shopeeId);
+    expect(find.byKey(Key('wallet_default_badge_$shopeeId')), findsOneWidget);
+    // Scroll balik ke atas -> ringkasan menunjukkan Default Input: Shopeepay
+    final scrollableState =
+        tester.state<ScrollableState>(find.byType(Scrollable).first);
+    scrollableState.position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Default Input: Shopeepay'), findsOneWidget);
+
+    // 4. Verifikasi TransactionFormSheet (Pemasukan & Pengeluaran) otomatis memilih Shopeepay
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: TransactionFormSheet(
+              key: const ValueKey('tx_form_income_default_check'),
+              initialType: 'income',
+              initialDate: now,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tujuan Dompet'), findsOneWidget);
+    expect(
+      find.textContaining('Shopeepay (Default • Saldo:'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: TransactionFormSheet(
+              key: const ValueKey('tx_form_expense_default_check'),
+              initialType: 'expense',
+              initialDate: now,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sumber Dompet'), findsOneWidget);
+    expect(
+      find.textContaining('Shopeepay (Default • Saldo:'),
+      findsOneWidget,
+    );
+
+    // 5. Verifikasi WalletTransferSheet otomatis memilih Shopeepay (Asal) -> Mandiri (Tujuan #1 di urutan)
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: WalletTransferSheet(initialDate: now),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Shopeepay (Default • Bebas:'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Mandiri (Saldo:'),
+      findsOneWidget,
+    );
+
+    // 6. Verifikasi fallback saat dompet default dihapus -> kembali ke urutan #1 (Mandiri)
+    expect(
+      resolveDefaultWalletId([mandiriId, cashId], shopeeId),
+      mandiriId,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'WalletTransferSheet supports Hanya Pindah vs Catat Pemasukan without double-counting balance and shows in Income filter, Dashboard, Budget & Statement',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final repo = FinanceRepository(testDb);
+    final now = DateTime.now();
+
+    final danaId = await repo.createPaymentMethod(
+      name: 'DANA',
+      initialBalance: 1000000,
+      initialBalanceDate: now,
+      cardStyle: 'dana_azure',
+      cardType: 'E-Wallet',
+    );
+    final mandiriId = await repo.createPaymentMethod(
+      name: 'Mandiri',
+      initialBalance: 2000000,
+      initialBalanceDate: now,
+      cardStyle: 'mandiri_navy',
+      cardType: 'Debit',
+    );
+    final endorseCatId = await repo.createCategory(
+      name: 'Endorse',
+      type: 'income',
+      iconName: 'business',
+      colorHex: 0xFF10B981,
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(testDb),
+        updateCheckProvider.overrideWith((ref) async => null),
+        promoAdsProvider.overrideWith(
+          (ref) async => const AdsFeedResult(isOnline: false, items: []),
+        ),
+        onboardingCompletedProvider.overrideWith(
+          (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    // 1. Buka WalletTransferSheet untuk transfer DANA -> Mandiri sebagai Pemasukan (Endorse)
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: WalletTransferSheet(
+              initialDate: now,
+              initialFromMethodId: danaId,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Default: Hanya Pindah
+    expect(find.text('Hanya Pindah'), findsOneWidget);
+    expect(find.text('Catat Pemasukan'), findsOneWidget);
+    expect(find.text('Kategori Pemasukan'), findsNothing);
+
+    // Geser/tap ke mode "Catat Pemasukan" -> dropdown Kategori Pemasukan muncul
+    await tester.tap(find.text('Catat Pemasukan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kategori Pemasukan'), findsOneWidget);
+
+    // Pilih kategori "Endorse" (tap tengah FimoDropdownField kategori lalu scroll di modal)
+    await tester.tap(find.byType(FimoDropdownField<int>).first);
+    await tester.pumpAndSettle();
+    final modalScroll = find.descendant(
+      of: find.byKey(const Key('fimo_dropdown_modal')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Endorse'),
+      120,
+      scrollable: modalScroll.first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Endorse').last);
+    await tester.pumpAndSettle();
+
+    // Pastikan dompet tujuan = Mandiri (bukan Dompet Tunai)
+    await tester.tap(find.byType(FimoDropdownField<int>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Mandiri (Saldo:').last);
+    await tester.pumpAndSettle();
+
+    // Isi nominal Rp 500.000 & catatan -> Simpan
+    await tester.enterText(
+      find.byKey(const Key('transfer_amount_input')),
+      '500000',
+    );
+    await tester.enterText(
+      find.byKey(const Key('transfer_desc_input')),
+      'Cair Endorse Brand A',
+    );
+    await tester.pumpAndSettle();
+
+    final submitBtn = find.byKey(const Key('transfer_submit_btn'));
+    await tester.ensureVisible(submitBtn);
+    await tester.tap(submitBtn);
+    await tester.pumpAndSettle();
+
+    // Tambahkan juga 1 pemasukan asli Rp 500.000 di DANA + 1 transfer "Hanya Pindah" Rp 100.000 Mandiri -> DANA
+    await repo.addTransaction(
+      type: 'income',
+      date: now,
+      description: 'Pemasukan Asli Endorse',
+      categoryId: endorseCatId,
+      amount: 500000,
+      paymentMethodId: danaId,
+    );
+    await repo.addWalletTransfer(
+      date: now,
+      fromPaymentMethodId: mandiriId,
+      toPaymentMethodId: danaId,
+      amount: 100000,
+      description: 'Top up biasa',
+    );
+
+    // 2. Verifikasi saldo dompet TIDAK dobel:
+    //    DANA    = 1.000.000 + 500.000 (income) - 500.000 (trf out) + 100.000 (trf in) = 1.100.000
+    //    Mandiri = 2.000.000 + 500.000 (trf in) - 100.000 (trf out) = 2.400.000
+    final balances = await repo.getPaymentMethodBalances();
+    final danaBal = balances.firstWhere((b) => b.paymentMethod.id == danaId);
+    final mandiriBal =
+        balances.firstWhere((b) => b.paymentMethod.id == mandiriId);
+    expect(danaBal.realBalance, 1100000);
+    expect(mandiriBal.realBalance, 2400000);
+
+    // 3. Verifikasi total Pemasukan Dashboard & Budget HANYA menghitung transaksi pemasukan asli (500.000),
+    //    TIDAK menggandakan menjadi 1.000.000 karena transfer!
+    final dash = await repo.getDashboardSummary(
+      DashboardFilter(
+        timeMode: DashboardTimeFilterMode.monthYear,
+        selectedYear: now.year,
+        selectedMonth: now.month,
+        startDate: DateTime(now.year, now.month, 1),
+        endDate: DateTime(now.year, now.month + 1, 0),
+      ),
+    );
+    expect(dash.totalIncome, 500000);
+    expect(dash.totalExpense, 0);
+    expect(
+      dash.incomeByCategoryDesc.any(
+        (c) => c.category.id == endorseCatId && c.amount == 500000,
+      ),
+      isTrue,
+    );
+
+    final budget = await repo.getBudgetPeriodSummary(
+      periodType: 'monthly',
+      year: now.year,
+      month: now.month,
+    );
+    expect(budget.maxIncomeCeiling, 500000);
+
+    final mandiriStatement = await repo.getMonthlyBankStatement(
+      year: now.year,
+      month: now.month,
+      paymentMethodId: mandiriId,
+    );
+    expect(
+      mandiriStatement.lines.any(
+        (e) =>
+            e.credit == 500000 &&
+            e.categoryOrType.contains('Pemasukan') &&
+            e.categoryOrType.contains('Endorse'),
+      ),
+      isTrue,
+    );
+    expect(mandiriStatement.closingBalance, 2400000);
+
+    // 4. Verifikasi layar Aktivitas:
+    //    - Total kartu Pemasukan di atas = Rp 500.000 (TIDAK dobel jadi Rp 1.000.000!)
+    //    - Filter "Pemasukan" tetap menampilkan Cair Endorse Brand A (TIDAK menampilkan Top up biasa)
+    container.read(dataRevisionProvider.notifier).state++;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Aktivitas'),
+    ));
+    await tester.pumpAndSettle();
+
+    // Tap filter pill "Pemasukan"
+    final incomeFilterPill = find.text('Pemasukan').last;
+    await tester.ensureVisible(incomeFilterPill);
+    await tester.tap(incomeFilterPill);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pemasukan Asli Endorse'), findsOneWidget);
+    expect(find.text('Cair Endorse Brand A'), findsOneWidget);
+    expect(find.textContaining('PEMASUKAN • Endorse'), findsOneWidget);
+    expect(find.text('Top up biasa'), findsNothing);
+    // Format tanggal tampilan adalah dd/MM/yyyy (bukan YYYY-MM-DD)
+    expect(Formatters.dateSlashFromIso('2027-01-01'), '01/01/2027');
+    expect(find.textContaining(Formatters.dateSlash(now)), findsWidgets);
+    expect(find.text(Formatters.isoDate(now)), findsNothing);
+    // Total Pemasukan di atas tetap Rp 500.000, bukan Rp 1.000.000
+    expect(find.text('Rp 1.000.000'), findsNothing);
+
+    // Tap filter pill "Pindah Saldo" -> keduanya tampil
+    final transferFilterPill = find.text('Pindah Saldo').last;
+    await tester.ensureVisible(transferFilterPill);
+    await tester.tap(transferFilterPill);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cair Endorse Brand A'), findsOneWidget);
+    expect(find.text('Top up biasa'), findsOneWidget);
+
+    // 5. Ubah kembali ke Hanya Pindah -> tidak lagi muncul di filter Pemasukan, saldo & total Income tetap 500.000!
+    final transfers = await repo.getWalletTransferViewItems();
+    final endorseTransfer = transfers
+        .firstWhere((t) => t.transfer.description == 'Cair Endorse Brand A');
+    await repo.updateWalletTransfer(
+      id: endorseTransfer.transfer.id,
+      date: now,
+      fromPaymentMethodId: danaId,
+      toPaymentMethodId: mandiriId,
+      amount: 500000,
+      description: 'Cair Endorse Brand A',
+      incomeCategoryId: null,
+    );
+    final dashAfter = await repo.getDashboardSummary(
+      DashboardFilter(
+        timeMode: DashboardTimeFilterMode.monthYear,
+        selectedYear: now.year,
+        selectedMonth: now.month,
+        startDate: DateTime(now.year, now.month, 1),
+        endDate: DateTime(now.year, now.month + 1, 0),
+      ),
+    );
+    expect(dashAfter.totalIncome, 500000);
+    final balancesAfter = await repo.getPaymentMethodBalances();
+    expect(
+      balancesAfter.firstWhere((b) => b.paymentMethod.id == mandiriId).realBalance,
+      2400000,
+    );
     expect(tester.takeException(), isNull);
   });
 }

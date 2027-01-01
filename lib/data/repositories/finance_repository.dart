@@ -415,8 +415,14 @@ class FinanceRepository {
     final budgetIncUsed = await (db.select(db.budgetIncomeCategories)
           ..where((t) => t.categoryId.equals(id)))
         .get();
+    final transferIncUsed = await (db.select(db.walletTransfers)
+          ..where((t) => t.incomeCategoryId.equals(id)))
+        .get();
 
-    if (txUsed.isEmpty && budgetAllocUsed.isEmpty && budgetIncUsed.isEmpty) {
+    if (txUsed.isEmpty &&
+        budgetAllocUsed.isEmpty &&
+        budgetIncUsed.isEmpty &&
+        transferIncUsed.isEmpty) {
       await (db.delete(db.categories)..where((t) => t.id.equals(id))).go();
     } else {
       await (db.update(db.categories)..where((t) => t.id.equals(id)))
@@ -905,6 +911,8 @@ class FinanceRepository {
     int? savingGoalId,
     String? startDateIso,
     String? endDateIso,
+    Map<int, SavingGoal>? preloadedGoals,
+    Map<int, PaymentMethod>? preloadedMethods,
   }) async {
     final query = db.select(db.savingEntries);
     if (savingGoalId != null) {
@@ -921,18 +929,31 @@ class FinanceRepository {
       (t) => OrderingTerm.desc(t.id),
     ]);
 
-    final batch = await Future.wait<dynamic>([
-      query.get(),
-      getSavingGoals(includeInactive: true),
-      getPaymentMethods(includeInactive: true),
-    ]);
-    final entries = batch[0] as List<SavingEntry>;
-    final goals = {
-      for (final g in (batch[1] as List<SavingGoal>)) g.id: g,
-    };
-    final methods = {
-      for (final m in (batch[2] as List<PaymentMethod>)) m.id: m,
-    };
+    late final List<SavingEntry> entries;
+    late final Map<int, SavingGoal> goals;
+    late final Map<int, PaymentMethod> methods;
+    if (preloadedGoals != null && preloadedMethods != null) {
+      entries = await query.get();
+      goals = preloadedGoals;
+      methods = preloadedMethods;
+    } else {
+      final batch = await Future.wait<dynamic>([
+        query.get(),
+        preloadedGoals != null
+            ? Future<Map<int, SavingGoal>>.value(preloadedGoals)
+            : getSavingGoals(includeInactive: true).then(
+                (l) => <int, SavingGoal>{for (final g in l) g.id: g},
+              ),
+        preloadedMethods != null
+            ? Future<Map<int, PaymentMethod>>.value(preloadedMethods)
+            : getPaymentMethods(includeInactive: true).then(
+                (l) => <int, PaymentMethod>{for (final m in l) m.id: m},
+              ),
+      ]);
+      entries = batch[0] as List<SavingEntry>;
+      goals = batch[1] as Map<int, SavingGoal>;
+      methods = batch[2] as Map<int, PaymentMethod>;
+    }
 
     return entries
         .where((e) =>
@@ -1427,6 +1448,7 @@ class FinanceRepository {
     required int toPaymentMethodId,
     required int amount,
     String description = '',
+    int? incomeCategoryId,
   }) async {
     await _validateWalletTransfer(
       date: date,
@@ -1434,6 +1456,16 @@ class FinanceRepository {
       toPaymentMethodId: toPaymentMethodId,
       amount: amount,
     );
+    if (incomeCategoryId != null) {
+      final cat = await (db.select(db.categories)
+            ..where((t) => t.id.equals(incomeCategoryId)))
+          .getSingleOrNull();
+      if (cat == null || cat.type != 'income') {
+        throw const FinanceValidationException(
+          'Kategori pemasukan tidak valid.',
+        );
+      }
+    }
     final fromPm = await (db.select(db.paymentMethods)
           ..where((t) => t.id.equals(fromPaymentMethodId)))
         .getSingle();
@@ -1450,6 +1482,7 @@ class FinanceRepository {
             fromPaymentMethodId: fromPaymentMethodId,
             toPaymentMethodId: toPaymentMethodId,
             amount: amount,
+            incomeCategoryId: Value(incomeCategoryId),
           ),
         );
   }
@@ -1461,6 +1494,7 @@ class FinanceRepository {
     required int toPaymentMethodId,
     required int amount,
     String description = '',
+    int? incomeCategoryId,
   }) async {
     await _validateWalletTransfer(
       date: date,
@@ -1469,6 +1503,16 @@ class FinanceRepository {
       amount: amount,
       excludeTransferId: id,
     );
+    if (incomeCategoryId != null) {
+      final cat = await (db.select(db.categories)
+            ..where((t) => t.id.equals(incomeCategoryId)))
+          .getSingleOrNull();
+      if (cat == null || cat.type != 'income') {
+        throw const FinanceValidationException(
+          'Kategori pemasukan tidak valid.',
+        );
+      }
+    }
     final fromPm = await (db.select(db.paymentMethods)
           ..where((t) => t.id.equals(fromPaymentMethodId)))
         .getSingle();
@@ -1485,6 +1529,7 @@ class FinanceRepository {
         fromPaymentMethodId: Value(fromPaymentMethodId),
         toPaymentMethodId: Value(toPaymentMethodId),
         amount: Value(amount),
+        incomeCategoryId: Value(incomeCategoryId),
       ),
     );
   }
@@ -1497,6 +1542,8 @@ class FinanceRepository {
     String? startDateIso,
     String? endDateIso,
     String? searchQuery,
+    Map<int, PaymentMethod>? preloadedMethods,
+    Map<int, Category>? preloadedCategories,
   }) async {
     final query = db.select(db.walletTransfers);
     if (startDateIso != null) {
@@ -1510,24 +1557,44 @@ class FinanceRepository {
       (t) => OrderingTerm.desc(t.id),
     ]);
 
-    final batch = await Future.wait<dynamic>([
-      query.get(),
-      getPaymentMethods(includeInactive: true),
-    ]);
-    final rows = batch[0] as List<WalletTransfer>;
-    final methods = {
-      for (final m in (batch[1] as List<PaymentMethod>)) m.id: m,
-    };
+    late final List<WalletTransfer> rows;
+    late final Map<int, PaymentMethod> methods;
+    late final Map<int, Category> incomeCats;
+    if (preloadedMethods != null && preloadedCategories != null) {
+      rows = await query.get();
+      methods = preloadedMethods;
+      incomeCats = preloadedCategories;
+    } else {
+      final batch = await Future.wait<dynamic>([
+        query.get(),
+        preloadedMethods != null
+            ? Future<Map<int, PaymentMethod>>.value(preloadedMethods)
+            : getPaymentMethods(includeInactive: true).then(
+                (l) => <int, PaymentMethod>{for (final m in l) m.id: m},
+              ),
+        preloadedCategories != null
+            ? Future<Map<int, Category>>.value(preloadedCategories)
+            : getCategories(type: 'income', includeInactive: true).then(
+                (l) => <int, Category>{for (final c in l) c.id: c},
+              ),
+      ]);
+      rows = batch[0] as List<WalletTransfer>;
+      methods = batch[1] as Map<int, PaymentMethod>;
+      incomeCats = batch[2] as Map<int, Category>;
+    }
     final needle = searchQuery?.trim().toLowerCase() ?? '';
 
     return rows.where((tr) {
       final fromPm = methods[tr.fromPaymentMethodId];
       final toPm = methods[tr.toPaymentMethodId];
       if (fromPm == null || toPm == null) return false;
+      final incCat =
+          tr.incomeCategoryId != null ? incomeCats[tr.incomeCategoryId!] : null;
       if (needle.isNotEmpty &&
           !tr.description.toLowerCase().contains(needle) &&
           !fromPm.name.toLowerCase().contains(needle) &&
-          !toPm.name.toLowerCase().contains(needle)) {
+          !toPm.name.toLowerCase().contains(needle) &&
+          !(incCat?.name.toLowerCase().contains(needle) ?? false)) {
         return false;
       }
       return true;
@@ -1536,6 +1603,9 @@ class FinanceRepository {
         transfer: tr,
         fromMethod: methods[tr.fromPaymentMethodId]!,
         toMethod: methods[tr.toPaymentMethodId]!,
+        incomeCategory: tr.incomeCategoryId != null
+            ? incomeCats[tr.incomeCategoryId!]
+            : null,
       );
     }).toList();
   }
@@ -1552,10 +1622,16 @@ class FinanceRepository {
           ..where((t) => t.id.equals(tr.toPaymentMethodId)))
         .getSingleOrNull();
     if (fromPm == null || toPm == null) return null;
+    final incCat = tr.incomeCategoryId != null
+        ? await (db.select(db.categories)
+              ..where((t) => t.id.equals(tr.incomeCategoryId!)))
+            .getSingleOrNull()
+        : null;
     return WalletTransferViewItem(
       transfer: tr,
       fromMethod: fromPm,
       toMethod: toPm,
+      incomeCategory: incCat,
     );
   }
 
@@ -1566,6 +1642,9 @@ class FinanceRepository {
     String? endDateIso,
     String? searchQuery,
     int? savingGoalId,
+    Map<int, Category>? preloadedCategories,
+    Map<int, PaymentMethod>? preloadedMethods,
+    Map<int, SavingGoal>? preloadedGoals,
   }) async {
     final query = db.select(db.transactions);
     if (type != null) {
@@ -1585,22 +1664,41 @@ class FinanceRepository {
       (t) => OrderingTerm.desc(t.id),
     ]);
 
-    final batch = await Future.wait<dynamic>([
-      query.get(),
-      getCategories(includeInactive: true),
-      getPaymentMethods(includeInactive: true),
-      getSavingGoals(includeInactive: true),
-    ]);
-    final txs = batch[0] as List<Transaction>;
-    final cats = {
-      for (final c in (batch[1] as List<Category>)) c.id: c,
-    };
-    final methods = {
-      for (final m in (batch[2] as List<PaymentMethod>)) m.id: m,
-    };
-    final goals = {
-      for (final g in (batch[3] as List<SavingGoal>)) g.id: g,
-    };
+    late final List<Transaction> txs;
+    late final Map<int, Category> cats;
+    late final Map<int, PaymentMethod> methods;
+    late final Map<int, SavingGoal> goals;
+    if (preloadedCategories != null &&
+        preloadedMethods != null &&
+        preloadedGoals != null) {
+      txs = await query.get();
+      cats = preloadedCategories;
+      methods = preloadedMethods;
+      goals = preloadedGoals;
+    } else {
+      final batch = await Future.wait<dynamic>([
+        query.get(),
+        preloadedCategories != null
+            ? Future<Map<int, Category>>.value(preloadedCategories)
+            : getCategories(includeInactive: true).then(
+                (l) => <int, Category>{for (final c in l) c.id: c},
+              ),
+        preloadedMethods != null
+            ? Future<Map<int, PaymentMethod>>.value(preloadedMethods)
+            : getPaymentMethods(includeInactive: true).then(
+                (l) => <int, PaymentMethod>{for (final m in l) m.id: m},
+              ),
+        preloadedGoals != null
+            ? Future<Map<int, SavingGoal>>.value(preloadedGoals)
+            : getSavingGoals(includeInactive: true).then(
+                (l) => <int, SavingGoal>{for (final g in l) g.id: g},
+              ),
+      ]);
+      txs = batch[0] as List<Transaction>;
+      cats = batch[1] as Map<int, Category>;
+      methods = batch[2] as Map<int, PaymentMethod>;
+      goals = batch[3] as Map<int, SavingGoal>;
+    }
 
     final needle = searchQuery?.trim().toLowerCase() ?? '';
 
@@ -2299,6 +2397,8 @@ class FinanceRepository {
         if (tr.date.compareTo(monthStart) < 0) {
           openingBalance += tr.amount;
         } else if (tr.date.compareTo(monthEnd) <= 0) {
+          final incCat =
+              tr.incomeCategoryId != null ? catMap[tr.incomeCategoryId!] : null;
           rawMovements.add(
             _RawStatementEvent(
               date: tr.date,
@@ -2309,8 +2409,11 @@ class FinanceRepository {
                       ? '${tr.description} (from ${srcPm.name})'
                       : '${tr.description} (dari ${srcPm.name})')
                   : tr.description,
-              categoryOrType:
-                  isEn ? 'Wallet Transfer In' : 'Pindah Saldo Masuk',
+              categoryOrType: incCat != null
+                  ? (isEn
+                      ? 'Income • ${incCat.name} (Transfer)'
+                      : 'Pemasukan • ${incCat.name} (Pindah Saldo)')
+                  : (isEn ? 'Wallet Transfer In' : 'Pindah Saldo Masuk'),
               paymentMethodName: dstPm.name,
               debit: 0,
               credit: tr.amount,
@@ -2386,29 +2489,48 @@ class FinanceRepository {
         filter.selectedExpenseCategoryIds.isEmpty &&
         filter.expenseSubTypeFilter == null;
 
-    // Jalankan seluruh query independen Dashboard secara PARALEL (menghemat 60-70% latensi SQLite!)
+    // Muat tabel master (methods, categories, goals) 1x saja lalu bagikan ke semua query Dashboard
+    final masterBatch = await Future.wait<dynamic>([
+      getPaymentMethods(includeInactive: true),
+      getCategories(includeInactive: true),
+      getSavingGoals(includeInactive: true),
+    ]);
+    final sharedMethods = <int, PaymentMethod>{
+      for (final m in (masterBatch[0] as List<PaymentMethod>)) m.id: m,
+    };
+    final sharedCats = <int, Category>{
+      for (final c in (masterBatch[1] as List<Category>)) c.id: c,
+    };
+    final sharedGoals = <int, SavingGoal>{
+      for (final g in (masterBatch[2] as List<SavingGoal>)) g.id: g,
+    };
+
+    // Jalankan seluruh query transaksi rentang periode secara PARALEL tanpa duplikasi tabel master
     final dashBatch = await Future.wait<dynamic>([
       getTransactionViewItems(
         startDateIso: startIso,
         endDateIso: endIso,
+        preloadedCategories: sharedCats,
+        preloadedMethods: sharedMethods,
+        preloadedGoals: sharedGoals,
       ),
       getSavingEntryViewItems(
         startDateIso: startIso,
         endDateIso: endIso,
+        preloadedGoals: sharedGoals,
+        preloadedMethods: sharedMethods,
       ),
-      if (includeSavingInFeed)
-        getWalletTransferViewItems(
-          startDateIso: startIso,
-          endDateIso: endIso,
-          searchQuery: needle.isEmpty ? null : needle,
-        )
-      else
-        Future<List<WalletTransferViewItem>>.value(
-          const <WalletTransferViewItem>[],
-        ),
+      getWalletTransferViewItems(
+        startDateIso: startIso,
+        endDateIso: endIso,
+        searchQuery: needle.isEmpty ? null : needle,
+        preloadedMethods: sharedMethods,
+        preloadedCategories: sharedCats,
+      ),
       _computePlannedTotalsForMonths(
         filter.effectiveStartDate,
         filter.effectiveEndDate,
+        preloadedCategories: sharedCats,
       ),
     ]);
 
@@ -2570,10 +2692,35 @@ class FinanceRepository {
       }
     }
 
-    // Sertakan Pindah Saldo antar dompet di feed aktivitas terbaru
-    // (TIDAK masuk totalExpense, TIDAK masuk totalIncome, & TIDAK masuk netCashflow!)
-    if (includeSavingInFeed) {
-      for (final tr in periodTransfers) {
+    // Sertakan Pindah Saldo antar dompet di feed aktivitas terbaru:
+    // - TIDAK pernah menambah totalIncome, totalExpense, ataupun netCashflow (total hanya dari input Pemasukan/Pengeluaran asli).
+    // - Jika bertanda kategori Pemasukan (`incomeCategory != null`), tetap muncul saat filter kategori pemasukan cocok.
+    for (final tr in periodTransfers) {
+      final incCat = tr.incomeCategory;
+      if (incCat != null) {
+        if (filter.selectedIncomeCategoryIds.isNotEmpty &&
+            !filter.selectedIncomeCategoryIds.contains(incCat.id)) {
+          continue;
+        }
+        if (filter.selectedExpenseCategoryIds.isEmpty &&
+            filter.expenseSubTypeFilter == null) {
+          feed.add(
+            ActivityFeedItem(
+              id: tr.transfer.id,
+              activityType: ActivityType.walletTransfer,
+              date: tr.transfer.date,
+              description: tr.transfer.description,
+              categoryOrGoalName: '${incCat.name} • Pindah Saldo',
+              paymentMethodName: '${tr.fromMethod.name} → ${tr.toMethod.name}',
+              amount: tr.transfer.amount,
+              colorHex: incCat.colorHex,
+              iconName: incCat.iconName,
+              createdAt: tr.transfer.createdAt,
+              countsAsIncome: true,
+            ),
+          );
+        }
+      } else if (includeSavingInFeed) {
         feed.add(
           ActivityFeedItem(
             id: tr.transfer.id,
@@ -2650,8 +2797,9 @@ class FinanceRepository {
   /// dalam rentang bulan secara batch (tanpa N+1 query per bulan).
   Future<(int, int, int)> _computePlannedTotalsForMonths(
     DateTime startD,
-    DateTime endD,
-  ) async {
+    DateTime endD, {
+    Map<int, Category>? preloadedCategories,
+  }) async {
     final months = <(int, int)>[];
     var cursor = DateTime(startD.year, startD.month, 1);
     final lastMonth = DateTime(endD.year, endD.month, 1);
@@ -2698,9 +2846,18 @@ class FinanceRepository {
           ..where((t) => t.budgetId.isIn(budgetIds)))
         .get();
 
-    final allExpenseCats =
-        await getCategories(type: 'expense', includeInactive: true);
-    final expenseCatMap = {for (final c in allExpenseCats) c.id: c};
+    final expenseCatMap = preloadedCategories != null
+        ? <int, Category>{
+            for (final c in preloadedCategories.values)
+              if (c.type == 'expense') c.id: c,
+          }
+        : <int, Category>{
+            for (final c in await getCategories(
+              type: 'expense',
+              includeInactive: true,
+            ))
+              c.id: c,
+          };
 
     final allocsByBudget = <int, List<BudgetAllocation>>{};
     for (final a in allAllocs) {
@@ -2727,11 +2884,13 @@ class FinanceRepository {
               t.date.isSmallerOrEqualValue(spanEndIso)))
         .get();
 
-    final incomesByMonthKey = <String, List<Transaction>>{};
+    final incomesByMonthKey = <String, List<(int categoryId, int amount)>>{};
     for (final inc in spanIncomes) {
       if (inc.date.length >= 7) {
         final key = inc.date.substring(0, 7);
-        incomesByMonthKey.putIfAbsent(key, () => []).add(inc);
+        incomesByMonthKey
+            .putIfAbsent(key, () => [])
+            .add((inc.categoryId, inc.amount));
       }
     }
 
@@ -2765,13 +2924,14 @@ class FinanceRepository {
       plannedWants += monthWants;
 
       if (monthTotalAlloc > 0) {
-        final monthIncomes = incomesByMonthKey[key] ?? const <Transaction>[];
+        final monthIncomes =
+            incomesByMonthKey[key] ?? const <(int, int)>[];
         final selectedIds = incFilterByBudget[budget.id] ?? const <int>{};
         var ceiling = 0;
-        for (final inc in monthIncomes) {
+        for (final (catId, amt) in monthIncomes) {
           if (budget.incomeFilterMode == 'all' ||
-              selectedIds.contains(inc.categoryId)) {
-            ceiling += inc.amount;
+              selectedIds.contains(catId)) {
+            ceiling += amt;
           }
         }
         if (ceiling > monthTotalAlloc) {

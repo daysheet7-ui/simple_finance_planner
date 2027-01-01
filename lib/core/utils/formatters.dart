@@ -111,6 +111,25 @@ class Formatters {
     return '$y-$m-$d';
   }
 
+  /// Format tanggal ringkas `dd/MM/yyyy` (contoh: `01/01/2027`).
+  static String dateSlash(DateTime date) {
+    final d = date.day.toString().padLeft(2, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final y = date.year.toString().padLeft(4, '0');
+    return '$d/$m/$y';
+  }
+
+  /// Mengubah string ISO `YYYY-MM-DD` (mis. dari SQLite) menjadi tampilan `dd/MM/yyyy`.
+  static String dateSlashFromIso(String iso) {
+    final t = iso.trim();
+    if (t.length >= 10 && t[4] == '-' && t[7] == '-') {
+      return '${t.substring(8, 10)}/${t.substring(5, 7)}/${t.substring(0, 4)}';
+    }
+    final parsed = DateTime.tryParse(t);
+    if (parsed != null) return dateSlash(parsed);
+    return t;
+  }
+
   static DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
   /// Mengubah angka nominal Rupiah menjadi kalimat Terbilang (ID) atau In Words (EN).

@@ -98,12 +98,45 @@ class _StackedBankCardDeckState extends State<StackedBankCardDeck>
   @override
   void didUpdateWidget(covariant StackedBankCardDeck oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.balances.isEmpty) {
-      _activeIndex = 0;
-    } else if (_activeIndex >= widget.balances.length) {
+    final oldList = oldWidget.balances;
+    final newList = widget.balances;
+    var orderChanged = oldList.length != newList.length;
+    var cardsChanged = orderChanged ||
+        oldWidget.hideBalances != widget.hideBalances ||
+        oldWidget.onTogglePrivacy != widget.onTogglePrivacy;
+
+    if (!orderChanged) {
+      for (var i = 0; i < newList.length; i++) {
+        final a = oldList[i];
+        final b = newList[i];
+        final pmA = a.paymentMethod;
+        final pmB = b.paymentMethod;
+        if (pmA.id != pmB.id) {
+          orderChanged = true;
+          cardsChanged = true;
+          break;
+        }
+        if (!cardsChanged &&
+            (a.realBalance != b.realBalance ||
+                a.totalSavingAllocated != b.totalSavingAllocated ||
+                pmA.name != pmB.name ||
+                pmA.cardStyle != pmB.cardStyle ||
+                pmA.cardType != pmB.cardType ||
+                pmA.customImagePath != pmB.customImagePath ||
+                pmA.cardTopLabel != pmB.cardTopLabel ||
+                pmA.cardBadgeLabel != pmB.cardBadgeLabel ||
+                pmA.iconName != pmB.iconName)) {
+          cardsChanged = true;
+        }
+      }
+    }
+
+    if (newList.isEmpty || orderChanged || _activeIndex >= newList.length) {
       _activeIndex = 0;
     }
-    _rebuildCardCache();
+    if (cardsChanged) {
+      _rebuildCardCache();
+    }
   }
 
   void _rebuildCardCache() {

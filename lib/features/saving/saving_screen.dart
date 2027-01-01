@@ -595,7 +595,7 @@ class SavingScreen extends ConsumerWidget {
         ],
       ),
       subtitle: Text(
-        '${e.goal.name} • $pmDisplay • ${e.entry.date}',
+        '${e.goal.name} • $pmDisplay • ${Formatters.dateSlashFromIso(e.entry.date)}',
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -837,8 +837,17 @@ class SavingScreen extends ConsumerWidget {
     SavingEntryViewItem? existing,
   }) async {
     final goals = await ref.read(financeRepositoryProvider).getSavingGoals();
-    final balances =
+    final rawBalances =
         await ref.read(financeRepositoryProvider).getPaymentMethodBalances();
+    final balances = applyWalletOrder(
+      rawBalances,
+      ref.read(walletOrderIdsProvider),
+      (b) => b.paymentMethod.id,
+    );
+    final effectiveDefaultWalletId = resolveDefaultWalletId(
+      balances.map((b) => b.paymentMethod.id).toList(growable: false),
+      ref.read(defaultWalletIdProvider),
+    );
     if (!context.mounted) return;
 
     if (goals.isEmpty) {
@@ -870,6 +879,7 @@ class SavingScreen extends ConsumerWidget {
         preselectedGoalId ??
         goals.first.id;
     var selectedPmId = existing?.entry.paymentMethodId ??
+        effectiveDefaultWalletId ??
         balances.first.paymentMethod.id;
     final descCtrl = TextEditingController(
       text: existing?.entry.description ?? '',
@@ -1073,17 +1083,18 @@ class SavingScreen extends ConsumerWidget {
                         labelText: 'Dompet Keuangan (Tempat Uang Disimpan)',
                         prefixIcon: Icon(Icons.account_balance_wallet_rounded),
                       ),
-                      items: balances
-                          .map(
-                            (b) => DropdownMenuItem(
-                              value: b.paymentMethod.id,
-                              child: Text(
-                                '${b.paymentMethod.name} (Bebas: ${Formatters.rupiah(b.freeBalance)})',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
+                      items: balances.map((b) {
+                        final isDef =
+                            b.paymentMethod.id == effectiveDefaultWalletId;
+                        final defaultTag = isDef ? 'Default • ' : '';
+                        return DropdownMenuItem(
+                          value: b.paymentMethod.id,
+                          child: Text(
+                            '${b.paymentMethod.name} (${defaultTag}Bebas: ${Formatters.rupiah(b.freeBalance)})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
                       onChanged: (v) {
                         if (v != null) setSheetState(() => selectedPmId = v);
                       },
@@ -1134,8 +1145,13 @@ class SavingScreen extends ConsumerWidget {
   }) async {
     final allSummaries =
         await ref.read(financeRepositoryProvider).getSavingGoalSummaries();
-    final allPaymentMethods =
+    final rawPaymentMethods =
         await ref.read(financeRepositoryProvider).getPaymentMethods();
+    final allPaymentMethods = applyWalletOrder(
+      rawPaymentMethods,
+      ref.read(walletOrderIdsProvider),
+      (m) => m.id,
+    );
     if (!context.mounted) return;
 
     final goalsWithBalance =
@@ -1700,7 +1716,12 @@ class SavingScreen extends ConsumerWidget {
   }) async {
     final repo = ref.read(financeRepositoryProvider);
     final allSummaries = await repo.getSavingGoalSummaries();
-    final allMethods = await repo.getPaymentMethods();
+    final rawMethods = await repo.getPaymentMethods();
+    final allMethods = applyWalletOrder(
+      rawMethods,
+      ref.read(walletOrderIdsProvider),
+      (m) => m.id,
+    );
     if (!context.mounted) return;
 
     final goalsWithBalance = allSummaries
@@ -2198,7 +2219,9 @@ class SavingScreen extends ConsumerWidget {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   title: Text(d.entry.description),
-                  subtitle: Text('$label • ${d.entry.date} • $pmInfo'),
+                  subtitle: Text(
+                    '$label • ${Formatters.dateSlashFromIso(d.entry.date)} • $pmInfo',
+                  ),
                   trailing: Text(
                     '${isTransfer ? '' : (isWd ? '-' : '+')}${Formatters.rupiah(d.entry.amount)}',
                     style: TextStyle(
@@ -2225,7 +2248,7 @@ class SavingScreen extends ConsumerWidget {
                     contentPadding: EdgeInsets.zero,
                     title: Text(u.transaction.description),
                     subtitle: Text(
-                        '${u.transaction.date} • ${u.category.name} • ${u.paymentMethod.name}'),
+                        '${Formatters.dateSlashFromIso(u.transaction.date)} • ${u.category.name} • ${u.paymentMethod.name}'),
                     trailing: Text(
                       '-${Formatters.rupiah(u.transaction.amount)}',
                       style: const TextStyle(

@@ -60,6 +60,122 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
   Set<int> _cachedDayHasSaving = const {};
   Map<int, int> _cachedDayCounts = const {};
 
+  // Memoization lapis kedua untuk hasil filter harian/pil/pencarian & total periode
+  // agar setState UI (centang multi-select, toggle search bar, animasi) O(1) tanpa loop ulang!
+  List<TransactionViewItem>? _filterSrcTx;
+  List<SavingEntryViewItem>? _filterSrcSavings;
+  List<WalletTransferViewItem>? _filterSrcTransfers;
+  String? _filterSelectedIso;
+  _TxKindFilter? _filterKind;
+  String _filterNeedle = '';
+  bool _filterReady = false;
+  List<TransactionViewItem> _cachedVisibleTx = const [];
+  List<SavingEntryViewItem> _cachedVisibleSavings = const [];
+  List<WalletTransferViewItem> _cachedVisibleTransfers = const [];
+  int _cachedPeriodIncome = 0;
+  int _cachedPeriodExpense = 0;
+
+  void _ensureFilteredCache({
+    required List<TransactionViewItem> monthTx,
+    required List<SavingEntryViewItem> monthSavings,
+    required List<WalletTransferViewItem> monthTransfers,
+    required String? selectedIso,
+    required _TxKindFilter kindFilter,
+    required String needle,
+  }) {
+    if (_filterReady &&
+        identical(_filterSrcTx, monthTx) &&
+        identical(_filterSrcSavings, monthSavings) &&
+        identical(_filterSrcTransfers, monthTransfers) &&
+        _filterSelectedIso == selectedIso &&
+        _filterKind == kindFilter &&
+        _filterNeedle == needle) {
+      return;
+    }
+    _filterReady = true;
+    _filterSrcTx = monthTx;
+    _filterSrcSavings = monthSavings;
+    _filterSrcTransfers = monthTransfers;
+    _filterSelectedIso = selectedIso;
+    _filterKind = kindFilter;
+    _filterNeedle = needle;
+
+    final visibleTx = <TransactionViewItem>[];
+    var periodIncome = 0;
+    var periodExpense = 0;
+
+    for (final item in monthTx) {
+      final tx = item.transaction;
+      if (selectedIso != null && tx.date != selectedIso) continue;
+      if (tx.type == 'income') {
+        periodIncome += tx.amount;
+      } else {
+        periodExpense += tx.amount;
+      }
+
+      final matchesKind = switch (kindFilter) {
+        _TxKindFilter.all => true,
+        _TxKindFilter.income => tx.type == 'income',
+        _TxKindFilter.needs =>
+          tx.type == 'expense' && item.category.expenseSubType == 'needs',
+        _TxKindFilter.wants =>
+          tx.type == 'expense' && item.category.expenseSubType == 'wants',
+        _TxKindFilter.transfer => false,
+      };
+      if (!matchesKind) continue;
+      if (needle.isNotEmpty &&
+          !tx.description.toLowerCase().contains(needle) &&
+          !item.category.name.toLowerCase().contains(needle)) {
+        continue;
+      }
+      visibleTx.add(item);
+    }
+
+    final visibleSavings = <SavingEntryViewItem>[];
+    for (final s in monthSavings) {
+      final entry = s.entry;
+      if (selectedIso != null && entry.date != selectedIso) continue;
+      if (entry.entryType == 'withdraw' && entry.deductsRealBalance) {
+        periodExpense += entry.amount;
+      }
+      if (kindFilter != _TxKindFilter.all) continue;
+      if (needle.isNotEmpty &&
+          !entry.description.toLowerCase().contains(needle) &&
+          !s.goal.name.toLowerCase().contains(needle)) {
+        continue;
+      }
+      visibleSavings.add(s);
+    }
+
+    final visibleTransfers = <WalletTransferViewItem>[];
+    final allowTransferKind = kindFilter == _TxKindFilter.all ||
+        kindFilter == _TxKindFilter.transfer ||
+        kindFilter == _TxKindFilter.income;
+    if (allowTransferKind) {
+      for (final tr in monthTransfers) {
+        if (kindFilter == _TxKindFilter.income && !tr.countsAsIncome) {
+          continue;
+        }
+        if (selectedIso != null && tr.transfer.date != selectedIso) continue;
+        if (needle.isNotEmpty &&
+            !tr.transfer.description.toLowerCase().contains(needle) &&
+            !tr.fromMethod.name.toLowerCase().contains(needle) &&
+            !tr.toMethod.name.toLowerCase().contains(needle) &&
+            !(tr.incomeCategory?.name.toLowerCase().contains(needle) ??
+                false)) {
+          continue;
+        }
+        visibleTransfers.add(tr);
+      }
+    }
+
+    _cachedVisibleTx = visibleTx;
+    _cachedVisibleSavings = visibleSavings;
+    _cachedVisibleTransfers = visibleTransfers;
+    _cachedPeriodIncome = periodIncome;
+    _cachedPeriodExpense = periodExpense;
+  }
+
   void _ensureMonthCache({
     required List<TransactionViewItem> allIncomes,
     required List<TransactionViewItem> allExpenses,
@@ -134,6 +250,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
       final day = int.tryParse(tr.transfer.date.substring(8, 10));
       if (day == null) continue;
       dayHasSaving.add(day);
+      if (tr.countsAsIncome) {
+        dayHasIncome.add(day);
+      }
       dayCounts[day] = (dayCounts[day] ?? 0) + 1;
     }
 
@@ -304,79 +423,24 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
     final dayHasSaving = _cachedDayHasSaving;
     final dayCounts = _cachedDayCounts;
 
-    // Filter daftar berdasarkan tanggal terpilih (atau semua di bulan ini) + search + filter tipe
+    // Filter daftar berdasarkan tanggal terpilih (atau semua di bulan ini) + search + filter tipe (memoized O(1))
     final selectedIso =
         _selectedDate != null ? Formatters.isoDate(_selectedDate!) : null;
     final needle = _searchQuery.trim().toLowerCase();
 
-    final visibleTx = monthTx.where((item) {
-      if (selectedIso != null && item.transaction.date != selectedIso) {
-        return false;
-      }
-      if (needle.isNotEmpty &&
-          !item.transaction.description.toLowerCase().contains(needle) &&
-          !item.category.name.toLowerCase().contains(needle)) {
-        return false;
-      }
-      switch (_kindFilter) {
-        case _TxKindFilter.all:
-          return true;
-        case _TxKindFilter.income:
-          return item.transaction.type == 'income';
-        case _TxKindFilter.needs:
-          return item.transaction.type == 'expense' &&
-              item.category.expenseSubType == 'needs';
-        case _TxKindFilter.wants:
-          return item.transaction.type == 'expense' &&
-              item.category.expenseSubType == 'wants';
-        case _TxKindFilter.transfer:
-          return false;
-      }
-    }).toList();
-
-    final visibleSavings = monthSavings.where((s) {
-      if (_kindFilter != _TxKindFilter.all) return false;
-      if (selectedIso != null && s.entry.date != selectedIso) return false;
-      if (needle.isNotEmpty &&
-          !s.entry.description.toLowerCase().contains(needle) &&
-          !s.goal.name.toLowerCase().contains(needle)) {
-        return false;
-      }
-      return true;
-    }).toList();
-
-    final visibleTransfers = monthTransfers.where((tr) {
-      if (_kindFilter != _TxKindFilter.all &&
-          _kindFilter != _TxKindFilter.transfer) {
-        return false;
-      }
-      if (selectedIso != null && tr.transfer.date != selectedIso) return false;
-      if (needle.isNotEmpty &&
-          !tr.transfer.description.toLowerCase().contains(needle) &&
-          !tr.fromMethod.name.toLowerCase().contains(needle) &&
-          !tr.toMethod.name.toLowerCase().contains(needle)) {
-        return false;
-      }
-      return true;
-    }).toList();
-
-    // Hitung total pemasukan & pengeluaran untuk tanggal terpilih (atau bulan ini)
-    var periodIncome = 0;
-    var periodExpense = 0;
-    for (final item in monthTx) {
-      if (selectedIso != null && item.transaction.date != selectedIso) continue;
-      if (item.transaction.type == 'income') {
-        periodIncome += item.transaction.amount;
-      } else {
-        periodExpense += item.transaction.amount;
-      }
-    }
-    for (final s in monthSavings) {
-      if (selectedIso != null && s.entry.date != selectedIso) continue;
-      if (s.entry.entryType == 'withdraw' && s.entry.deductsRealBalance) {
-        periodExpense += s.entry.amount;
-      }
-    }
+    _ensureFilteredCache(
+      monthTx: monthTx,
+      monthSavings: monthSavings,
+      monthTransfers: monthTransfers,
+      selectedIso: selectedIso,
+      kindFilter: _kindFilter,
+      needle: needle,
+    );
+    final visibleTx = _cachedVisibleTx;
+    final visibleSavings = _cachedVisibleSavings;
+    final visibleTransfers = _cachedVisibleTransfers;
+    final periodIncome = _cachedPeriodIncome;
+    final periodExpense = _cachedPeriodExpense;
 
     final activeDateForAdd = _selectedDate ?? DateTime(_viewYear, _viewMonth, 1);
     final selectedDayCount = _selectedDate != null
@@ -2229,7 +2293,7 @@ class _ActivityTxTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    item.transaction.date,
+                    Formatters.dateSlashFromIso(item.transaction.date),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -2449,7 +2513,7 @@ class _ActivitySavingTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    item.entry.date,
+                    Formatters.dateSlashFromIso(item.entry.date),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -2552,7 +2616,9 @@ class _ActivityTransferTile extends StatelessWidget {
     final s = strings;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    const accent = Color(0xFF0284C7);
+    const transferAccent = Color(0xFF0284C7);
+    final isIncomeTransfer = item.countsAsIncome;
+    final accent = isIncomeTransfer ? AppColors.income : transferAccent;
 
     final cardWidget = Card(
       margin: EdgeInsets.zero,
@@ -2598,7 +2664,7 @@ class _ActivityTransferTile extends StatelessWidget {
                   color: accent.withValues(alpha: 0.14),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.swap_horiz_rounded,
                   color: accent,
                   size: 21,
@@ -2624,12 +2690,18 @@ class _ActivityTransferTile extends StatelessWidget {
                       runSpacing: 3,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        if (isIncomeTransfer)
+                          _PillTag(
+                            text:
+                                '${s.tr('PEMASUKAN', 'INCOME')} • ${item.incomeCategory!.name}',
+                            color: AppColors.income,
+                          ),
                         _PillTag(
                           text: s.tr('PINDAH SALDO', 'TRANSFER'),
-                          color: accent,
+                          color: transferAccent,
                         ),
                         Text(
-                          '${item.fromMethod.name} → ${item.toMethod.name} • ${item.transfer.date}',
+                          '${item.fromMethod.name} → ${item.toMethod.name} • ${Formatters.dateSlashFromIso(item.transfer.date)}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontSize: 11.5,
                             color: theme.colorScheme.onSurfaceVariant,
@@ -2646,11 +2718,11 @@ class _ActivityTransferTile extends StatelessWidget {
                 children: [
                   Text(
                     Formatters.rupiah(item.transfer.amount),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 13.5,
                       color: accent,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                   if (!selectionMode)

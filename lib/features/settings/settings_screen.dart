@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -2121,6 +2122,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             clearAvatar: true,
           );
       await ref.read(pinnedHomeAccountIdsProvider.notifier).setPinnedIds(null);
+      await ref.read(walletOrderIdsProvider.notifier).reset();
+      await ref.read(defaultWalletIdProvider.notifier).reset();
       await ref.read(appPlanProvider.notifier).setPlanTier(AppPlanTier.free);
       ref.invalidate(proLicenseRecordProvider);
       // Kembalikan tema, mode, bahasa, dan tab aktif ke default awal (Ocean Mint Terang)
@@ -2676,11 +2679,13 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProvider);
-    final balancesAsync = ref.watch(paymentMethodBalancesProvider);
+    final balancesAsync = ref.watch(orderedPaymentMethodBalancesAsyncProvider);
+    final explicitDefaultId = ref.watch(defaultWalletIdProvider);
     final hideBalances = ref.watch(hideBalancesProvider);
     final isPro = ref.watch(isProPlanProvider);
     final activeWalletCount = balancesAsync.valueOrNull?.length ?? 0;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(
@@ -2751,81 +2756,177 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
 
           final totalAll = list.fold<int>(0, (sum, b) => sum + b.realBalance);
           final isWide = ResponsiveLayout.isTabletOrLarger(context);
+          final orderedIds =
+              list.map((b) => b.paymentMethod.id).toList(growable: false);
+          final effectiveDefaultId =
+              resolveDefaultWalletId(orderedIds, explicitDefaultId);
+          final activeDefaultSummary = list
+              .where((b) => b.paymentMethod.id == effectiveDefaultId)
+              .firstOrNull;
+          final hPad = ResponsiveLayout.horizontalPadding(context);
 
-          return ListView(
-            padding: EdgeInsets.fromLTRB(
-              ResponsiveLayout.horizontalPadding(context),
-              10,
-              ResponsiveLayout.horizontalPadding(context),
-              96,
-            ),
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1000),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+          Future<void> setDefaultWallet(PaymentMethod pm) async {
+            HapticFeedback.selectionClick();
+            await ref
+                .read(defaultWalletIdProvider.notifier)
+                .setDefaultWalletId(pm.id);
+            showActionFeedback(
+              ref,
+              s.tr(
+                '"${pm.name}" dijadikan dompet default input',
+                '"${pm.name}" set as default input wallet',
+              ),
+            );
+          }
+
+          final summaryCard = Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // Ringkasan singkat ala Semua Kartu
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      isPro
-                                          ? s.tr(
-                                              'Total Saldo (${list.length} Kartu)',
-                                              'Total Balance (${list.length} Wallets)',
-                                            )
-                                          : s.tr(
-                                              'Total Saldo (${list.length}/${AppPlanLimits.freeMaxWallets} Dompet • Free)',
-                                              'Total Balance (${list.length}/${AppPlanLimits.freeMaxWallets} Wallets • Free)',
-                                            ),
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isPro
+                                  ? s.tr(
+                                      'Total Saldo (${list.length} Kartu)',
+                                      'Total Balance (${list.length} Wallets)',
+                                    )
+                                  : s.tr(
+                                      'Total Saldo (${list.length}/${AppPlanLimits.freeMaxWallets} Dompet • Free)',
+                                      'Total Balance (${list.length}/${AppPlanLimits.freeMaxWallets} Wallets • Free)',
                                     ),
-                                    const SizedBox(height: 4),
-                                    FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        hideBalances
-                                            ? 'Rp ••••••••'
-                                            : Formatters.rupiah(totalAll),
-                                        style: theme.textTheme.headlineSmall
-                                            ?.copyWith(
-                                          fontWeight: FontWeight.w800,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                hideBalances
+                                    ? 'Rp ••••••••'
+                                    : Formatters.rupiah(totalAll),
+                                style: theme.textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                s.tr('Tap kartu untuk edit', 'Tap card to edit'),
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        s.tr('Tap kartu untuk edit', 'Tap card to edit'),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (activeDefaultSummary != null || list.length > 1) ...[
+                    const SizedBox(height: 12),
+                    Divider(
+                      height: 1,
+                      color: theme.dividerColor.withValues(alpha: 0.6),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (activeDefaultSummary != null)
+                          Container(
+                            key: const Key('wallets_active_default_badge'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primary
+                                  .withValues(alpha: isDark ? 0.20 : 0.11),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: theme.colorScheme.primary
+                                    .withValues(alpha: isDark ? 0.45 : 0.30),
+                              ),
+                            ),
+                            child: Text(
+                              s.tr(
+                                'Default Input: ${activeDefaultSummary.paymentMethod.name}',
+                                'Default Input: ${activeDefaultSummary.paymentMethod.name}',
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        if (list.length > 1)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.drag_indicator_rounded,
+                                size: 15,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  isWide
+                                      ? s.tr(
+                                          'Panah untuk ubah urutan',
+                                          'Use arrows to reorder',
+                                        )
+                                      : s.tr(
+                                          'Geser kartu atau grip untuk ubah urutan',
+                                          'Drag card or grip to reorder',
+                                        ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontSize: 11,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
 
-                      if (isWide)
+          if (isWide) {
+            return ListView(
+              padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 96),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1000),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        summaryCard,
+                        const SizedBox(height: 16),
                         GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
@@ -2835,38 +2936,102 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                             crossAxisCount: 2,
                             crossAxisSpacing: 14,
                             mainAxisSpacing: 14,
-                            mainAxisExtent: 238,
+                            mainAxisExtent: 268,
                           ),
-                          itemBuilder: (context, idx) => _ManagedCardItem(
-                            summary: list[idx],
-                            hideBalances: hideBalances,
-                            onEdit: () => _openPaymentMethodForm(
-                              context,
-                              ref,
-                              existing: list[idx].paymentMethod,
-                            ),
-                          ),
-                        )
-                      else
-                        ...list.map(
-                          (b) => Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: _ManagedCardItem(
+                          itemBuilder: (context, idx) {
+                            final b = list[idx];
+                            final isDefault =
+                                b.paymentMethod.id == effectiveDefaultId;
+                            return _ManagedCardItem(
                               summary: b,
+                              index: idx,
+                              totalCount: list.length,
+                              isDefault: isDefault,
+                              enableDragReorder: false,
                               hideBalances: hideBalances,
                               onEdit: () => _openPaymentMethodForm(
                                 context,
                                 ref,
                                 existing: b.paymentMethod,
                               ),
-                            ),
-                          ),
+                              onSetDefault: () =>
+                                  setDefaultWallet(b.paymentMethod),
+                              onMoveUp: idx > 0
+                                  ? () => ref
+                                      .read(walletOrderIdsProvider.notifier)
+                                      .moveBy(orderedIds, idx, -1)
+                                  : null,
+                              onMoveDown: idx < list.length - 1
+                                  ? () => ref
+                                      .read(walletOrderIdsProvider.notifier)
+                                      .moveBy(orderedIds, idx, 1)
+                                  : null,
+                            );
+                          },
                         ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
+              ],
+            );
+          }
+
+          return ReorderableListView.builder(
+            padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 96),
+            buildDefaultDragHandles: false,
+            header: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1000),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: summaryCard,
+                ),
               ),
-            ],
+            ),
+            onReorderStart: (_) => HapticFeedback.mediumImpact(),
+            onReorder: (oldIndex, newIndex) {
+              HapticFeedback.selectionClick();
+              ref
+                  .read(walletOrderIdsProvider.notifier)
+                  .reorder(orderedIds, oldIndex, newIndex);
+            },
+            proxyDecorator: (child, index, animation) {
+              return _WalletDragProxy(
+                animation: animation,
+                child: child,
+              );
+            },
+            itemCount: list.length,
+            itemBuilder: (context, idx) {
+              final b = list[idx];
+              final isDefault = b.paymentMethod.id == effectiveDefaultId;
+              return Center(
+                key: ValueKey('wallet_card_item_${b.paymentMethod.id}'),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1000),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: RepaintBoundary(
+                      child: _ManagedCardItem(
+                        summary: b,
+                        index: idx,
+                        totalCount: list.length,
+                        isDefault: isDefault,
+                        enableDragReorder: list.length > 1,
+                        hideBalances: hideBalances,
+                        onEdit: () => _openPaymentMethodForm(
+                          context,
+                          ref,
+                          existing: b.paymentMethod,
+                        ),
+                        onSetDefault: () => setDefaultWallet(b.paymentMethod),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           );
         },
         loading: () => const Center(child: FimoLogoLoader(width: 88)),
@@ -2930,6 +3095,17 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
     final initialTopLabel = (existing?.cardTopLabel ?? '').trim();
     final initialBadgeLabel = (existing?.cardBadgeLabel ?? '').trim();
     final initialCustomDesignName = (existing?.customDesignName ?? '').trim();
+    final currentExplicitDefaultId = ref.read(defaultWalletIdProvider);
+    final currentBalances =
+        ref.read(orderedPaymentMethodBalancesAsyncProvider).valueOrNull ??
+            const [];
+    final currentEffectiveDefaultId = resolveDefaultWalletId(
+      currentBalances.map((b) => b.paymentMethod.id).toList(growable: false),
+      currentExplicitDefaultId,
+    );
+    var markAsDefault =
+        existing != null && existing.id == currentEffectiveDefaultId;
+    final initialMarkAsDefault = markAsDefault;
 
     const methodIcons = ['card', 'bank', 'ewallet', 'cash', 'wallet', 'savings'];
 
@@ -3161,7 +3337,9 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                     customImagePath != initialCustomImage ||
                     topLabelCtrl.text.trim() != initialTopLabel ||
                     badgeLabelCtrl.text.trim() != initialBadgeLabel ||
-                    customDesignNameCtrl.text.trim() != initialCustomDesignName;
+                    customDesignNameCtrl.text.trim() !=
+                        initialCustomDesignName ||
+                    markAsDefault != initialMarkAsDefault;
               }
 
               Future<void> saveWallet() async {
@@ -3187,6 +3365,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                       );
                 }
 
+                int savedWalletId;
                 if (existing == null) {
                   final existingMethods = await repo.getPaymentMethods();
                   if (!AppPlanLimits.canAddWallet(
@@ -3205,7 +3384,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                     }
                     return;
                   }
-                  await repo.createPaymentMethod(
+                  savedWalletId = await repo.createPaymentMethod(
                     name: nameCtrl.text,
                     initialBalance: initBal,
                     initialBalanceDate: initDate,
@@ -3223,6 +3402,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                             : cleanDesignName),
                   );
                 } else {
+                  savedWalletId = existing.id;
                   await repo.updatePaymentMethod(
                     id: existing.id,
                     name: nameCtrl.text,
@@ -3244,6 +3424,16 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                     carryOverBalanceOnDateAdvance:
                         !autoCarriedBalance && !userEditedInitBalance,
                   );
+                }
+                if (markAsDefault) {
+                  await ref
+                      .read(defaultWalletIdProvider.notifier)
+                      .setDefaultWalletId(savedWalletId);
+                } else if (existing != null &&
+                    ref.read(defaultWalletIdProvider) == existing.id) {
+                  await ref
+                      .read(defaultWalletIdProvider.notifier)
+                      .setDefaultWalletId(null);
                 }
                 notifyDataChanged(
                   ref,
@@ -3981,6 +4171,62 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                   );
                                 }).toList(),
                               ),
+                              const SizedBox(height: 14),
+                              Material(
+                                color: Theme.of(ctx)
+                                    .colorScheme
+                                    .surfaceContainerHighest
+                                    .withValues(alpha: 0.45),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  side: BorderSide(
+                                    color: markAsDefault
+                                        ? Theme.of(ctx)
+                                            .colorScheme
+                                            .primary
+                                            .withValues(alpha: 0.55)
+                                        : Theme.of(ctx)
+                                            .dividerColor
+                                            .withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: SwitchListTile.adaptive(
+                                  key: const Key('wallet_form_default_switch'),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 2,
+                                  ),
+                                  secondary: Icon(
+                                    Icons.account_balance_wallet_rounded,
+                                    color: markAsDefault
+                                        ? Theme.of(ctx).colorScheme.primary
+                                        : Theme.of(ctx)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                  ),
+                                  title: Text(
+                                    s.tr(
+                                      'Jadikan Dompet Default Input',
+                                      'Set as Default Input Wallet',
+                                    ),
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    s.tr(
+                                      'Otomatis terpilih saat catat Pemasukan, Pengeluaran, Pindah Saldo & Tabungan.',
+                                      'Auto-selected when adding Income, Expense, Transfer & Savings.',
+                                    ),
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  value: markAsDefault,
+                                  onChanged: (v) =>
+                                      setSheetState(() => markAsDefault = v),
+                                ),
+                              ),
                               const SizedBox(height: 16),
                             ],
                           ),
@@ -3998,6 +4244,12 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                       .read(financeRepositoryProvider)
                                       .deleteOrArchivePaymentMethod(
                                           existing.id);
+                                  await ref
+                                      .read(walletOrderIdsProvider.notifier)
+                                      .removeId(existing.id);
+                                  await ref
+                                      .read(defaultWalletIdProvider.notifier)
+                                      .clearIfMatches(existing.id);
                                   notifyDataChanged(
                                     ref,
                                     message: ref.read(appStringsProvider).tr(
@@ -4057,46 +4309,257 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
 class _ManagedCardItem extends ConsumerWidget {
   const _ManagedCardItem({
     required this.summary,
+    required this.index,
+    required this.totalCount,
+    required this.isDefault,
+    required this.enableDragReorder,
     required this.hideBalances,
     required this.onEdit,
+    required this.onSetDefault,
+    this.onMoveUp,
+    this.onMoveDown,
   });
 
   final PaymentMethodBalanceSummary summary;
+  final int index;
+  final int totalCount;
+  final bool isDefault;
+  final bool enableDragReorder;
   final bool hideBalances;
   final VoidCallback onEdit;
+  final VoidCallback onSetDefault;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProvider);
     final pm = summary.paymentMethod;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    final cardWidget = PaymentBankCard(
+      name: pm.name,
+      cardStyleId: pm.cardStyle,
+      cardType: pm.cardType,
+      customImagePath: pm.customImagePath,
+      topLabel: pm.cardTopLabel,
+      badgeLabel: pm.cardBadgeLabel,
+      iconName: pm.iconName,
+      realBalance: summary.realBalance,
+      savingAllocated: summary.totalSavingAllocated,
+      hideBalance: hideBalances,
+      onTap: onEdit,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PaymentBankCard(
-          name: pm.name,
-          cardStyleId: pm.cardStyle,
-          cardType: pm.cardType,
-          customImagePath: pm.customImagePath,
-          topLabel: pm.cardTopLabel,
-          badgeLabel: pm.cardBadgeLabel,
-          iconName: pm.iconName,
-          realBalance: summary.realBalance,
-          savingAllocated: summary.totalSavingAllocated,
-          hideBalance: hideBalances,
-          onTap: onEdit,
-        ),
-        const SizedBox(height: 6),
+        if (enableDragReorder)
+          ReorderableDragStartListener(
+            index: index,
+            child: cardWidget,
+          )
+        else
+          cardWidget,
+        const SizedBox(height: 8),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
+              Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        if (enableDragReorder)
+                          ReorderableDragStartListener(
+                            index: index,
+                            child: Container(
+                              key: Key('wallet_drag_handle_${pm.id}'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme
+                                    .colorScheme.surfaceContainerHighest
+                                    .withValues(alpha: isDark ? 0.65 : 0.72),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: theme.dividerColor
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.drag_indicator_rounded,
+                                    size: 16,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    '#${index + 1}',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        else if (totalCount > 1)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme
+                                      .colorScheme.surfaceContainerHighest
+                                      .withValues(alpha: 0.6),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '#${index + 1}',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              IconButton(
+                                key: Key('wallet_move_up_${pm.id}'),
+                                tooltip: s.tr('Naikkan urutan', 'Move up'),
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints(
+                                  minWidth: 28,
+                                  minHeight: 28,
+                                ),
+                                padding: EdgeInsets.zero,
+                                iconSize: 16,
+                                onPressed: onMoveUp,
+                                icon: const Icon(Icons.arrow_upward_rounded),
+                              ),
+                              IconButton(
+                                key: Key('wallet_move_down_${pm.id}'),
+                                tooltip: s.tr('Turunkan urutan', 'Move down'),
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints(
+                                  minWidth: 28,
+                                  minHeight: 28,
+                                ),
+                                padding: EdgeInsets.zero,
+                                iconSize: 16,
+                                onPressed: onMoveDown,
+                                icon: const Icon(Icons.arrow_downward_rounded),
+                              ),
+                            ],
+                          ),
+                        if (enableDragReorder || totalCount > 1)
+                          const SizedBox(width: 6),
+                        if (isDefault)
+                          Flexible(
+                            child: Container(
+                              key: Key('wallet_default_badge_${pm.id}'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primary
+                                    .withValues(alpha: isDark ? 0.22 : 0.12),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: theme.colorScheme.primary
+                                      .withValues(alpha: isDark ? 0.48 : 0.34),
+                                ),
+                              ),
+                              child: Text(
+                                s.tr('Default Input', 'Default'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          Flexible(
+                            child: InkWell(
+                              key: Key('wallet_set_default_btn_${pm.id}'),
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: onSetDefault,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme
+                                      .colorScheme.surfaceContainerHighest
+                                      .withValues(alpha: isDark ? 0.55 : 0.58),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: theme.dividerColor
+                                        .withValues(alpha: 0.5),
+                                  ),
+                                ),
+                                child: Text(
+                                  s.tr('Jadikan Default', 'Set Default'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: onEdit,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        s.tr('Ubah Desain', 'Edit Design'),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: Text(
                   s.tr(
-                    'Saldo awal ${Formatters.rupiah(pm.initialBalance)} (${pm.initialBalanceDate})',
-                    'Opening balance ${Formatters.rupiah(pm.initialBalance)} (${pm.initialBalanceDate})',
+                    'Saldo awal ${Formatters.rupiah(pm.initialBalance)} (${Formatters.dateSlashFromIso(pm.initialBalanceDate)})',
+                    'Opening balance ${Formatters.rupiah(pm.initialBalance)} (${Formatters.dateSlashFromIso(pm.initialBalanceDate)})',
                   ),
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(
@@ -4104,23 +4567,38 @@ class _ManagedCardItem extends ConsumerWidget {
                   ),
                 ),
               ),
-              InkWell(
-                onTap: onEdit,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  child: Text(
-                    s.tr('Ubah Desain', 'Edit Design'),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Proxy ringan saat drag kartu: hanya GPU matrix `ScaleTransition` (tanpa rebuild
+/// widget dan tanpa rasterisasi shadow `PhysicalModel` dinamis tiap frame).
+class _WalletDragProxy extends StatelessWidget {
+  const _WalletDragProxy({
+    required this.animation,
+    required this.child,
+  });
+
+  static final Animatable<double> _scaleTween = Tween<double>(
+    begin: 1.0,
+    end: 1.02,
+  ).chain(CurveTween(curve: Curves.easeOutCubic));
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: animation.drive(_scaleTween),
+      child: Material(
+        type: MaterialType.transparency,
+        child: child,
+      ),
     );
   }
 }

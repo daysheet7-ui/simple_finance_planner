@@ -144,8 +144,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
     final filter = ref.watch(dashboardFilterProvider);
     final summaryAsync = ref.watch(dashboardSummaryProvider);
-    final balancesAsync = ref.watch(paymentMethodBalancesProvider);
-    final savingsInfoAsync = ref.watch(realtimeSavingsByMethodProvider);
+    final balancesAsync = ref.watch(orderedPaymentMethodBalancesAsyncProvider);
+    final savingsInfoAsync =
+        ref.watch(orderedRealtimeSavingsByMethodAsyncProvider);
     final pinnedIds = ref.watch(pinnedHomeAccountIdsProvider);
     final isPro = ref.watch(isProPlanProvider);
     final s = ref.watch(appStringsProvider);
@@ -999,7 +1000,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                         bottom: Radius.circular(23),
                       ),
                       onTap: () => _showAllCardsGallerySheet(
-                          context, balances, hideBalances),
+                        context,
+                        balances,
+                        hideBalances,
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 12),
@@ -2051,7 +2055,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     final isSavingWithdraw = item.activityType == ActivityType.savingWithdraw;
     final isSavingTransfer = item.activityType == ActivityType.savingTransfer;
     final isWalletTransfer = item.activityType == ActivityType.walletTransfer;
-    final amountColor = isIncome
+    final isTransferIncome = isWalletTransfer && item.countsAsIncome;
+    final amountColor = (isIncome || isTransferIncome)
         ? AppColors.income
         : (isSaving
             ? AppColors.saving
@@ -2114,7 +2119,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     item.usedSavingGoalName != null ||
                     item.expenseSubType != null) ...[
                   const SizedBox(height: 3),
-                  if (isWalletTransfer)
+                  if (isTransferIncome)
+                    _MiniTag(
+                      text: ref.watch(appStringsProvider).tr(
+                            'PINDAH SALDO • PEMASUKAN',
+                            'TRANSFER • INCOME',
+                          ),
+                      color: AppColors.income,
+                    )
+                  else if (isWalletTransfer)
                     _MiniTag(
                       text: ref
                           .watch(appStringsProvider)
@@ -2184,7 +2197,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               ),
               const SizedBox(height: 2),
               Text(
-                item.date,
+                Formatters.dateSlashFromIso(item.date),
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -2501,8 +2514,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             const SizedBox(height: 16),
             _DetailMoneyRow(
               label: s.tr(
-                'Saldo Awal (${b.paymentMethod.initialBalanceDate})',
-                'Opening Balance (${b.paymentMethod.initialBalanceDate})',
+                'Saldo Awal (${Formatters.dateSlashFromIso(b.paymentMethod.initialBalanceDate)})',
+                'Opening Balance (${Formatters.dateSlashFromIso(b.paymentMethod.initialBalanceDate)})',
               ),
               value: Formatters.rupiah(b.paymentMethod.initialBalance),
             ),

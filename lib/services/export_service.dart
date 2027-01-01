@@ -789,7 +789,11 @@ class ExportService {
             color: idx.isEven ? PdfColors.white : _pdfFillZebra,
           ),
           children: [
-            _pdfCell(line.date, color: _pdfDarkGray, size: 7.9),
+            _pdfCell(
+              Formatters.dateSlashFromIso(line.date),
+              color: _pdfDarkGray,
+              size: 7.9,
+            ),
             pw.Padding(
               padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 6),
               child: pw.Column(
@@ -1192,7 +1196,7 @@ class ExportService {
 
     for (final line in report.lines) {
       sheet.appendRow([
-        TextCellValue(line.date),
+        TextCellValue(Formatters.dateSlashFromIso(line.date)),
         TextCellValue(line.description),
         TextCellValue(line.categoryOrType),
         TextCellValue(line.paymentMethodName),

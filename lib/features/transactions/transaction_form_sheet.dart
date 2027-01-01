@@ -262,7 +262,7 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final balancesAsync = ref.watch(paymentMethodBalancesProvider);
+    final balancesAsync = ref.watch(orderedPaymentMethodBalancesAsyncProvider);
     final savingSummariesAsync = _type == 'expense'
         ? ref.watch(savingGoalSummariesProvider)
         : const AsyncValue<List<SavingGoalSummary>>.data(<SavingGoalSummary>[]);
@@ -286,8 +286,14 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
 
     final balances =
         balancesAsync.valueOrNull ?? <PaymentMethodBalanceSummary>[];
+    final explicitDefaultWalletId = ref.watch(defaultWalletIdProvider);
+    final effectiveDefaultWalletId = resolveDefaultWalletId(
+      balances.map((b) => b.paymentMethod.id).toList(growable: false),
+      explicitDefaultWalletId,
+    );
     if (_selectedPaymentMethodId == null && balances.isNotEmpty) {
-      _selectedPaymentMethodId = balances.first.paymentMethod.id;
+      _selectedPaymentMethodId =
+          effectiveDefaultWalletId ?? balances.first.paymentMethod.id;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _selectedPaymentMethodId != null) {
           _loadAvailableSavings(_selectedPaymentMethodId!);
@@ -557,19 +563,19 @@ class _TransactionFormSheetState extends ConsumerState<TransactionFormSheet> {
                       : s.tr('Sumber Dompet', 'Source Wallet'),
                   prefixIcon: const Icon(Icons.account_balance_wallet_rounded),
                 ),
-                  items: balances
-                      .map(
-                        (b) => DropdownMenuItem<int>(
-                          value: b.paymentMethod.id,
-                          child: Text(
-                            b.totalSavingAllocated > 0 && _type == 'expense'
-                                ? '${b.paymentMethod.name} (Bebas: ${Formatters.rupiah(b.freeBalance)} • Total: ${Formatters.rupiah(b.realBalance)})'
-                                : '${b.paymentMethod.name} (Saldo: ${Formatters.rupiah(b.realBalance)})',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      )
-                      .toList(),
+                  items: balances.map((b) {
+                    final isDef = b.paymentMethod.id == effectiveDefaultWalletId;
+                    final defaultTag = isDef ? 'Default • ' : '';
+                    return DropdownMenuItem<int>(
+                      value: b.paymentMethod.id,
+                      child: Text(
+                        b.totalSavingAllocated > 0 && _type == 'expense'
+                            ? '${b.paymentMethod.name} (${defaultTag}Bebas: ${Formatters.rupiah(b.freeBalance)} • Total: ${Formatters.rupiah(b.realBalance)})'
+                            : '${b.paymentMethod.name} (${defaultTag}Saldo: ${Formatters.rupiah(b.realBalance)})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).toList(),
                   onChanged: (val) {
                     setState(() {
                       _selectedPaymentMethodId = val;

@@ -51,7 +51,7 @@ class _HomeAccountsConfigScreenState
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final balancesAsync = ref.watch(paymentMethodBalancesProvider);
+    final balancesAsync = ref.watch(orderedPaymentMethodBalancesAsyncProvider);
     final hideBalances = ref.watch(hideBalancesProvider);
 
     return Scaffold(
@@ -399,8 +399,8 @@ class _HomeAccountsConfigScreenState
                                           const SizedBox(height: 2),
                                           Text(
                                             s.tr(
-                                              '${pm.cardType} • Sejak ${pm.initialBalanceDate}',
-                                              '${CardStyleCatalog.localizedCardType(pm.cardType, isEn: true)} • Since ${pm.initialBalanceDate}',
+                                              '${pm.cardType} • Sejak ${Formatters.dateSlashFromIso(pm.initialBalanceDate)}',
+                                              '${CardStyleCatalog.localizedCardType(pm.cardType, isEn: true)} • Since ${Formatters.dateSlashFromIso(pm.initialBalanceDate)}',
                                             ),
                                             style: TextStyle(
                                               fontSize: 11.5,

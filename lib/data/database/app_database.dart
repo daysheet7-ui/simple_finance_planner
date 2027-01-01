@@ -91,8 +91,10 @@ class SavingEntries extends Table {
 }
 
 /// Pindah saldo antar dompet (transfer internal):
-/// Memotong saldo bebas dompet asal dan menambah saldo bebas dompet tujuan,
-/// TIDAK dihitung sebagai Pengeluaran maupun Pemasukan.
+/// Memotong saldo bebas dompet asal dan menambah saldo bebas dompet tujuan.
+/// Jika [incomeCategoryId] null: hanya pindah saldo (tidak masuk Pemasukan/Pengeluaran).
+/// Jika [incomeCategoryId] terisi: sekaligus dicatat & dihitung sebagai Pemasukan
+/// pada kategori pemasukan terpilih tanpa menggandakan saldo dompet tujuan.
 class WalletTransfers extends Table {
   IntColumn get id => integer().autoIncrement()();
   /// Format ISO YYYY-MM-DD
@@ -103,6 +105,9 @@ class WalletTransfers extends Table {
   IntColumn get toPaymentMethodId =>
       integer().references(PaymentMethods, #id)();
   IntColumn get amount => integer()();
+  /// Opsional: kategori pemasukan jika pindah saldo sekaligus dicatat sebagai Pemasukan.
+  IntColumn get incomeCategoryId =>
+      integer().nullable().references(Categories, #id)();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -162,7 +167,7 @@ class AppDatabase extends _$AppDatabase {
   /// Tingkatkan angka ini setiap ada perubahan skema, dan tambahkan migrasi
   /// NON-DESTRUKTIF di onUpgrade agar data lama user tidak pernah hilang saat update APK.
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -196,6 +201,9 @@ class AppDatabase extends _$AppDatabase {
           if (from < 7) {
             await m.createTable(walletTransfers);
           }
+          if (from < 8) {
+            await m.addColumn(walletTransfers, walletTransfers.incomeCategoryId);
+          }
           // DILARANG keras melakukan drop/delete tabel saat upgrade!
         },
         beforeOpen: (details) async {
@@ -227,6 +235,7 @@ class AppDatabase extends _$AppDatabase {
       'CREATE INDEX IF NOT EXISTS idx_wallet_transfers_date ON wallet_transfers(date)',
       'CREATE INDEX IF NOT EXISTS idx_wallet_transfers_from ON wallet_transfers(from_payment_method_id)',
       'CREATE INDEX IF NOT EXISTS idx_wallet_transfers_to ON wallet_transfers(to_payment_method_id)',
+      'CREATE INDEX IF NOT EXISTS idx_wallet_transfers_inc_cat ON wallet_transfers(income_category_id)',
       'CREATE INDEX IF NOT EXISTS idx_budgets_period ON budgets(period_type, year, month)',
     ];
     for (final sql in statements) {

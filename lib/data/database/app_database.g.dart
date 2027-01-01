@@ -3099,6 +3099,20 @@ class $WalletTransfersTable extends WalletTransfers
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _incomeCategoryIdMeta = const VerificationMeta(
+    'incomeCategoryId',
+  );
+  @override
+  late final GeneratedColumn<int> incomeCategoryId = GeneratedColumn<int>(
+    'income_category_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES categories (id)',
+    ),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -3119,6 +3133,7 @@ class $WalletTransfersTable extends WalletTransfers
     fromPaymentMethodId,
     toPaymentMethodId,
     amount,
+    incomeCategoryId,
     createdAt,
   ];
   @override
@@ -3185,6 +3200,15 @@ class $WalletTransfersTable extends WalletTransfers
     } else if (isInserting) {
       context.missing(_amountMeta);
     }
+    if (data.containsKey('income_category_id')) {
+      context.handle(
+        _incomeCategoryIdMeta,
+        incomeCategoryId.isAcceptableOrUnknown(
+          data['income_category_id']!,
+          _incomeCategoryIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -3224,6 +3248,10 @@ class $WalletTransfersTable extends WalletTransfers
         DriftSqlType.int,
         data['${effectivePrefix}amount'],
       )!,
+      incomeCategoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}income_category_id'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -3246,6 +3274,9 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
   final int fromPaymentMethodId;
   final int toPaymentMethodId;
   final int amount;
+
+  /// Opsional: kategori pemasukan jika pindah saldo sekaligus dicatat sebagai Pemasukan.
+  final int? incomeCategoryId;
   final DateTime createdAt;
   const WalletTransfer({
     required this.id,
@@ -3254,6 +3285,7 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
     required this.fromPaymentMethodId,
     required this.toPaymentMethodId,
     required this.amount,
+    this.incomeCategoryId,
     required this.createdAt,
   });
   @override
@@ -3265,6 +3297,9 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
     map['from_payment_method_id'] = Variable<int>(fromPaymentMethodId);
     map['to_payment_method_id'] = Variable<int>(toPaymentMethodId);
     map['amount'] = Variable<int>(amount);
+    if (!nullToAbsent || incomeCategoryId != null) {
+      map['income_category_id'] = Variable<int>(incomeCategoryId);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -3277,6 +3312,9 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
       fromPaymentMethodId: Value(fromPaymentMethodId),
       toPaymentMethodId: Value(toPaymentMethodId),
       amount: Value(amount),
+      incomeCategoryId: incomeCategoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(incomeCategoryId),
       createdAt: Value(createdAt),
     );
   }
@@ -3295,6 +3333,7 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
       ),
       toPaymentMethodId: serializer.fromJson<int>(json['toPaymentMethodId']),
       amount: serializer.fromJson<int>(json['amount']),
+      incomeCategoryId: serializer.fromJson<int?>(json['incomeCategoryId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -3308,6 +3347,7 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
       'fromPaymentMethodId': serializer.toJson<int>(fromPaymentMethodId),
       'toPaymentMethodId': serializer.toJson<int>(toPaymentMethodId),
       'amount': serializer.toJson<int>(amount),
+      'incomeCategoryId': serializer.toJson<int?>(incomeCategoryId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -3319,6 +3359,7 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
     int? fromPaymentMethodId,
     int? toPaymentMethodId,
     int? amount,
+    Value<int?> incomeCategoryId = const Value.absent(),
     DateTime? createdAt,
   }) => WalletTransfer(
     id: id ?? this.id,
@@ -3327,6 +3368,9 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
     fromPaymentMethodId: fromPaymentMethodId ?? this.fromPaymentMethodId,
     toPaymentMethodId: toPaymentMethodId ?? this.toPaymentMethodId,
     amount: amount ?? this.amount,
+    incomeCategoryId: incomeCategoryId.present
+        ? incomeCategoryId.value
+        : this.incomeCategoryId,
     createdAt: createdAt ?? this.createdAt,
   );
   WalletTransfer copyWithCompanion(WalletTransfersCompanion data) {
@@ -3343,6 +3387,9 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
           ? data.toPaymentMethodId.value
           : this.toPaymentMethodId,
       amount: data.amount.present ? data.amount.value : this.amount,
+      incomeCategoryId: data.incomeCategoryId.present
+          ? data.incomeCategoryId.value
+          : this.incomeCategoryId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -3356,6 +3403,7 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
           ..write('fromPaymentMethodId: $fromPaymentMethodId, ')
           ..write('toPaymentMethodId: $toPaymentMethodId, ')
           ..write('amount: $amount, ')
+          ..write('incomeCategoryId: $incomeCategoryId, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -3369,6 +3417,7 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
     fromPaymentMethodId,
     toPaymentMethodId,
     amount,
+    incomeCategoryId,
     createdAt,
   );
   @override
@@ -3381,6 +3430,7 @@ class WalletTransfer extends DataClass implements Insertable<WalletTransfer> {
           other.fromPaymentMethodId == this.fromPaymentMethodId &&
           other.toPaymentMethodId == this.toPaymentMethodId &&
           other.amount == this.amount &&
+          other.incomeCategoryId == this.incomeCategoryId &&
           other.createdAt == this.createdAt);
 }
 
@@ -3391,6 +3441,7 @@ class WalletTransfersCompanion extends UpdateCompanion<WalletTransfer> {
   final Value<int> fromPaymentMethodId;
   final Value<int> toPaymentMethodId;
   final Value<int> amount;
+  final Value<int?> incomeCategoryId;
   final Value<DateTime> createdAt;
   const WalletTransfersCompanion({
     this.id = const Value.absent(),
@@ -3399,6 +3450,7 @@ class WalletTransfersCompanion extends UpdateCompanion<WalletTransfer> {
     this.fromPaymentMethodId = const Value.absent(),
     this.toPaymentMethodId = const Value.absent(),
     this.amount = const Value.absent(),
+    this.incomeCategoryId = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   WalletTransfersCompanion.insert({
@@ -3408,6 +3460,7 @@ class WalletTransfersCompanion extends UpdateCompanion<WalletTransfer> {
     required int fromPaymentMethodId,
     required int toPaymentMethodId,
     required int amount,
+    this.incomeCategoryId = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : date = Value(date),
        description = Value(description),
@@ -3421,6 +3474,7 @@ class WalletTransfersCompanion extends UpdateCompanion<WalletTransfer> {
     Expression<int>? fromPaymentMethodId,
     Expression<int>? toPaymentMethodId,
     Expression<int>? amount,
+    Expression<int>? incomeCategoryId,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -3431,6 +3485,7 @@ class WalletTransfersCompanion extends UpdateCompanion<WalletTransfer> {
         'from_payment_method_id': fromPaymentMethodId,
       if (toPaymentMethodId != null) 'to_payment_method_id': toPaymentMethodId,
       if (amount != null) 'amount': amount,
+      if (incomeCategoryId != null) 'income_category_id': incomeCategoryId,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -3442,6 +3497,7 @@ class WalletTransfersCompanion extends UpdateCompanion<WalletTransfer> {
     Value<int>? fromPaymentMethodId,
     Value<int>? toPaymentMethodId,
     Value<int>? amount,
+    Value<int?>? incomeCategoryId,
     Value<DateTime>? createdAt,
   }) {
     return WalletTransfersCompanion(
@@ -3451,6 +3507,7 @@ class WalletTransfersCompanion extends UpdateCompanion<WalletTransfer> {
       fromPaymentMethodId: fromPaymentMethodId ?? this.fromPaymentMethodId,
       toPaymentMethodId: toPaymentMethodId ?? this.toPaymentMethodId,
       amount: amount ?? this.amount,
+      incomeCategoryId: incomeCategoryId ?? this.incomeCategoryId,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -3476,6 +3533,9 @@ class WalletTransfersCompanion extends UpdateCompanion<WalletTransfer> {
     if (amount.present) {
       map['amount'] = Variable<int>(amount.value);
     }
+    if (incomeCategoryId.present) {
+      map['income_category_id'] = Variable<int>(incomeCategoryId.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -3491,6 +3551,7 @@ class WalletTransfersCompanion extends UpdateCompanion<WalletTransfer> {
           ..write('fromPaymentMethodId: $fromPaymentMethodId, ')
           ..write('toPaymentMethodId: $toPaymentMethodId, ')
           ..write('amount: $amount, ')
+          ..write('incomeCategoryId: $incomeCategoryId, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -5034,6 +5095,26 @@ final class $$CategoriesTableReferences
     );
   }
 
+  static MultiTypedResultKey<$WalletTransfersTable, List<WalletTransfer>>
+  _walletTransfersRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.walletTransfers,
+    aliasName: 'categories__id__wallet_transfers__income_category_id',
+  );
+
+  $$WalletTransfersTableProcessedTableManager get walletTransfersRefs {
+    final manager = $$WalletTransfersTableTableManager(
+      $_db,
+      $_db.walletTransfers,
+    ).filter((f) => f.incomeCategoryId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _walletTransfersRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<
     $BudgetIncomeCategoriesTable,
     List<BudgetIncomeCategory>
@@ -5146,6 +5227,31 @@ class $$CategoriesTableFilterComposer
           }) => $$TransactionsTableFilterComposer(
             $db: $db,
             $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> walletTransfersRefs(
+    Expression<bool> Function($$WalletTransfersTableFilterComposer f) f,
+  ) {
+    final $$WalletTransfersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.walletTransfers,
+      getReferencedColumn: (t) => t.incomeCategoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WalletTransfersTableFilterComposer(
+            $db: $db,
+            $table: $db.walletTransfers,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -5317,6 +5423,31 @@ class $$CategoriesTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> walletTransfersRefs<T extends Object>(
+    Expression<T> Function($$WalletTransfersTableAnnotationComposer a) f,
+  ) {
+    final $$WalletTransfersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.walletTransfers,
+      getReferencedColumn: (t) => t.incomeCategoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WalletTransfersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.walletTransfers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> budgetIncomeCategoriesRefs<T extends Object>(
     Expression<T> Function($$BudgetIncomeCategoriesTableAnnotationComposer a) f,
   ) {
@@ -5385,6 +5516,7 @@ class $$CategoriesTableTableManager
           Category,
           PrefetchHooks Function({
             bool transactionsRefs,
+            bool walletTransfersRefs,
             bool budgetIncomeCategoriesRefs,
             bool budgetAllocationsRefs,
           })
@@ -5451,6 +5583,7 @@ class $$CategoriesTableTableManager
           prefetchHooksCallback:
               ({
                 transactionsRefs = false,
+                walletTransfersRefs = false,
                 budgetIncomeCategoriesRefs = false,
                 budgetAllocationsRefs = false,
               }) {
@@ -5458,6 +5591,7 @@ class $$CategoriesTableTableManager
                   db: db,
                   explicitlyWatchedTables: [
                     if (transactionsRefs) db.transactions,
+                    if (walletTransfersRefs) db.walletTransfers,
                     if (budgetIncomeCategoriesRefs) db.budgetIncomeCategories,
                     if (budgetAllocationsRefs) db.budgetAllocations,
                   ],
@@ -5482,6 +5616,26 @@ class $$CategoriesTableTableManager
                               ).transactionsRefs,
                           currentColumn: 'id',
                           referencedColumn: 'category_id',
+                          typedResults: items,
+                        ),
+                      if (walletTransfersRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Category,
+                          $CategoriesTable,
+                          WalletTransfer,
+                          $WalletTransfersTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._walletTransfersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).walletTransfersRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'income_category_id',
                           typedResults: items,
                         ),
                       if (budgetIncomeCategoriesRefs)
@@ -5546,6 +5700,7 @@ typedef $$CategoriesTableProcessedTableManager =
       Category,
       PrefetchHooks Function({
         bool transactionsRefs,
+        bool walletTransfersRefs,
         bool budgetIncomeCategoriesRefs,
         bool budgetAllocationsRefs,
       })
@@ -7159,6 +7314,7 @@ typedef $$WalletTransfersTableCreateCompanionBuilder =
       required int fromPaymentMethodId,
       required int toPaymentMethodId,
       required int amount,
+      Value<int?> incomeCategoryId,
       Value<DateTime> createdAt,
     });
 typedef $$WalletTransfersTableUpdateCompanionBuilder =
@@ -7169,6 +7325,7 @@ typedef $$WalletTransfersTableUpdateCompanionBuilder =
       Value<int> fromPaymentMethodId,
       Value<int> toPaymentMethodId,
       Value<int> amount,
+      Value<int?> incomeCategoryId,
       Value<DateTime> createdAt,
     });
 
@@ -7213,6 +7370,24 @@ final class $$WalletTransfersTableReferences
       $_db.paymentMethods,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_toPaymentMethodIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CategoriesTable _incomeCategoryIdTable(_$AppDatabase db) => db
+      .categories
+      .createAlias('wallet_transfers__income_category_id__categories__id');
+
+  $$CategoriesTableProcessedTableManager? get incomeCategoryId {
+    final $_column = $_itemColumn<int>('income_category_id');
+    if ($_column == null) return null;
+    final manager = $$CategoriesTableTableManager(
+      $_db,
+      $_db.categories,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_incomeCategoryIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -7291,6 +7466,29 @@ class $$WalletTransfersTableFilterComposer
           }) => $$PaymentMethodsTableFilterComposer(
             $db: $db,
             $table: $db.paymentMethods,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableFilterComposer get incomeCategoryId {
+    final $$CategoriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.incomeCategoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableFilterComposer(
+            $db: $db,
+            $table: $db.categories,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -7380,6 +7578,29 @@ class $$WalletTransfersTableOrderingComposer
     );
     return composer;
   }
+
+  $$CategoriesTableOrderingComposer get incomeCategoryId {
+    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.incomeCategoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableOrderingComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$WalletTransfersTableAnnotationComposer
@@ -7453,6 +7674,29 @@ class $$WalletTransfersTableAnnotationComposer
     );
     return composer;
   }
+
+  $$CategoriesTableAnnotationComposer get incomeCategoryId {
+    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.incomeCategoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$WalletTransfersTableTableManager
@@ -7471,6 +7715,7 @@ class $$WalletTransfersTableTableManager
           PrefetchHooks Function({
             bool fromPaymentMethodId,
             bool toPaymentMethodId,
+            bool incomeCategoryId,
           })
         > {
   $$WalletTransfersTableTableManager(
@@ -7494,6 +7739,7 @@ class $$WalletTransfersTableTableManager
                 Value<int> fromPaymentMethodId = const Value.absent(),
                 Value<int> toPaymentMethodId = const Value.absent(),
                 Value<int> amount = const Value.absent(),
+                Value<int?> incomeCategoryId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => WalletTransfersCompanion(
                 id: id,
@@ -7502,6 +7748,7 @@ class $$WalletTransfersTableTableManager
                 fromPaymentMethodId: fromPaymentMethodId,
                 toPaymentMethodId: toPaymentMethodId,
                 amount: amount,
+                incomeCategoryId: incomeCategoryId,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -7512,6 +7759,7 @@ class $$WalletTransfersTableTableManager
                 required int fromPaymentMethodId,
                 required int toPaymentMethodId,
                 required int amount,
+                Value<int?> incomeCategoryId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => WalletTransfersCompanion.insert(
                 id: id,
@@ -7520,6 +7768,7 @@ class $$WalletTransfersTableTableManager
                 fromPaymentMethodId: fromPaymentMethodId,
                 toPaymentMethodId: toPaymentMethodId,
                 amount: amount,
+                incomeCategoryId: incomeCategoryId,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -7531,7 +7780,11 @@ class $$WalletTransfersTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({fromPaymentMethodId = false, toPaymentMethodId = false}) {
+              ({
+                fromPaymentMethodId = false,
+                toPaymentMethodId = false,
+                incomeCategoryId = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [],
@@ -7573,6 +7826,17 @@ class $$WalletTransfersTableTableManager
                                 .id,
                           ) as T;
                         }
+                        if (incomeCategoryId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.incomeCategoryId,
+                            referencedTable: $$WalletTransfersTableReferences
+                                ._incomeCategoryIdTable(db),
+                            referencedColumn: $$WalletTransfersTableReferences
+                                ._incomeCategoryIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
                         return state;
                       },
@@ -7597,7 +7861,11 @@ typedef $$WalletTransfersTableProcessedTableManager =
       $$WalletTransfersTableUpdateCompanionBuilder,
       (WalletTransfer, $$WalletTransfersTableReferences),
       WalletTransfer,
-      PrefetchHooks Function({bool fromPaymentMethodId, bool toPaymentMethodId})
+      PrefetchHooks Function({
+        bool fromPaymentMethodId,
+        bool toPaymentMethodId,
+        bool incomeCategoryId,
+      })
     >;
 typedef $$BudgetsTableCreateCompanionBuilder = BudgetsCompanion Function({
   Value<int> id,

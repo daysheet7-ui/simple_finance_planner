@@ -66,7 +66,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final s = ref.watch(appStringsProvider);
-    final methodsAsync = ref.watch(paymentMethodsProvider);
+    final methodsAsync = ref.watch(orderedPaymentMethodsAsyncProvider);
     final repo = ref.watch(financeRepositoryProvider);
     ref.watch(dataRevisionProvider);
 
@@ -689,7 +689,7 @@ class _BankStatementScreenState extends ConsumerState<BankStatementScreen> {
                     cells: [
                       DataCell(
                         Text(
-                          line.date,
+                          Formatters.dateSlashFromIso(line.date),
                           style: const TextStyle(
                             fontSize: 12,
                             fontFeatures: [FontFeature.tabularFigures()],

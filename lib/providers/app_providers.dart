@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -103,8 +104,10 @@ class HomePinnedAccountsNotifier extends StateNotifier<Set<int>?> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getStringList(_prefKey);
-    if (raw == null) return;
-    state = raw.map(int.tryParse).whereType<int>().toSet();
+    if (!mounted || raw == null) return;
+    final parsed = raw.map(int.tryParse).whereType<int>().toSet();
+    if (state != null && setEquals(state, parsed)) return;
+    state = parsed;
   }
 
   Future<void> setPinnedIds(Set<int>? ids) async {
@@ -121,6 +124,182 @@ class HomePinnedAccountsNotifier extends StateNotifier<Set<int>?> {
 final pinnedHomeAccountIdsProvider =
     StateNotifierProvider<HomePinnedAccountsNotifier, Set<int>?>((ref) {
   return HomePinnedAccountsNotifier();
+});
+
+/// Mengurutkan item dompet sesuai urutan kustom user (`orderIds`).
+/// Dompet baru yang belum masuk `orderIds` tetap ditaruh di belakang sesuai urutan aslinya.
+List<T> applyWalletOrder<T>(
+  List<T> items,
+  List<int> orderIds,
+  int Function(T item) idOf,
+) {
+  if (orderIds.isEmpty || items.length <= 1) return items;
+  final rankById = <int, int>{};
+  for (var i = 0; i < orderIds.length; i++) {
+    rankById.putIfAbsent(orderIds[i], () => i);
+  }
+  final indexed = items.asMap().entries.toList();
+  indexed.sort((a, b) {
+    final rankA = rankById[idOf(a.value)];
+    final rankB = rankById[idOf(b.value)];
+    if (rankA != null && rankB != null) {
+      return rankA.compareTo(rankB);
+    }
+    if (rankA != null) return -1;
+    if (rankB != null) return 1;
+    return a.key.compareTo(b.key);
+  });
+  return indexed.map((e) => e.value).toList(growable: false);
+}
+
+/// Menentukan ID dompet default aktif:
+/// - Jika user menandai bank/dompet tertentu secara eksplisit & dompetnya masih aktif, pakai itu.
+/// - Jika belum ditandai (atau dompet lama dihapus), otomatis pakai dompet urutan #1.
+int? resolveDefaultWalletId(List<int> orderedIds, int? explicitDefaultId) {
+  if (orderedIds.isEmpty) return null;
+  if (explicitDefaultId != null && orderedIds.contains(explicitDefaultId)) {
+    return explicitDefaultId;
+  }
+  return orderedIds.first;
+}
+
+/// Menyimpan urutan dompet kustom user (hasil drag naik/turun di Kelola Dompet Keuangan).
+class WalletOrderNotifier extends StateNotifier<List<int>> {
+  WalletOrderNotifier() : super(const <int>[]) {
+    _load();
+  }
+
+  static const String prefKey = 'fimo_wallet_order_ids_v1';
+  bool _mutated = false;
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList(prefKey);
+    if (!mounted || _mutated || raw == null) return;
+    final parsed = <int>[];
+    for (final s in raw) {
+      final id = int.tryParse(s);
+      if (id != null && !parsed.contains(id)) parsed.add(id);
+    }
+    if (listEquals(state, parsed)) return;
+    state = List<int>.unmodifiable(parsed);
+  }
+
+  Future<void> setOrder(List<int> ids) async {
+    _mutated = true;
+    final dedup = <int>[];
+    for (final id in ids) {
+      if (!dedup.contains(id)) dedup.add(id);
+    }
+    if (!listEquals(state, dedup)) {
+      state = List<int>.unmodifiable(dedup);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (dedup.isEmpty) {
+      await prefs.remove(prefKey);
+    } else {
+      await prefs.setStringList(
+        prefKey,
+        dedup.map((e) => e.toString()).toList(growable: false),
+      );
+    }
+  }
+
+  Future<void> reorder(
+    List<int> currentVisibleIds,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    if (currentVisibleIds.length < 2) return;
+    if (oldIndex < 0 || oldIndex >= currentVisibleIds.length) return;
+    var targetIndex = newIndex;
+    if (targetIndex > oldIndex) targetIndex -= 1;
+    targetIndex = targetIndex.clamp(0, currentVisibleIds.length - 1);
+    if (targetIndex == oldIndex) return;
+    final next = List<int>.from(currentVisibleIds);
+    final moved = next.removeAt(oldIndex);
+    next.insert(targetIndex, moved);
+    await setOrder(next);
+  }
+
+  Future<void> moveBy(
+    List<int> currentVisibleIds,
+    int index,
+    int delta,
+  ) async {
+    final target = index + delta;
+    if (index < 0 ||
+        index >= currentVisibleIds.length ||
+        target < 0 ||
+        target >= currentVisibleIds.length ||
+        delta == 0) {
+      return;
+    }
+    final next = List<int>.from(currentVisibleIds);
+    final moved = next.removeAt(index);
+    next.insert(target, moved);
+    await setOrder(next);
+  }
+
+  Future<void> removeId(int id) async {
+    if (!state.contains(id)) return;
+    await setOrder(state.where((e) => e != id).toList(growable: false));
+  }
+
+  Future<void> reset() async {
+    await setOrder(const <int>[]);
+  }
+}
+
+final walletOrderIdsProvider =
+    StateNotifierProvider<WalletOrderNotifier, List<int>>((ref) {
+  return WalletOrderNotifier();
+});
+
+/// Menyimpan ID dompet/bank yang ditandai user sebagai Default Input.
+/// Jika `null`, otomatis mengikuti dompet urutan #1.
+class DefaultWalletNotifier extends StateNotifier<int?> {
+  DefaultWalletNotifier() : super(null) {
+    _load();
+  }
+
+  static const String prefKey = 'fimo_default_wallet_id_v1';
+  bool _mutated = false;
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getInt(prefKey);
+    if (!mounted || _mutated || saved == null || state == saved) return;
+    state = saved;
+  }
+
+  Future<void> setDefaultWalletId(int? id) async {
+    _mutated = true;
+    if (state != id) {
+      state = id;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (id == null) {
+      await prefs.remove(prefKey);
+    } else {
+      await prefs.setInt(prefKey, id);
+    }
+  }
+
+  Future<void> clearIfMatches(int id) async {
+    if (state == id) {
+      await setDefaultWalletId(null);
+    }
+  }
+
+  Future<void> reset() async {
+    await setDefaultWalletId(null);
+  }
+}
+
+final defaultWalletIdProvider =
+    StateNotifierProvider<DefaultWalletNotifier, int?>((ref) {
+  return DefaultWalletNotifier();
 });
 
 /// Menandai bahwa data lokal berubah agar seluruh layar & saldo otomatis segar.
@@ -149,11 +328,9 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final value = prefs.getString(_prefKey);
-    if (value == 'dark') {
-      state = ThemeMode.dark;
-    } else {
-      state = ThemeMode.light;
-    }
+    final next = value == 'dark' ? ThemeMode.dark : ThemeMode.light;
+    if (!mounted || state == next) return;
+    state = next;
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -181,13 +358,12 @@ class AppThemePaletteNotifier extends StateNotifier<AppThemePalette> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final value = prefs.getString(_prefKey);
-    if (value == AppThemePalette.neonWave.name) {
-      AppColors.setPalette(AppThemePalette.neonWave);
-      state = AppThemePalette.neonWave;
-    } else {
-      AppColors.setPalette(AppThemePalette.oceanMint);
-      state = AppThemePalette.oceanMint;
-    }
+    final next = value == AppThemePalette.neonWave.name
+        ? AppThemePalette.neonWave
+        : AppThemePalette.oceanMint;
+    AppColors.setPalette(next);
+    if (!mounted || state == next) return;
+    state = next;
   }
 
   Future<void> setPalette(AppThemePalette palette) async {
@@ -214,13 +390,11 @@ class AppLanguageNotifier extends StateNotifier<AppLanguage> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final value = prefs.getString(_prefKey);
-    if (value == AppLanguage.en.name) {
-      Formatters.setEnglish(true);
-      state = AppLanguage.en;
-    } else {
-      Formatters.setEnglish(false);
-      state = AppLanguage.id;
-    }
+    final next =
+        value == AppLanguage.en.name ? AppLanguage.en : AppLanguage.id;
+    Formatters.setEnglish(next == AppLanguage.en);
+    if (!mounted || state == next) return;
+    state = next;
   }
 
   Future<void> setLanguage(AppLanguage lang) async {
@@ -253,13 +427,13 @@ class PerformanceModeNotifier extends StateNotifier<AppPerformanceMode> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final value = prefs.getString(_prefKey);
-    if (value == AppPerformanceMode.low.name) {
-      state = AppPerformanceMode.low;
-    } else if (value == AppPerformanceMode.high.name) {
-      state = AppPerformanceMode.high;
-    } else {
-      state = AppPerformanceMode.auto;
-    }
+    final next = value == AppPerformanceMode.low.name
+        ? AppPerformanceMode.low
+        : (value == AppPerformanceMode.high.name
+            ? AppPerformanceMode.high
+            : AppPerformanceMode.auto);
+    if (!mounted || state == next) return;
+    state = next;
   }
 
   Future<void> setMode(AppPerformanceMode mode) async {
@@ -458,11 +632,10 @@ class AppPlanNotifier extends StateNotifier<AppPlanTier> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(prefKey);
-    if (saved == AppPlanTier.pro.name) {
-      state = AppPlanTier.pro;
-    } else {
-      state = AppPlanTier.free;
-    }
+    final next =
+        saved == AppPlanTier.pro.name ? AppPlanTier.pro : AppPlanTier.free;
+    if (!mounted || state == next) return;
+    state = next;
   }
 
   Future<void> setPlanTier(AppPlanTier tier) async {
@@ -615,15 +788,67 @@ final budgetPeriodSelectionProvider =
 // REACTIVE DATA PROVIDERS
 // =============================================================================
 
-final paymentMethodsProvider = FutureProvider<List<PaymentMethod>>((ref) async {
+final _rawPaymentMethodsProvider =
+    FutureProvider<List<PaymentMethod>>((ref) async {
   ref.watch(dataRevisionProvider);
   return ref.watch(financeRepositoryProvider).getPaymentMethods();
 });
 
-final paymentMethodBalancesProvider =
+final _rawPaymentMethodBalancesProvider =
     FutureProvider<List<PaymentMethodBalanceSummary>>((ref) async {
   ref.watch(dataRevisionProvider);
   return ref.watch(financeRepositoryProvider).getPaymentMethodBalances();
+});
+
+final _rawRealtimeSavingsByMethodProvider =
+    FutureProvider<List<PaymentMethodSavingInfoRow>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref
+      .watch(financeRepositoryProvider)
+      .getRealtimeSavingsByPaymentMethod();
+});
+
+/// Provider sinkron tanpa jeda async/SQLite saat urutan dompet digeser:
+/// Begitu `walletOrderIdsProvider` berubah di `onReorder`, frame yang sama langsung
+/// menerima daftar terurut tanpa `AsyncLoading` dan tanpa query ulang ke SQLite!
+final orderedPaymentMethodsAsyncProvider =
+    Provider<AsyncValue<List<PaymentMethod>>>((ref) {
+  final rawAsync = ref.watch(_rawPaymentMethodsProvider);
+  final orderIds = ref.watch(walletOrderIdsProvider);
+  return rawAsync.whenData(
+    (list) => applyWalletOrder(list, orderIds, (m) => m.id),
+  );
+});
+
+final orderedPaymentMethodBalancesAsyncProvider =
+    Provider<AsyncValue<List<PaymentMethodBalanceSummary>>>((ref) {
+  final rawAsync = ref.watch(_rawPaymentMethodBalancesProvider);
+  final orderIds = ref.watch(walletOrderIdsProvider);
+  return rawAsync.whenData(
+    (list) => applyWalletOrder(list, orderIds, (b) => b.paymentMethod.id),
+  );
+});
+
+final orderedRealtimeSavingsByMethodAsyncProvider =
+    Provider<AsyncValue<List<PaymentMethodSavingInfoRow>>>((ref) {
+  final rawAsync = ref.watch(_rawRealtimeSavingsByMethodProvider);
+  final orderIds = ref.watch(walletOrderIdsProvider);
+  return rawAsync.whenData(
+    (list) => applyWalletOrder(list, orderIds, (r) => r.paymentMethod.id),
+  );
+});
+
+final paymentMethodsProvider = FutureProvider<List<PaymentMethod>>((ref) async {
+  final orderIds = ref.watch(walletOrderIdsProvider);
+  final list = await ref.watch(_rawPaymentMethodsProvider.future);
+  return applyWalletOrder(list, orderIds, (m) => m.id);
+});
+
+final paymentMethodBalancesProvider =
+    FutureProvider<List<PaymentMethodBalanceSummary>>((ref) async {
+  final orderIds = ref.watch(walletOrderIdsProvider);
+  final list = await ref.watch(_rawPaymentMethodBalancesProvider.future);
+  return applyWalletOrder(list, orderIds, (b) => b.paymentMethod.id);
 });
 
 final incomeCategoriesProvider = FutureProvider<List<Category>>((ref) async {
@@ -664,10 +889,36 @@ final savingGoalSummariesProvider =
 
 final realtimeSavingsByMethodProvider =
     FutureProvider<List<PaymentMethodSavingInfoRow>>((ref) async {
+  final orderIds = ref.watch(walletOrderIdsProvider);
+  final list = await ref.watch(_rawRealtimeSavingsByMethodProvider.future);
+  return applyWalletOrder(list, orderIds, (r) => r.paymentMethod.id);
+});
+
+final _sharedAllMethodsMapProvider =
+    FutureProvider<Map<int, PaymentMethod>>((ref) async {
   ref.watch(dataRevisionProvider);
-  return ref
+  final list = await ref
       .watch(financeRepositoryProvider)
-      .getRealtimeSavingsByPaymentMethod();
+      .getPaymentMethods(includeInactive: true);
+  return <int, PaymentMethod>{for (final m in list) m.id: m};
+});
+
+final _sharedAllCategoriesMapProvider =
+    FutureProvider<Map<int, Category>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final list = await ref
+      .watch(financeRepositoryProvider)
+      .getCategories(includeInactive: true);
+  return <int, Category>{for (final c in list) c.id: c};
+});
+
+final _sharedAllGoalsMapProvider =
+    FutureProvider<Map<int, SavingGoal>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final list = await ref
+      .watch(financeRepositoryProvider)
+      .getSavingGoals(includeInactive: true);
+  return <int, SavingGoal>{for (final g in list) g.id: g};
 });
 
 final dashboardSummaryProvider = FutureProvider<DashboardSummary>((ref) async {
@@ -691,29 +942,59 @@ final budgetSummaryProvider = FutureProvider<BudgetPeriodSummary>((ref) async {
 final allIncomeTransactionsProvider =
     FutureProvider<List<TransactionViewItem>>((ref) async {
   ref.watch(dataRevisionProvider);
-  return ref
-      .watch(financeRepositoryProvider)
-      .getTransactionViewItems(type: 'income');
+  final maps = await Future.wait<dynamic>([
+    ref.watch(_sharedAllCategoriesMapProvider.future),
+    ref.watch(_sharedAllMethodsMapProvider.future),
+    ref.watch(_sharedAllGoalsMapProvider.future),
+  ]);
+  return ref.watch(financeRepositoryProvider).getTransactionViewItems(
+        type: 'income',
+        preloadedCategories: maps[0] as Map<int, Category>,
+        preloadedMethods: maps[1] as Map<int, PaymentMethod>,
+        preloadedGoals: maps[2] as Map<int, SavingGoal>,
+      );
 });
 
 final allExpenseTransactionsProvider =
     FutureProvider<List<TransactionViewItem>>((ref) async {
   ref.watch(dataRevisionProvider);
-  return ref
-      .watch(financeRepositoryProvider)
-      .getTransactionViewItems(type: 'expense');
+  final maps = await Future.wait<dynamic>([
+    ref.watch(_sharedAllCategoriesMapProvider.future),
+    ref.watch(_sharedAllMethodsMapProvider.future),
+    ref.watch(_sharedAllGoalsMapProvider.future),
+  ]);
+  return ref.watch(financeRepositoryProvider).getTransactionViewItems(
+        type: 'expense',
+        preloadedCategories: maps[0] as Map<int, Category>,
+        preloadedMethods: maps[1] as Map<int, PaymentMethod>,
+        preloadedGoals: maps[2] as Map<int, SavingGoal>,
+      );
 });
 
 final allSavingEntriesProvider =
     FutureProvider<List<SavingEntryViewItem>>((ref) async {
   ref.watch(dataRevisionProvider);
-  return ref.watch(financeRepositoryProvider).getSavingEntryViewItems();
+  final maps = await Future.wait<dynamic>([
+    ref.watch(_sharedAllGoalsMapProvider.future),
+    ref.watch(_sharedAllMethodsMapProvider.future),
+  ]);
+  return ref.watch(financeRepositoryProvider).getSavingEntryViewItems(
+        preloadedGoals: maps[0] as Map<int, SavingGoal>,
+        preloadedMethods: maps[1] as Map<int, PaymentMethod>,
+      );
 });
 
 final allWalletTransfersProvider =
     FutureProvider<List<WalletTransferViewItem>>((ref) async {
   ref.watch(dataRevisionProvider);
-  return ref.watch(financeRepositoryProvider).getWalletTransferViewItems();
+  final maps = await Future.wait<dynamic>([
+    ref.watch(_sharedAllMethodsMapProvider.future),
+    ref.watch(_sharedAllCategoriesMapProvider.future),
+  ]);
+  return ref.watch(financeRepositoryProvider).getWalletTransferViewItems(
+        preloadedMethods: maps[0] as Map<int, PaymentMethod>,
+        preloadedCategories: maps[1] as Map<int, Category>,
+      );
 });
 
 final updateCheckProvider = FutureProvider<AppUpdateInfo?>((ref) async {

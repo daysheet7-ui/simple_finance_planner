@@ -183,7 +183,9 @@ Future<void> showWalletTransferDetailSheet(
 ) async {
   final tr = item.transfer;
   final s = ref.read(appStringsProvider);
-  const accentColor = Color(0xFF0284C7);
+  final isIncomeTransfer = item.countsAsIncome;
+  final accentColor =
+      isIncomeTransfer ? AppColors.income : const Color(0xFF0284C7);
   final parsedDate = DateTime.tryParse(tr.date);
   final formattedDate =
       parsedDate != null ? Formatters.dateFull(parsedDate) : tr.date;
@@ -194,6 +196,13 @@ Future<void> showWalletTransferDetailSheet(
       label: s.tr('Catatan', 'Notes'),
       value: tr.description,
     ),
+    if (isIncomeTransfer)
+      _DetailInfoRowData(
+        icon: Icons.category_rounded,
+        label: s.tr('Kategori Pemasukan', 'Income Category'),
+        value: item.incomeCategory!.name,
+        valueColor: AppColors.income,
+      ),
     _DetailInfoRowData(
       icon: Icons.calendar_today_rounded,
       label: s.tr('Tanggal', 'Date'),
@@ -213,10 +222,15 @@ Future<void> showWalletTransferDetailSheet(
     _DetailInfoRowData(
       icon: Icons.info_outline_rounded,
       label: s.tr('Pengaruh Laporan', 'Report Impact'),
-      value: s.tr(
-        'Hanya memindahkan saldo antar dompet (tidak masuk Pengeluaran maupun Pemasukan).',
-        'Only moves balance between wallets (not counted as Expense or Income).',
-      ),
+      value: isIncomeTransfer
+          ? s.tr(
+              'Memindahkan saldo dari ${item.fromMethod.name} ke ${item.toMethod.name} & tampil di filter Pemasukan (${item.incomeCategory!.name}). Tidak menambah angka total Pemasukan/Pengeluaran.',
+              'Moves balance from ${item.fromMethod.name} to ${item.toMethod.name} & shown in Income filter (${item.incomeCategory!.name}). Does not inflate total Income/Expense.',
+            )
+          : s.tr(
+              'Hanya memindahkan saldo antar dompet (tidak masuk Pengeluaran maupun Pemasukan).',
+              'Only moves balance between wallets (not counted as Expense or Income).',
+            ),
     ),
   ];
 
@@ -224,7 +238,9 @@ Future<void> showWalletTransferDetailSheet(
     context: context,
     ref: ref,
     title: s.tr('Detail Pindah Saldo', 'Transfer Detail'),
-    typeBadge: s.tr('PINDAH SALDO', 'WALLET TRANSFER'),
+    typeBadge: isIncomeTransfer
+        ? s.tr('PINDAH SALDO • PEMASUKAN', 'TRANSFER • INCOME')
+        : s.tr('PINDAH SALDO', 'WALLET TRANSFER'),
     typeBadgeColor: accentColor,
     amountText: Formatters.rupiah(tr.amount),
     amountColor: accentColor,
@@ -235,7 +251,7 @@ Future<void> showWalletTransferDetailSheet(
         color: accentColor.withValues(alpha: 0.15),
         shape: BoxShape.circle,
       ),
-      child: const Icon(
+      child: Icon(
         Icons.swap_horiz_rounded,
         color: accentColor,
         size: 24,

@@ -1,12 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5059,
-  "latest_sub_version": "0030",
+  "latest_build_number": 5060,
+  "latest_sub_version": "0031",
   "release_date": "2027-01-01",
   "force_update": false,
   "changelog": [
-    "Label pilihan dompet kini lebih jelas & kontekstual: Tujuan Dompet pada Catat Pemasukan dan Sumber Dompet pada Catat Pengeluaran (termasuk di Detail Transaksi & mode EN)",
-    "Tampilan nominal saldo kini langsung tampil instan tanpa efek angka bergulir agar lebih cepat terbaca"
+    "Kelola Dompet Keuangan kini mendukung geser urutan kartu naik/turun langsung pada kartu & fitur penanda Dompet Default Input otomatis di semua form",
+    "Mekanik Pindah Saldo kini punya opsi Hanya Pindah vs Catat Pemasukan agar transfer berkategori tampil di filter Pemasukan tanpa menggandakan total Income/saldo",
+    "Format tampilan tanggal diseragamkan ke dd/MM/yyyy & optimasi performa query SQLite serta drag kartu 120fps"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

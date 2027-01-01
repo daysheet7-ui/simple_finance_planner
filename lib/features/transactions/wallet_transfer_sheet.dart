@@ -6,7 +6,9 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/fimo_app_tour.dart';
 import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/keyboard_inset_padding.dart';
+import '../../core/widgets/sliding_pill_control.dart';
 import '../../core/widgets/unsaved_changes_guard.dart';
+import '../../data/database/app_database.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/repositories/finance_repository.dart';
 import '../../providers/app_providers.dart';
@@ -39,6 +41,8 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
   late DateTime _selectedDate;
   int? _fromMethodId;
   int? _toMethodId;
+  bool _recordAsIncome = false;
+  int? _incomeCategoryId;
   bool _submitting = false;
 
   late final String _initialDateIso;
@@ -46,6 +50,8 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
   late final String _initialDesc;
   int? _initialFromId;
   int? _initialToId;
+  late final bool _initialRecordAsIncome;
+  int? _initialIncomeCategoryId;
 
   @override
   void initState() {
@@ -57,6 +63,8 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
       _descCtrl.text = existing.transfer.description;
       _fromMethodId = existing.transfer.fromPaymentMethodId;
       _toMethodId = existing.transfer.toPaymentMethodId;
+      _recordAsIncome = existing.transfer.incomeCategoryId != null;
+      _incomeCategoryId = existing.transfer.incomeCategoryId;
     } else {
       _selectedDate = widget.initialDate ?? DateTime.now();
       _fromMethodId = widget.initialFromMethodId;
@@ -66,6 +74,8 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
     _initialDesc = _descCtrl.text;
     _initialFromId = _fromMethodId;
     _initialToId = _toMethodId;
+    _initialRecordAsIncome = _recordAsIncome;
+    _initialIncomeCategoryId = _incomeCategoryId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref
@@ -94,21 +104,38 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
         _descCtrl.text.trim() != _initialDesc.trim() ||
         Formatters.isoDate(_selectedDate) != _initialDateIso ||
         _fromMethodId != _initialFromId ||
-        _toMethodId != _initialToId;
+        _toMethodId != _initialToId ||
+        _recordAsIncome != _initialRecordAsIncome ||
+        (_recordAsIncome && _incomeCategoryId != _initialIncomeCategoryId);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final s = ref.watch(appStringsProvider);
-    final balancesAsync = ref.watch(paymentMethodBalancesProvider);
+    final balancesAsync = ref.watch(orderedPaymentMethodBalancesAsyncProvider);
+    final incomeCatsAsync = ref.watch(incomeCategoriesProvider);
+    final explicitDefaultWalletId = ref.watch(defaultWalletIdProvider);
     final balances =
         balancesAsync.valueOrNull ?? const <PaymentMethodBalanceSummary>[];
+    final incomeCats = incomeCatsAsync.valueOrNull ?? const <Category>[];
+    final effectiveDefaultWalletId = resolveDefaultWalletId(
+      balances.map((b) => b.paymentMethod.id).toList(growable: false),
+      explicitDefaultWalletId,
+    );
+
+    if (_recordAsIncome && incomeCats.isNotEmpty) {
+      if (_incomeCategoryId == null ||
+          !incomeCats.any((c) => c.id == _incomeCategoryId)) {
+        _incomeCategoryId = incomeCats.first.id;
+      }
+    }
 
     if (balances.isNotEmpty) {
       if (_fromMethodId == null ||
           !balances.any((b) => b.paymentMethod.id == _fromMethodId)) {
-        _fromMethodId = balances.first.paymentMethod.id;
+        _fromMethodId =
+            effectiveDefaultWalletId ?? balances.first.paymentMethod.id;
       }
       if (balances.length >= 2 &&
           (_toMethodId == null ||
@@ -171,7 +198,36 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                 ),
                 const SizedBox(height: 10),
 
-                // Penjelasan tegas bahwa pindah saldo TIDAK dihitung sebagai pengeluaran/pemasukan
+                // Pilihan mekanik: Hanya Pindah Saldo vs Pindah + Catat sbg Pemasukan
+                SlidingPillControl<bool>(
+                  key: const Key('transfer_mode_pill'),
+                  selectedValue: _recordAsIncome,
+                  options: [
+                    SlidingPillOption<bool>(
+                      value: false,
+                      label: s.tr('Hanya Pindah', 'Transfer Only'),
+                      icon: Icons.swap_horiz_rounded,
+                    ),
+                    SlidingPillOption<bool>(
+                      value: true,
+                      label: s.tr('Catat Pemasukan', 'As Income'),
+                      icon: Icons.arrow_downward_rounded,
+                    ),
+                  ],
+                  onChanged: (asIncome) {
+                    setState(() {
+                      _recordAsIncome = asIncome;
+                      if (_recordAsIncome &&
+                          _incomeCategoryId == null &&
+                          incomeCats.isNotEmpty) {
+                        _incomeCategoryId = incomeCats.first.id;
+                      }
+                    });
+                  },
+                ),
+                const SizedBox(height: 10),
+
+                // Penjelasan mode aktif (Hanya Pindah vs Catat sbg Pemasukan)
                 Container(
                   key: FimoTourKeys.transferInfoBox,
                   padding: const EdgeInsets.symmetric(
@@ -179,27 +235,42 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0284C7).withValues(alpha: 0.10),
+                    color: (_recordAsIncome
+                            ? AppColors.income
+                            : const Color(0xFF0284C7))
+                        .withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: const Color(0xFF0284C7).withValues(alpha: 0.28),
+                      color: (_recordAsIncome
+                              ? AppColors.income
+                              : const Color(0xFF0284C7))
+                          .withValues(alpha: 0.28),
                     ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
-                        Icons.info_outline_rounded,
+                      Icon(
+                        _recordAsIncome
+                            ? Icons.check_circle_outline_rounded
+                            : Icons.info_outline_rounded,
                         size: 16,
-                        color: Color(0xFF0284C7),
+                        color: _recordAsIncome
+                            ? AppColors.income
+                            : const Color(0xFF0284C7),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          s.tr(
-                            'Memindahkan dana antar dompet secara langsung. Tidak dihitung sebagai Pengeluaran maupun Pemasukan.',
-                            'Moves funds directly between wallets. Not counted as Expense or Income.',
-                          ),
+                          _recordAsIncome
+                              ? s.tr(
+                                  'Memindahkan saldo antar dompet & menampilkannya di filter Pemasukan sesuai kategori terpilih (tidak menambah angka total Pemasukan/Pengeluaran).',
+                                  'Moves balance between wallets & shows it under the Income filter with the selected category (does not inflate total Income/Expense).',
+                                )
+                              : s.tr(
+                                  'Memindahkan dana antar dompet secara langsung. Tidak dihitung sebagai Pengeluaran maupun Pemasukan.',
+                                  'Moves funds directly between wallets. Not counted as Expense or Income.',
+                                ),
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -244,6 +315,46 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                     ),
                   )
                 else ...[
+                  // Kategori Pemasukan (tampil saat opsi "Catat Pemasukan" aktif)
+                  if (_recordAsIncome) ...[
+                    FimoDropdownField<int>(
+                      key: ValueKey('transfer_inc_cat_$_incomeCategoryId'),
+                      initialValue: incomeCats
+                              .any((c) => c.id == _incomeCategoryId)
+                          ? _incomeCategoryId
+                          : null,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: s.tr(
+                          'Kategori Pemasukan',
+                          'Income Category',
+                        ),
+                        prefixIcon: const Icon(Icons.category_rounded),
+                      ),
+                      items: incomeCats
+                          .map(
+                            (c) => DropdownMenuItem<int>(
+                              value: c.id,
+                              child: Text(
+                                c.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) =>
+                          setState(() => _incomeCategoryId = val),
+                      validator: (val) => _recordAsIncome && val == null
+                          ? s.tr(
+                              'Pilih kategori pemasukan terlebih dahulu',
+                              'Please select an income category',
+                            )
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
                   // Dompet Asal
                   FimoDropdownField<int>(
                     key: ValueKey('transfer_from_$_fromMethodId'),
@@ -253,17 +364,18 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                       labelText: s.tr('Dari Dompet (Asal)', 'From Wallet'),
                       prefixIcon: const Icon(Icons.call_made_rounded),
                     ),
-                    items: balances
-                        .map(
-                          (b) => DropdownMenuItem<int>(
-                            value: b.paymentMethod.id,
-                            child: Text(
-                              '${b.paymentMethod.name} (${s.tr('Bebas', 'Free')}: ${Formatters.rupiah(b.freeBalance)})',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
+                    items: balances.map((b) {
+                      final isDef =
+                          b.paymentMethod.id == effectiveDefaultWalletId;
+                      final defaultTag = isDef ? 'Default • ' : '';
+                      return DropdownMenuItem<int>(
+                        value: b.paymentMethod.id,
+                        child: Text(
+                          '${b.paymentMethod.name} ($defaultTag${s.tr('Bebas', 'Free')}: ${Formatters.rupiah(b.freeBalance)})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }).toList(),
                     onChanged: (val) {
                       if (val == null) return;
                       setState(() {
@@ -307,17 +419,18 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                       labelText: s.tr('Ke Dompet (Tujuan)', 'To Wallet'),
                       prefixIcon: const Icon(Icons.call_received_rounded),
                     ),
-                    items: balances
-                        .map(
-                          (b) => DropdownMenuItem<int>(
-                            value: b.paymentMethod.id,
-                            child: Text(
-                              '${b.paymentMethod.name} (${s.tr('Saldo', 'Balance')}: ${Formatters.rupiah(b.realBalance)})',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
+                    items: balances.map((b) {
+                      final isDef =
+                          b.paymentMethod.id == effectiveDefaultWalletId;
+                      final defaultTag = isDef ? 'Default • ' : '';
+                      return DropdownMenuItem<int>(
+                        value: b.paymentMethod.id,
+                        child: Text(
+                          '${b.paymentMethod.name} ($defaultTag${s.tr('Saldo', 'Balance')}: ${Formatters.rupiah(b.realBalance)})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }).toList(),
                     onChanged: (val) {
                       if (val == null) return;
                       setState(() {
@@ -523,7 +636,12 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                           label: Text(
                             isEdit
                                 ? s.tr('Simpan Perubahan', 'Save Changes')
-                                : s.tr('Pindahkan Saldo', 'Transfer Now'),
+                                : (_recordAsIncome
+                                    ? s.tr(
+                                        'Pindah & Catat Pemasukan',
+                                        'Transfer & Record Income',
+                                      )
+                                    : s.tr('Pindahkan Saldo', 'Transfer Now')),
                           ),
                         ),
                       ),
@@ -595,6 +713,8 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
     try {
       final repo = ref.read(financeRepositoryProvider);
       final amount = Formatters.parseRupiah(_amountCtrl.text);
+      final selectedIncomeCategoryId =
+          _recordAsIncome ? _incomeCategoryId : null;
       if (widget.existingItem != null) {
         await repo.updateWalletTransfer(
           id: widget.existingItem!.transfer.id,
@@ -603,6 +723,7 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
           toPaymentMethodId: _toMethodId!,
           amount: amount,
           description: _descCtrl.text,
+          incomeCategoryId: selectedIncomeCategoryId,
         );
       } else {
         await repo.addWalletTransfer(
@@ -611,6 +732,7 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
           toPaymentMethodId: _toMethodId!,
           amount: amount,
           description: _descCtrl.text,
+          incomeCategoryId: selectedIncomeCategoryId,
         );
       }
       notifyDataChanged(
@@ -620,10 +742,15 @@ class _WalletTransferSheetState extends ConsumerState<WalletTransferSheet> {
                 'Perubahan pindah saldo berhasil disimpan',
                 'Transfer changes saved',
               )
-            : s.tr(
-                'Pindah saldo ${Formatters.rupiah(amount)} berhasil dicatat',
-                'Transferred ${Formatters.rupiah(amount)} successfully',
-              ),
+            : (_recordAsIncome
+                ? s.tr(
+                    'Pindah saldo ${Formatters.rupiah(amount)} & tercatat sebagai Pemasukan',
+                    'Transferred ${Formatters.rupiah(amount)} & recorded as Income',
+                  )
+                : s.tr(
+                    'Pindah saldo ${Formatters.rupiah(amount)} berhasil dicatat',
+                    'Transferred ${Formatters.rupiah(amount)} successfully',
+                  )),
       );
       if (mounted) Navigator.pop(context);
     } on FinanceValidationException catch (e) {
