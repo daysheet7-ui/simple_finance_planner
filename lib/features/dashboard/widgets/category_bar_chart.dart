@@ -248,8 +248,8 @@ class CategoryRankingBarChart extends StatelessWidget {
                           color: catColor.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: Icon(
-                          IconCatalog.fromName(item.category.iconName),
+                        child: IconCatalog.buildIcon(
+                          item.category.iconName,
                           size: 16,
                           color: catColor,
                         ),

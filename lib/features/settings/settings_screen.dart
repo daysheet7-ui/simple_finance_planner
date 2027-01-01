@@ -25,6 +25,7 @@ import '../../core/widgets/fimo_logo_loader.dart';
 import '../../core/widgets/keyboard_inset_padding.dart';
 import '../../core/widgets/payment_bank_card.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
+import '../../core/widgets/rooster_bank_icon.dart';
 import '../../core/widgets/saved_file_sheet.dart';
 import '../../core/widgets/sliding_pill_control.dart';
 import '../../core/widgets/unsaved_changes_guard.dart';
@@ -4126,8 +4127,7 @@ class _PaymentMethodsManagerPage extends ConsumerWidget {
                                                   autoCarriedBalance = false;
                                                 });
                                               },
-                                              icon: const Icon(
-                                                Icons.savings_outlined,
+                                              icon: const RoosterBankIcon(
                                                 size: 15,
                                               ),
                                               label: Text(
@@ -4812,8 +4812,8 @@ class _CategoriesManagerPageState extends ConsumerState<_CategoriesManagerPage>
               child: ListTile(
                 leading: CircleAvatar(
                   backgroundColor: Color(cat.colorHex).withValues(alpha: 0.16),
-                  child: Icon(
-                    IconCatalog.fromName(cat.iconName),
+                  child: IconCatalog.buildIcon(
+                    cat.iconName,
                     color: Color(cat.colorHex),
                   ),
                 ),

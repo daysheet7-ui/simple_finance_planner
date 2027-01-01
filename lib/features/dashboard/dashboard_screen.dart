@@ -2088,8 +2088,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               color: Color(item.colorHex).withValues(alpha: 0.14),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              IconCatalog.fromName(item.iconName),
+            child: IconCatalog.buildIcon(
+              item.iconName,
               size: 20,
               color: Color(item.colorHex),
             ),

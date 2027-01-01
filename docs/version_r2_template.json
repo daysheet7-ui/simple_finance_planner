@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5061,
-  "latest_sub_version": "0032",
-  "release_date": "2027-01-01",
+  "latest_build_number": 5062,
+  "latest_sub_version": "0033",
+  "release_date": "2027-01-02",
   "force_update": false,
   "changelog": [
-    "Jenis Pemasukan simetris baru: Penghasilan (hasil kerja/usaha) vs Pendapatan (insidental/penampungan) lengkap dengan dukungan Pindah Saldo Catat Penghasilan anti dobel saldo",
-    "Kartu Smart Stack bergaya iPhone di dalam 1 frame rapi pada halaman Aktivitas (Pengeluaran/Kebutuhan/Keinginan & Penghasilan/Pendapatan/Semua Masuk)",
-    "Filter chip Tabungan, Total Terpilih di mode Pilih, tombol tambah kontekstual, popover Edit & Hapus modern, serta optimasi performa 120Hz"
+    "Seluruh ikon tabungan kini seragam menggunakan vektor Celengan Ayam teroptimasi (0 ikon celengan babi) & ikon Keinginan diperbarui ke ikon tas belanja yang bersih (0 ikon bintang AI)",
+    "Optimasi render vektor Celengan Ayam dengan caching Path statis tanpa alokasi ulang saat scroll 120Hz",
+    "Melanjutkan pembaruan Penghasilan vs Pendapatan, iPhone Smart Stack di dalam frame, & popover aksi modern"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Ikon vektor ringan "Celengan Ayam" (pengganti ikon celengan babi bawaan Material).
-/// Digambar langsung lewat Canvas (0 asset bitmap, 0 lag, tajam di semua ukuran DPI).
+/// Memakai 1 `Path` unit yang di-cache statis (0 alokasi `Path` per frame, tajam di semua DPI).
 class RoosterBankIcon extends StatelessWidget {
   const RoosterBankIcon({
     super.key,
@@ -14,8 +14,9 @@ class RoosterBankIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedColor =
-        color ?? IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface;
+    final resolvedColor = color ??
+        IconTheme.of(context).color ??
+        Theme.of(context).colorScheme.onSurface;
     return SizedBox(
       width: size,
       height: size,
@@ -31,6 +32,41 @@ class _RoosterBankPainter extends CustomPainter {
 
   final Color color;
 
+  /// Siluet celengan ayam (jengger + badan + paruh) dalam koordinat ternormalisasi [0..1]
+  /// yang dihitung hanya 1x seumur hidup aplikasi (0 alokasi Path saat scroll 120Hz).
+  static final Path _unitSilhouette = _buildUnitSilhouette();
+  static final Paint _eyePaint = Paint()
+    ..color = Colors.white.withValues(alpha: 0.95)
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+
+  static Path _buildUnitSilhouette() {
+    final p = Path()
+      // 1. Jengger ayam (comb) di atas kepala
+      ..moveTo(0.56, 0.25)
+      ..quadraticBezierTo(0.55, 0.10, 0.64, 0.14)
+      ..quadraticBezierTo(0.70, 0.08, 0.75, 0.16)
+      ..quadraticBezierTo(0.82, 0.14, 0.80, 0.26)
+      ..close()
+      // 2. Badan celengan ayam gendut + kepala + ekor naik
+      ..moveTo(0.14, 0.36)
+      ..quadraticBezierTo(0.24, 0.36, 0.31, 0.44)
+      ..quadraticBezierTo(0.45, 0.40, 0.54, 0.31)
+      ..quadraticBezierTo(0.62, 0.20, 0.74, 0.24)
+      ..quadraticBezierTo(0.84, 0.28, 0.82, 0.40)
+      ..quadraticBezierTo(0.80, 0.56, 0.73, 0.67)
+      ..quadraticBezierTo(0.54, 0.82, 0.28, 0.75)
+      ..quadraticBezierTo(0.14, 0.69, 0.10, 0.50)
+      ..quadraticBezierTo(0.08, 0.40, 0.14, 0.36)
+      ..close()
+      // 3. Paruh ayam di sisi kanan kepala
+      ..moveTo(0.80, 0.31)
+      ..lineTo(0.93, 0.35)
+      ..lineTo(0.80, 0.40)
+      ..close();
+    return p;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
@@ -41,6 +77,11 @@ class _RoosterBankPainter extends CustomPainter {
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
 
+    canvas.save();
+    canvas.scale(w, h);
+    canvas.drawPath(_unitSilhouette, fillPaint);
+    canvas.restore();
+
     final strokePaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
@@ -48,44 +89,6 @@ class _RoosterBankPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..isAntiAlias = true;
-
-    // 1. Jengger ayam (comb) di atas kepala (kanan atas)
-    final comb = Path()
-      ..moveTo(w * 0.56, h * 0.25)
-      ..quadraticBezierTo(w * 0.55, h * 0.10, w * 0.64, h * 0.14)
-      ..quadraticBezierTo(w * 0.70, h * 0.08, w * 0.75, h * 0.16)
-      ..quadraticBezierTo(w * 0.82, h * 0.14, w * 0.80, h * 0.26)
-      ..close();
-    canvas.drawPath(comb, fillPaint);
-
-    // 2. Badan celengan ayam gendut + kepala + ekor naik (kiri)
-    final body = Path()
-      // Mulai dari ekor kiri atas
-      ..moveTo(w * 0.14, h * 0.36)
-      // Lengkungan ekor ke punggung
-      ..quadraticBezierTo(w * 0.24, h * 0.36, w * 0.31, h * 0.44)
-      // Punggung ke leher
-      ..quadraticBezierTo(w * 0.45, h * 0.40, w * 0.54, h * 0.31)
-      // Kepala bulat (kanan atas)
-      ..quadraticBezierTo(w * 0.62, h * 0.20, w * 0.74, h * 0.24)
-      ..quadraticBezierTo(w * 0.84, h * 0.28, w * 0.82, h * 0.40)
-      // Dada bulat
-      ..quadraticBezierTo(w * 0.80, h * 0.56, w * 0.73, h * 0.67)
-      // Perut celengan penuh
-      ..quadraticBezierTo(w * 0.54, h * 0.82, w * 0.28, h * 0.75)
-      // Ekor bawah ke atas
-      ..quadraticBezierTo(w * 0.14, h * 0.69, w * 0.10, h * 0.50)
-      ..quadraticBezierTo(w * 0.08, h * 0.40, w * 0.14, h * 0.36)
-      ..close();
-    canvas.drawPath(body, fillPaint);
-
-    // 3. Paruh ayam di sisi kanan kepala
-    final beak = Path()
-      ..moveTo(w * 0.80, h * 0.31)
-      ..lineTo(w * 0.93, h * 0.35)
-      ..lineTo(w * 0.80, h * 0.40)
-      ..close();
-    canvas.drawPath(beak, fillPaint);
 
     // 4. Dua kaki celengan di bawah
     canvas.drawLine(
@@ -109,24 +112,22 @@ class _RoosterBankPainter extends CustomPainter {
       strokePaint,
     );
 
-    // 5. Celah koin celengan (coin slot) & titik mata kontras
+    // 5. Celah koin celengan & titik mata kontras
     final cutPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.90)
       ..style = PaintingStyle.stroke
       ..strokeWidth = (w * 0.075).clamp(1.1, 2.4)
       ..strokeCap = StrokeCap.round
       ..isAntiAlias = true;
-    // Celah koin di punggung
     canvas.drawLine(
       Offset(w * 0.37, h * 0.50),
       Offset(w * 0.52, h * 0.49),
       cutPaint,
     );
-    // Mata kecil
     canvas.drawCircle(
       Offset(w * 0.72, h * 0.33),
       (w * 0.048).clamp(0.8, 2.2),
-      Paint()..color = Colors.white.withValues(alpha: 0.95),
+      _eyePaint,
     );
   }
 

@@ -1282,7 +1282,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
             ? s.tr('$wantsPct% dari keluar', '$wantsPct% of spent')
             : s.tr('Fleksibel', 'Flexible wants'),
         amount: wants,
-        icon: Icons.auto_awesome_outlined,
+        icon: Icons.local_mall_outlined,
         accent: AppColors.wants,
         cardBg: isDark ? const Color(0xFF2D2112) : const Color(0xFFFFF4E5),
         cardBorder: isDark
@@ -1857,12 +1857,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
           'needs records',
         ),
       _TxKindFilter.wants => (
-          Icons.auto_awesome_outlined,
+          Icons.local_mall_outlined,
           'catatan keinginan',
           'wants records',
         ),
       _TxKindFilter.saving => (
-          Icons.savings_outlined,
+          Icons.account_balance_wallet_outlined,
           'catatan tabungan',
           'savings records',
         ),
@@ -1900,7 +1900,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
               ref,
               initialDate: activeDateForAdd,
             ),
-            icon: const Icon(Icons.savings_rounded, size: 16),
+            icon: const RoosterBankIcon(size: 16, color: Colors.white),
             label: Text(s.tr('Setor Tabungan', 'Add Saving')),
           ),
         ],
@@ -1993,11 +1993,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
         child: Column(
           children: [
-            Icon(
-              emptyIcon,
-              size: 40,
-              color: theme.colorScheme.outline,
-            ),
+            if (_kindFilter == _TxKindFilter.saving)
+              RoosterBankIcon(
+                size: 42,
+                color: theme.colorScheme.outline,
+              )
+            else
+              Icon(
+                emptyIcon,
+                size: 40,
+                color: theme.colorScheme.outline,
+              ),
             const SizedBox(height: 8),
             Text(
               emptyMessage,
@@ -2529,8 +2535,8 @@ class _ActivityTxTile extends StatelessWidget {
                   color: catColor.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(
-                  IconCatalog.fromName(item.category.iconName),
+                child: IconCatalog.buildIcon(
+                  item.category.iconName,
                   color: catColor,
                   size: 21,
                 ),
@@ -3252,6 +3258,7 @@ class _TxMiniSpeedDialFabState extends ConsumerState<_TxMiniSpeedDialFab> {
   Widget _pill({
     required String label,
     required IconData icon,
+    Widget? iconWidget,
     required Color color,
     required VoidCallback onTap,
   }) {
@@ -3271,7 +3278,7 @@ class _TxMiniSpeedDialFabState extends ConsumerState<_TxMiniSpeedDialFab> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: Colors.white, size: 18),
+              iconWidget ?? Icon(icon, color: Colors.white, size: 18),
               const SizedBox(width: 8),
               Text(
                 label,
@@ -3354,7 +3361,11 @@ class _TxMiniSpeedDialFabState extends ConsumerState<_TxMiniSpeedDialFab> {
                     children: [
                       _pill(
                         label: '${s.tr('Tabungan', 'Saving')}$suffix',
-                        icon: Icons.savings_rounded,
+                        icon: Icons.account_balance_wallet_rounded,
+                        iconWidget: const RoosterBankIcon(
+                          color: Colors.white,
+                          size: 18,
+                        ),
                         color: AppColors.saving,
                         onTap: widget.onAddSaving,
                       ),

@@ -100,6 +100,9 @@ Future<void> showTransactionDetailSheet(
     ),
     _DetailInfoRowData(
       icon: IconCatalog.fromName(cat.iconName),
+      iconWidget: cat.iconName == 'savings'
+          ? const RoosterBankIcon(size: 18)
+          : null,
       label: s.tr('Kategori', 'Category'),
       value: cat.name,
       trailingBadge: isIncome
@@ -140,7 +143,8 @@ Future<void> showTransactionDetailSheet(
       ),
     if (item.savingGoal != null)
       _DetailInfoRowData(
-        icon: Icons.savings_rounded,
+        icon: Icons.account_balance_wallet_rounded,
+        iconWidget: RoosterBankIcon(size: 18, color: AppColors.saving),
         label: s.tr('Sumber Saldo Tabungan', 'Saving Source'),
         value: item.savingGoal!.name,
         valueColor: AppColors.saving,
@@ -162,8 +166,8 @@ Future<void> showTransactionDetailSheet(
         color: catColor.withValues(alpha: 0.15),
         shape: BoxShape.circle,
       ),
-      child: Icon(
-        IconCatalog.fromName(cat.iconName),
+      child: IconCatalog.buildIcon(
+        cat.iconName,
         color: catColor,
         size: 24,
       ),
@@ -472,6 +476,7 @@ Future<void> showSavingDetailSheet(
 class _DetailInfoRowData {
   const _DetailInfoRowData({
     required this.icon,
+    this.iconWidget,
     required this.label,
     required this.value,
     this.valueColor,
@@ -480,6 +485,7 @@ class _DetailInfoRowData {
   });
 
   final IconData icon;
+  final Widget? iconWidget;
   final String label;
   final String value;
   final Color? valueColor;
@@ -643,11 +649,13 @@ Future<void> _showDetailModal({
                             children: [
                               Padding(
                                 padding: const EdgeInsets.only(top: 1),
-                                child: Icon(
-                                  r.icon,
-                                  size: 18,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                                child: r.iconWidget ??
+                                    Icon(
+                                      r.icon,
+                                      size: 18,
+                                      color:
+                                          theme.colorScheme.onSurfaceVariant,
+                                    ),
                               ),
                               const SizedBox(width: 11),
                               Expanded(
