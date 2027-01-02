@@ -116,31 +116,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
     _filterNeedle = needle;
 
     final visibleTx = <TransactionViewItem>[];
-    var periodIncome = 0;
-    var periodOtherIncome = 0;
-    var periodRawCashIn = 0;
-    var periodExpense = 0;
-    var periodNeeds = 0;
-    var periodWants = 0;
 
     for (final item in monthTx) {
       final tx = item.transaction;
       if (selectedIso != null && tx.date != selectedIso) continue;
-      if (tx.type == 'income') {
-        periodRawCashIn += tx.amount;
-        if (tx.countAsIncome) {
-          periodIncome += tx.amount;
-        } else {
-          periodOtherIncome += tx.amount;
-        }
-      } else {
-        periodExpense += tx.amount;
-        if (item.category.expenseSubType == 'needs') {
-          periodNeeds += tx.amount;
-        } else if (item.category.expenseSubType == 'wants') {
-          periodWants += tx.amount;
-        }
-      }
 
       final matchesKind = switch (kindFilter) {
         _TxKindFilter.all => true,
@@ -168,9 +147,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
     for (final s in monthSavings) {
       final entry = s.entry;
       if (selectedIso != null && entry.date != selectedIso) continue;
-      if (entry.entryType == 'withdraw' && entry.deductsRealBalance) {
-        periodExpense += entry.amount;
-      }
       if (!allowSavingKind) continue;
       if (needle.isNotEmpty &&
           !entry.description.toLowerCase().contains(needle) &&
@@ -186,9 +162,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
         kindFilter == _TxKindFilter.earnings;
     for (final tr in monthTransfers) {
       if (selectedIso != null && tr.transfer.date != selectedIso) continue;
-      if (tr.countsAsIncome) {
-        periodIncome += tr.transfer.amount;
-      }
       if (!allowTransferKind) continue;
       if (kindFilter == _TxKindFilter.earnings && !tr.countsAsIncome) {
         continue;
@@ -207,12 +180,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
     _cachedVisibleTx = visibleTx;
     _cachedVisibleSavings = visibleSavings;
     _cachedVisibleTransfers = visibleTransfers;
-    _cachedPeriodIncome = periodIncome;
-    _cachedPeriodOtherIncome = periodOtherIncome;
-    _cachedPeriodRawCashIn = periodRawCashIn;
-    _cachedPeriodExpense = periodExpense;
-    _cachedPeriodNeeds = periodNeeds;
-    _cachedPeriodWants = periodWants;
   }
 
   void _ensureMonthCache({
@@ -266,10 +233,34 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
     final dayHasSaving = <int>{};
     final dayCounts = <int, int>{};
 
+    // Total ringkasan Smart Stack selalu menghitung 1 BULAN PENUH (tetap tampil saat geser tanggal di bulan yang sama)
+    var monthIncome = 0;
+    var monthOtherIncome = 0;
+    var monthRawCashIn = 0;
+    var monthExpense = 0;
+    var monthNeeds = 0;
+    var monthWants = 0;
+
     for (final item in monthTx) {
-      final day = int.tryParse(item.transaction.date.substring(8, 10));
+      final tx = item.transaction;
+      if (tx.type == 'income') {
+        monthRawCashIn += tx.amount;
+        if (tx.countAsIncome) {
+          monthIncome += tx.amount;
+        } else {
+          monthOtherIncome += tx.amount;
+        }
+      } else {
+        monthExpense += tx.amount;
+        if (item.category.expenseSubType == 'needs') {
+          monthNeeds += tx.amount;
+        } else if (item.category.expenseSubType == 'wants') {
+          monthWants += tx.amount;
+        }
+      }
+      final day = int.tryParse(tx.date.substring(8, 10));
       if (day == null) continue;
-      if (item.transaction.type == 'income') {
+      if (tx.type == 'income') {
         dayHasIncome.add(day);
       } else {
         dayHasExpense.add(day);
@@ -277,15 +268,22 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
       dayCounts[day] = (dayCounts[day] ?? 0) + 1;
     }
     for (final s in monthSavings) {
-      final day = int.tryParse(s.entry.date.substring(8, 10));
+      final entry = s.entry;
+      if (entry.entryType == 'withdraw' && entry.deductsRealBalance) {
+        monthExpense += entry.amount;
+      }
+      final day = int.tryParse(entry.date.substring(8, 10));
       if (day == null) continue;
       dayHasSaving.add(day);
-      if (s.entry.entryType == 'withdraw' && s.entry.deductsRealBalance) {
+      if (entry.entryType == 'withdraw' && entry.deductsRealBalance) {
         dayHasExpense.add(day);
       }
       dayCounts[day] = (dayCounts[day] ?? 0) + 1;
     }
     for (final tr in monthTransfers) {
+      if (tr.countsAsIncome) {
+        monthIncome += tr.transfer.amount;
+      }
       final day = int.tryParse(tr.transfer.date.substring(8, 10));
       if (day == null) continue;
       dayHasSaving.add(day);
@@ -302,6 +300,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen>
     _cachedDayHasExpense = dayHasExpense;
     _cachedDayHasSaving = dayHasSaving;
     _cachedDayCounts = dayCounts;
+    _cachedPeriodIncome = monthIncome;
+    _cachedPeriodOtherIncome = monthOtherIncome;
+    _cachedPeriodRawCashIn = monthRawCashIn;
+    _cachedPeriodExpense = monthExpense;
+    _cachedPeriodNeeds = monthNeeds;
+    _cachedPeriodWants = monthWants;
   }
 
   void _exitSelectionMode() {

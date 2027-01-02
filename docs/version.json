@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5062,
-  "latest_sub_version": "0033",
+  "latest_build_number": 5063,
+  "latest_sub_version": "0034",
   "release_date": "2027-01-02",
   "force_update": false,
   "changelog": [
-    "Seluruh ikon tabungan kini seragam menggunakan vektor Celengan Ayam teroptimasi (0 ikon celengan babi) & ikon Keinginan diperbarui ke ikon tas belanja yang bersih (0 ikon bintang AI)",
-    "Optimasi render vektor Celengan Ayam dengan caching Path statis tanpa alokasi ulang saat scroll 120Hz",
-    "Melanjutkan pembaruan Penghasilan vs Pendapatan, iPhone Smart Stack di dalam frame, & popover aksi modern"
+    "Perbaikan kartu ringkasan Smart Stack di Aktivitas agar selalu menampilkan total 1 bulan penuh saat memilih atau berganti tanggal di bulan yang sama (tidak turun ke Rp 0)",
+    "Seluruh ikon tabungan seragam memakai Celengan Ayam teroptimasi & ikon Keinginan bersih tanpa ikon bintang AI",
+    "Jenis Pemasukan simetris Penghasilan vs Pendapatan & kartu Smart Stack rapi di dalam 1 frame"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

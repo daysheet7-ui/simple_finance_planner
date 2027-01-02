@@ -4113,6 +4113,16 @@ void main() {
     await tester.tap(find.byKey(const Key('activity_expense_stack_card')));
     await tester.pumpAndSettle();
 
+    // Geser/tap tanggal lain yang kosong di bulan yang sama -> daftar harian kosong, NAMUN kartu KPI bulanan TETAP Rp 5.571.670 (tidak jadi Rp 0!)
+    final otherDay = now.day == 1 ? 2 : 1;
+    await tester.tap(find.text('$otherDay').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Rp 5.571.670'), findsOneWidget);
+    expect(find.byKey(const Key('activity_empty_state_card')), findsOneWidget);
+    // Kembalikan ke tanggal hari ini untuk lanjut uji filter chip & mode Pilih
+    await tester.tap(find.text('${now.day}').first);
+    await tester.pumpAndSettle();
+
     // Tap filter pill "Pendapatan" -> hanya WD affiliate bertanda PENDAPATAN
     final otherIncomeFilterPill = find.text('Pendapatan').last;
     await tester.ensureVisible(otherIncomeFilterPill);
