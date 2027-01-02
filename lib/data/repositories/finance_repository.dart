@@ -2859,10 +2859,12 @@ class FinanceRepository {
 
     final budgetIds = budgetByMonthKey.values.map((b) => b.id).toList();
 
+    final hasAnyPlannedSaving =
+        budgetByMonthKey.values.any((b) => b.plannedSavingAmount > 0);
     final allAllocs = await (db.select(db.budgetAllocations)
           ..where((t) => t.budgetId.isIn(budgetIds)))
         .get();
-    if (allAllocs.isEmpty) return (0, 0, 0);
+    if (allAllocs.isEmpty && !hasAnyPlannedSaving) return (0, 0, 0);
 
     final allIncFilters = await (db.select(db.budgetIncomeCategories)
           ..where((t) => t.budgetId.isIn(budgetIds)))
@@ -2886,7 +2888,7 @@ class FinanceRepository {
       if (a.allocatedAmount <= 0) continue;
       allocsByBudget.putIfAbsent(a.budgetId, () => []).add(a);
     }
-    if (allocsByBudget.isEmpty) return (0, 0, 0);
+    if (allocsByBudget.isEmpty && !hasAnyPlannedSaving) return (0, 0, 0);
 
     final incFilterByBudget = <int, Set<int>>{};
     for (final f in allIncFilters) {
@@ -2943,8 +2945,8 @@ class FinanceRepository {
       final budget = budgetByMonthKey[key];
       if (budget == null) continue;
 
-      final allocs = allocsByBudget[budget.id];
-      if (allocs == null || allocs.isEmpty) continue;
+      final allocs = allocsByBudget[budget.id] ?? const <BudgetAllocation>[];
+      if (allocs.isEmpty && budget.plannedSavingAmount <= 0) continue;
 
       var monthNeeds = 0;
       var monthWants = 0;
@@ -2963,7 +2965,9 @@ class FinanceRepository {
       plannedNeeds += monthNeeds;
       plannedWants += monthWants;
 
-      if (monthTotalAlloc > 0) {
+      if (budget.plannedSavingAmount > 0) {
+        plannedSavings += budget.plannedSavingAmount;
+      } else if (monthTotalAlloc > 0) {
         final monthIncomes =
             incomesByMonthKey[key] ?? const <(int, int)>[];
         final selectedIds = incFilterByBudget[budget.id] ?? const <int>{};
@@ -3039,11 +3043,20 @@ class FinanceRepository {
                 t.date.isBiggerOrEqualValue(startIso) &
                 t.date.isSmallerOrEqualValue(endIso)))
           .get(),
+      (db.select(db.savingEntries)
+            ..where((t) =>
+                t.entryType.equals('deposit') &
+                t.date.isBiggerOrEqualValue(startIso) &
+                t.date.isSmallerOrEqualValue(endIso)))
+          .get(),
+      getSavingGoals(),
     ]);
     final budget = budgetInitBatch[0] as Budget?;
     final periodTxs = budgetInitBatch[1] as List<Transaction>;
     final allExpenseCats = budgetInitBatch[2] as List<Category>;
     final periodIncomeTransfers = budgetInitBatch[3] as List<WalletTransfer>;
+    final periodSavingDeposits = budgetInitBatch[4] as List<SavingEntry>;
+    final allSavingGoals = budgetInitBatch[5] as List<SavingGoal>;
     final incomeFilterMode = budget?.incomeFilterMode ?? 'all';
 
     final selectedIncomeIds = <int>{};
@@ -3126,6 +3139,34 @@ class FinanceRepository {
       );
     }
 
+    final savingPlannedAmount = budget?.plannedSavingAmount ?? 0;
+    var savingDeposited = 0;
+    final savingByGoal = <int, int>{};
+    final savingCountByGoal = <int, int>{};
+    for (final dep in periodSavingDeposits) {
+      savingDeposited += dep.amount;
+      savingByGoal[dep.savingGoalId] =
+          (savingByGoal[dep.savingGoalId] ?? 0) + dep.amount;
+      savingCountByGoal[dep.savingGoalId] =
+          (savingCountByGoal[dep.savingGoalId] ?? 0) + 1;
+    }
+    final goalMap = {for (final g in allSavingGoals) g.id: g};
+    final savingGoalBreakdowns = savingByGoal.entries
+        .where((e) => goalMap.containsKey(e.key) && e.value > 0)
+        .map(
+          (e) => BudgetSavingGoalBreakdown(
+            goal: goalMap[e.key]!,
+            amount: e.value,
+            depositCount: savingCountByGoal[e.key] ?? 1,
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+
+    // Alokasi Tabungan bersifat murni rencana/niat (sama seperti Kebutuhan & Keinginan):
+    // realisasi setor di Tabungan bebas dan hanya ditampilkan sebagai pembanding info.
+    totalAllocated += savingPlannedAmount;
+
     return BudgetPeriodSummary(
       budgetId: budget?.id,
       periodType: periodType,
@@ -3140,6 +3181,10 @@ class FinanceRepository {
       needsSpent: needsSpent,
       wantsAllocated: wantsAllocated,
       wantsSpent: wantsSpent,
+      savingPlannedAmount: savingPlannedAmount,
+      savingDeposited: savingDeposited,
+      savingDepositCount: periodSavingDeposits.length,
+      savingGoalBreakdowns: savingGoalBreakdowns,
       categoryProgresses: progresses,
     );
   }
@@ -3174,15 +3219,39 @@ class FinanceRepository {
     });
   }
 
+  Future<void> saveBudgetPlannedSaving({
+    required String periodType,
+    required int year,
+    int? month,
+    required int plannedSavingAmount,
+  }) async {
+    final safeAmount = plannedSavingAmount < 0 ? 0 : plannedSavingAmount;
+    await db.transaction(() async {
+      final budgetId =
+          await _ensureBudget(periodType: periodType, year: year, month: month);
+      await (db.update(db.budgets)..where((t) => t.id.equals(budgetId))).write(
+        BudgetsCompanion(plannedSavingAmount: Value(safeAmount)),
+      );
+    });
+  }
+
   Future<void> saveBudgetAllocations({
     required String periodType,
     required int year,
     int? month,
     required Map<int, int> categoryAllocations,
+    int? plannedSavingAmount,
   }) async {
     await db.transaction(() async {
       final budgetId =
           await _ensureBudget(periodType: periodType, year: year, month: month);
+      if (plannedSavingAmount != null) {
+        final safeSaving = plannedSavingAmount < 0 ? 0 : plannedSavingAmount;
+        await (db.update(db.budgets)..where((t) => t.id.equals(budgetId)))
+            .write(
+          BudgetsCompanion(plannedSavingAmount: Value(safeSaving)),
+        );
+      }
       for (final entry in categoryAllocations.entries) {
         final existing = await (db.select(db.budgetAllocations)
               ..where((t) =>

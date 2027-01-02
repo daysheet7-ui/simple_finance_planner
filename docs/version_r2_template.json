@@ -1,13 +1,13 @@
 {
   "latest_version": "1.1.0",
-  "latest_build_number": 5063,
-  "latest_sub_version": "0034",
+  "latest_build_number": 5064,
+  "latest_sub_version": "0035",
   "release_date": "2027-01-02",
   "force_update": false,
   "changelog": [
-    "Perbaikan kartu ringkasan Smart Stack di Aktivitas agar selalu menampilkan total 1 bulan penuh saat memilih atau berganti tanggal di bulan yang sama (tidak turun ke Rp 0)",
-    "Seluruh ikon tabungan seragam memakai Celengan Ayam teroptimasi & ikon Keinginan bersih tanpa ikon bintang AI",
-    "Jenis Pemasukan simetris Penghasilan vs Pendapatan & kartu Smart Stack rapi di dalam 1 frame"
+    "Kartu Tabungan (Rencana vs Realisasi) baru di menu Anggaran: alokasi niat tabungan murni planner seperti Kebutuhan & Keinginan tanpa memotong saldo dompet, sambil otomatis menampilkan realita setoran dari Tabungan",
+    "Total Dialokasikan & Sisa Alokasi di Anggaran kini menghitung 3 pilar penuh (Kebutuhan + Keinginan + Alokasi Tabungan) beserta kolom Rencana Tabungan di Atur Alokasi Anggaran Kategori",
+    "Perbaikan kartu Smart Stack di Aktivitas agar selalu menampilkan total 1 bulan penuh saat berganti tanggal di bulan yang sama"
   ],
   "android_download_url": "https://wms.daysheet.id/fimo-media/releases/simple-financial-planner.apk",
   "android_abi_urls": {

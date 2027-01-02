@@ -451,6 +451,18 @@ class BudgetCategoryProgress {
   bool get isOverBudget => allocatedAmount > 0 && spentAmount > allocatedAmount;
 }
 
+class BudgetSavingGoalBreakdown {
+  const BudgetSavingGoalBreakdown({
+    required this.goal,
+    required this.amount,
+    required this.depositCount,
+  });
+
+  final SavingGoal goal;
+  final int amount;
+  final int depositCount;
+}
+
 class BudgetPeriodSummary {
   const BudgetPeriodSummary({
     required this.budgetId,
@@ -467,6 +479,10 @@ class BudgetPeriodSummary {
     required this.wantsAllocated,
     required this.wantsSpent,
     required this.categoryProgresses,
+    this.savingPlannedAmount = 0,
+    this.savingDeposited = 0,
+    this.savingDepositCount = 0,
+    this.savingGoalBreakdowns = const [],
   });
 
   final int? budgetId;
@@ -477,20 +493,43 @@ class BudgetPeriodSummary {
   final Set<int> selectedIncomeCategoryIds;
   /// Plafon maksimal diambil dari total penghasilan sesuai filter kategori income
   final int maxIncomeCeiling;
+  /// Total alokasi niat gabungan (Kebutuhan + Keinginan + Alokasi Tabungan)
   final int totalAllocated;
   final int totalSpent;
   final int needsAllocated;
   final int needsSpent;
   final int wantsAllocated;
   final int wantsSpent;
+  /// Rencana alokasi tabungan (planner/informasi murni) yang diatur user untuk periode ini
+  final int savingPlannedAmount;
+  /// Realisasi setoran tabungan aktual yang otomatis ditarik dari aktivitas Tabungan pada periode ini
+  final int savingDeposited;
+  final int savingDepositCount;
+  final List<BudgetSavingGoalBreakdown> savingGoalBreakdowns;
   final List<BudgetCategoryProgress> categoryProgresses;
 
+  /// Alokasi niat tabungan murni (sama konsepnya dengan Kebutuhan & Keinginan:
+  /// tidak pernah otomatis diisi oleh realisasi setoran).
+  int get savingAllocated => savingPlannedAmount;
+  bool get hasSavingPlan => savingPlannedAmount > 0;
+  bool get isSavingTargetMet =>
+      savingPlannedAmount > 0 && savingDeposited >= savingPlannedAmount;
+  int get savingRemainingToPlan => savingPlannedAmount > savingDeposited
+      ? (savingPlannedAmount - savingDeposited)
+      : 0;
+  int get savingExceedsPlanAmount => savingDeposited > savingPlannedAmount &&
+          savingPlannedAmount > 0
+      ? (savingDeposited - savingPlannedAmount)
+      : 0;
+
+  /// Total alokasi khusus pengeluaran (Kebutuhan + Keinginan)
+  int get expenseAllocated => needsAllocated + wantsAllocated;
   int get unallocatedIncome => maxIncomeCeiling - totalAllocated;
   bool get isOverIncomeCeiling => totalAllocated > maxIncomeCeiling && maxIncomeCeiling > 0;
-  int get remainingBudget => totalAllocated - totalSpent;
+  int get remainingBudget => expenseAllocated - totalSpent;
   int get totalOverBudgetAmount =>
-      totalSpent > totalAllocated ? (totalSpent - totalAllocated) : 0;
-  bool get isTotalOverBudget => totalAllocated > 0 && totalSpent > totalAllocated;
+      totalSpent > expenseAllocated ? (totalSpent - expenseAllocated) : 0;
+  bool get isTotalOverBudget => expenseAllocated > 0 && totalSpent > expenseAllocated;
   List<BudgetCategoryProgress> get overBudgetCategories =>
       categoryProgresses.where((c) => c.isOverBudget).toList();
   int get totalCategoryOverAmount => overBudgetCategories.fold<int>(

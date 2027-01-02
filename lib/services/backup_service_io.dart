@@ -557,11 +557,22 @@ class BackupService {
           final month = asInt(row, 'month', budgetCols);
           final filterMode =
               (asStr(row, 'income_filter_mode', budgetCols) ?? 'all').trim();
+          final plannedSaving =
+              asInt(row, 'planned_saving_amount', budgetCols) ?? 0;
           if (oldId == null || year == null) continue;
           final key = '$periodType|$year|${month ?? ''}';
           final existing = existingBudgetByPeriod[key];
           if (existing != null) {
             budgetIdMap[oldId] = existing.id;
+            if (existing.plannedSavingAmount == 0 && plannedSaving > 0) {
+              await (targetDb.update(targetDb.budgets)
+                    ..where((t) => t.id.equals(existing.id)))
+                  .write(
+                BudgetsCompanion(
+                  plannedSavingAmount: Value(plannedSaving),
+                ),
+              );
+            }
           } else {
             final newId = await targetDb.into(targetDb.budgets).insert(
                   BudgetsCompanion.insert(
@@ -569,6 +580,7 @@ class BackupService {
                     year: year,
                     month: Value(month),
                     incomeFilterMode: Value(filterMode),
+                    plannedSavingAmount: Value(plannedSaving),
                   ),
                 );
             budgetIdMap[oldId] = newId;

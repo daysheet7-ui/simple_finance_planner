@@ -3675,6 +3675,17 @@ class $BudgetsTable extends Budgets with TableInfo<$BudgetsTable, Budget> {
     requiredDuringInsert: false,
     defaultValue: const Constant('all'),
   );
+  static const VerificationMeta _plannedSavingAmountMeta =
+      const VerificationMeta('plannedSavingAmount');
+  @override
+  late final GeneratedColumn<int> plannedSavingAmount = GeneratedColumn<int>(
+    'planned_saving_amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -3694,6 +3705,7 @@ class $BudgetsTable extends Budgets with TableInfo<$BudgetsTable, Budget> {
     year,
     month,
     incomeFilterMode,
+    plannedSavingAmount,
     createdAt,
   ];
   @override
@@ -3742,6 +3754,15 @@ class $BudgetsTable extends Budgets with TableInfo<$BudgetsTable, Budget> {
         ),
       );
     }
+    if (data.containsKey('planned_saving_amount')) {
+      context.handle(
+        _plannedSavingAmountMeta,
+        plannedSavingAmount.isAcceptableOrUnknown(
+          data['planned_saving_amount']!,
+          _plannedSavingAmountMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -3777,6 +3798,10 @@ class $BudgetsTable extends Budgets with TableInfo<$BudgetsTable, Budget> {
         DriftSqlType.string,
         data['${effectivePrefix}income_filter_mode'],
       )!,
+      plannedSavingAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}planned_saving_amount'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -3802,6 +3827,9 @@ class Budget extends DataClass implements Insertable<Budget> {
 
   /// 'all' atau 'selected'
   final String incomeFilterMode;
+
+  /// Rencana alokasi tabungan (planner) pada periode ini (0 = belum direncanakan, ikuti realisasi)
+  final int plannedSavingAmount;
   final DateTime createdAt;
   const Budget({
     required this.id,
@@ -3809,6 +3837,7 @@ class Budget extends DataClass implements Insertable<Budget> {
     required this.year,
     this.month,
     required this.incomeFilterMode,
+    required this.plannedSavingAmount,
     required this.createdAt,
   });
   @override
@@ -3821,6 +3850,7 @@ class Budget extends DataClass implements Insertable<Budget> {
       map['month'] = Variable<int>(month);
     }
     map['income_filter_mode'] = Variable<String>(incomeFilterMode);
+    map['planned_saving_amount'] = Variable<int>(plannedSavingAmount);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -3834,6 +3864,7 @@ class Budget extends DataClass implements Insertable<Budget> {
           ? const Value.absent()
           : Value(month),
       incomeFilterMode: Value(incomeFilterMode),
+      plannedSavingAmount: Value(plannedSavingAmount),
       createdAt: Value(createdAt),
     );
   }
@@ -3849,6 +3880,9 @@ class Budget extends DataClass implements Insertable<Budget> {
       year: serializer.fromJson<int>(json['year']),
       month: serializer.fromJson<int?>(json['month']),
       incomeFilterMode: serializer.fromJson<String>(json['incomeFilterMode']),
+      plannedSavingAmount: serializer.fromJson<int>(
+        json['plannedSavingAmount'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -3861,6 +3895,7 @@ class Budget extends DataClass implements Insertable<Budget> {
       'year': serializer.toJson<int>(year),
       'month': serializer.toJson<int?>(month),
       'incomeFilterMode': serializer.toJson<String>(incomeFilterMode),
+      'plannedSavingAmount': serializer.toJson<int>(plannedSavingAmount),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -3871,6 +3906,7 @@ class Budget extends DataClass implements Insertable<Budget> {
     int? year,
     Value<int?> month = const Value.absent(),
     String? incomeFilterMode,
+    int? plannedSavingAmount,
     DateTime? createdAt,
   }) => Budget(
     id: id ?? this.id,
@@ -3878,6 +3914,7 @@ class Budget extends DataClass implements Insertable<Budget> {
     year: year ?? this.year,
     month: month.present ? month.value : this.month,
     incomeFilterMode: incomeFilterMode ?? this.incomeFilterMode,
+    plannedSavingAmount: plannedSavingAmount ?? this.plannedSavingAmount,
     createdAt: createdAt ?? this.createdAt,
   );
   Budget copyWithCompanion(BudgetsCompanion data) {
@@ -3891,6 +3928,9 @@ class Budget extends DataClass implements Insertable<Budget> {
       incomeFilterMode: data.incomeFilterMode.present
           ? data.incomeFilterMode.value
           : this.incomeFilterMode,
+      plannedSavingAmount: data.plannedSavingAmount.present
+          ? data.plannedSavingAmount.value
+          : this.plannedSavingAmount,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -3903,14 +3943,22 @@ class Budget extends DataClass implements Insertable<Budget> {
           ..write('year: $year, ')
           ..write('month: $month, ')
           ..write('incomeFilterMode: $incomeFilterMode, ')
+          ..write('plannedSavingAmount: $plannedSavingAmount, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, periodType, year, month, incomeFilterMode, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    periodType,
+    year,
+    month,
+    incomeFilterMode,
+    plannedSavingAmount,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3920,6 +3968,7 @@ class Budget extends DataClass implements Insertable<Budget> {
           other.year == this.year &&
           other.month == this.month &&
           other.incomeFilterMode == this.incomeFilterMode &&
+          other.plannedSavingAmount == this.plannedSavingAmount &&
           other.createdAt == this.createdAt);
 }
 
@@ -3929,6 +3978,7 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
   final Value<int> year;
   final Value<int?> month;
   final Value<String> incomeFilterMode;
+  final Value<int> plannedSavingAmount;
   final Value<DateTime> createdAt;
   const BudgetsCompanion({
     this.id = const Value.absent(),
@@ -3936,6 +3986,7 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
     this.year = const Value.absent(),
     this.month = const Value.absent(),
     this.incomeFilterMode = const Value.absent(),
+    this.plannedSavingAmount = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   BudgetsCompanion.insert({
@@ -3944,6 +3995,7 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
     required int year,
     this.month = const Value.absent(),
     this.incomeFilterMode = const Value.absent(),
+    this.plannedSavingAmount = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : periodType = Value(periodType),
        year = Value(year);
@@ -3953,6 +4005,7 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
     Expression<int>? year,
     Expression<int>? month,
     Expression<String>? incomeFilterMode,
+    Expression<int>? plannedSavingAmount,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -3961,6 +4014,8 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
       if (year != null) 'year': year,
       if (month != null) 'month': month,
       if (incomeFilterMode != null) 'income_filter_mode': incomeFilterMode,
+      if (plannedSavingAmount != null)
+        'planned_saving_amount': plannedSavingAmount,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -3971,6 +4026,7 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
     Value<int>? year,
     Value<int?>? month,
     Value<String>? incomeFilterMode,
+    Value<int>? plannedSavingAmount,
     Value<DateTime>? createdAt,
   }) {
     return BudgetsCompanion(
@@ -3979,6 +4035,7 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
       year: year ?? this.year,
       month: month ?? this.month,
       incomeFilterMode: incomeFilterMode ?? this.incomeFilterMode,
+      plannedSavingAmount: plannedSavingAmount ?? this.plannedSavingAmount,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -4001,6 +4058,9 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
     if (incomeFilterMode.present) {
       map['income_filter_mode'] = Variable<String>(incomeFilterMode.value);
     }
+    if (plannedSavingAmount.present) {
+      map['planned_saving_amount'] = Variable<int>(plannedSavingAmount.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -4015,6 +4075,7 @@ class BudgetsCompanion extends UpdateCompanion<Budget> {
           ..write('year: $year, ')
           ..write('month: $month, ')
           ..write('incomeFilterMode: $incomeFilterMode, ')
+          ..write('plannedSavingAmount: $plannedSavingAmount, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -7952,6 +8013,7 @@ typedef $$BudgetsTableCreateCompanionBuilder = BudgetsCompanion Function({
   required int year,
   Value<int?> month,
   Value<String> incomeFilterMode,
+  Value<int> plannedSavingAmount,
   Value<DateTime> createdAt,
 });
 typedef $$BudgetsTableUpdateCompanionBuilder = BudgetsCompanion Function({
@@ -7960,6 +8022,7 @@ typedef $$BudgetsTableUpdateCompanionBuilder = BudgetsCompanion Function({
   Value<int> year,
   Value<int?> month,
   Value<String> incomeFilterMode,
+  Value<int> plannedSavingAmount,
   Value<DateTime> createdAt,
 });
 
@@ -8045,6 +8108,11 @@ class $$BudgetsTableFilterComposer
 
   ColumnFilters<String> get incomeFilterMode => $composableBuilder(
     column: $table.incomeFilterMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get plannedSavingAmount => $composableBuilder(
+    column: $table.plannedSavingAmount,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8139,6 +8207,11 @@ class $$BudgetsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get plannedSavingAmount => $composableBuilder(
+    column: $table.plannedSavingAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -8170,6 +8243,11 @@ class $$BudgetsTableAnnotationComposer
 
   GeneratedColumn<String> get incomeFilterMode => $composableBuilder(
     column: $table.incomeFilterMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get plannedSavingAmount => $composableBuilder(
+    column: $table.plannedSavingAmount,
     builder: (column) => column,
   );
 
@@ -8265,6 +8343,7 @@ class $$BudgetsTableTableManager
                 Value<int> year = const Value.absent(),
                 Value<int?> month = const Value.absent(),
                 Value<String> incomeFilterMode = const Value.absent(),
+                Value<int> plannedSavingAmount = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => BudgetsCompanion(
                 id: id,
@@ -8272,6 +8351,7 @@ class $$BudgetsTableTableManager
                 year: year,
                 month: month,
                 incomeFilterMode: incomeFilterMode,
+                plannedSavingAmount: plannedSavingAmount,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -8281,6 +8361,7 @@ class $$BudgetsTableTableManager
                 required int year,
                 Value<int?> month = const Value.absent(),
                 Value<String> incomeFilterMode = const Value.absent(),
+                Value<int> plannedSavingAmount = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => BudgetsCompanion.insert(
                 id: id,
@@ -8288,6 +8369,7 @@ class $$BudgetsTableTableManager
                 year: year,
                 month: month,
                 incomeFilterMode: incomeFilterMode,
+                plannedSavingAmount: plannedSavingAmount,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0

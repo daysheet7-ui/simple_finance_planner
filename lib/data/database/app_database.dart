@@ -126,6 +126,9 @@ class Budgets extends Table {
   /// 'all' atau 'selected'
   TextColumn get incomeFilterMode =>
       text().withDefault(const Constant('all'))();
+  /// Rencana alokasi tabungan (planner) pada periode ini (0 = belum direncanakan, ikuti realisasi)
+  IntColumn get plannedSavingAmount =>
+      integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -172,7 +175,7 @@ class AppDatabase extends _$AppDatabase {
   /// Tingkatkan angka ini setiap ada perubahan skema, dan tambahkan migrasi
   /// NON-DESTRUKTIF di onUpgrade agar data lama user tidak pernah hilang saat update APK.
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -211,6 +214,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 9) {
             await m.addColumn(transactions, transactions.countAsIncome);
+          }
+          if (from < 10) {
+            await m.addColumn(budgets, budgets.plannedSavingAmount);
           }
           // DILARANG keras melakukan drop/delete tabel saat upgrade!
         },
@@ -407,9 +413,10 @@ class AppDatabase extends _$AppDatabase {
     final trRows = readList('wallet_transfers')
         .map((j) => WalletTransfer.fromJson(j).toCompanion(false))
         .toList();
-    final budRows = readList('budgets')
-        .map((j) => Budget.fromJson(j).toCompanion(false))
-        .toList();
+    final budRows = readList('budgets').map((j) {
+      j.putIfAbsent('plannedSavingAmount', () => 0);
+      return Budget.fromJson(j).toCompanion(false);
+    }).toList();
     final budIncRows = readList('budget_income_categories')
         .map((j) => BudgetIncomeCategory.fromJson(j).toCompanion(false))
         .toList();

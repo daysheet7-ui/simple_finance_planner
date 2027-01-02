@@ -4048,6 +4048,12 @@ void main() {
       month: now.month,
     );
     expect(budget.maxIncomeCeiling, 5571670);
+    // Realita setoran Tabungan (Nabung Bulanan Rp 300.000) otomatis tampil,
+    // sementara Total Dialokasikan tetap murni alokasi niat (0 karena belum dianggarkan).
+    expect(budget.savingDeposited, 300000);
+    expect(budget.savingAllocated, 0);
+    expect(budget.totalAllocated, 0);
+    expect(budget.unallocatedIncome, 5571670);
 
     final danaStatement = await repo.getMonthlyBankStatement(
       year: now.year,
@@ -4208,6 +4214,183 @@ void main() {
     expect(find.text('Catat Penghasilan'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.close_rounded).last);
     await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Budget screen treats Tabungan allocation as pure planner (like Needs & Wants) while auto-displaying actual Savings deposits',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'fimo_clear_legacy_budgets_v1': true,
+    });
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final testDb = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => testDb.close());
+    final repo = FinanceRepository(testDb);
+    final now = DateTime.now();
+
+    final walletId = await repo.createPaymentMethod(
+      name: 'Mandiri',
+      initialBalance: 0,
+      initialBalanceDate: now,
+      cardStyle: 'mandiri_navy',
+      cardType: 'Debit',
+    );
+    final gajiCatId =
+        (await repo.getCategories(type: 'income')).first.id;
+    final needsCatId =
+        (await repo.getCategories(type: 'expense', expenseSubType: 'needs'))
+            .first
+            .id;
+    final wantsCatId =
+        (await repo.getCategories(type: 'expense', expenseSubType: 'wants'))
+            .first
+            .id;
+
+    // Penghasilan Rp 5.571.670
+    await repo.addTransaction(
+      type: 'income',
+      date: now,
+      description: 'Total Gajian',
+      categoryId: gajiCatId,
+      amount: 5571670,
+      paymentMethodId: walletId,
+    );
+    // Alokasi Kebutuhan Rp 467.000 + Keinginan Rp 3.200.000 = Rp 3.667.000 (Tabungan belum dialokasikan = 0)
+    await repo.saveBudgetAllocations(
+      periodType: 'monthly',
+      year: now.year,
+      month: now.month,
+      categoryAllocations: {
+        needsCatId: 467000,
+        wantsCatId: 3200000,
+      },
+    );
+    // Realita setor Tabungan bulan ini: 500k + 500k + 900k = Rp 1.900.000
+    final goalId = await repo.createSavingGoal(
+      name: 'Dana Darurat',
+      targetAmount: 10000000,
+    );
+    await repo.addSavingEntry(
+      date: now,
+      description: 'Nabung 1',
+      savingGoalId: goalId,
+      amount: 500000,
+      paymentMethodId: walletId,
+    );
+    await repo.addSavingEntry(
+      date: now,
+      description: 'Nabung 2',
+      savingGoalId: goalId,
+      amount: 500000,
+      paymentMethodId: walletId,
+    );
+    await repo.addSavingEntry(
+      date: now,
+      description: 'Nabung 3',
+      savingGoalId: goalId,
+      amount: 900000,
+      paymentMethodId: walletId,
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(testDb),
+        updateCheckProvider.overrideWith((ref) async => null),
+        promoAdsProvider.overrideWith(
+          (ref) async => const AdsFeedResult(isOnline: false, items: []),
+        ),
+        onboardingCompletedProvider.overrideWith(
+          (ref) => OnboardingCompletedNotifier(initialCompleted: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const SimpleFinancialPlannerApp(showSplash: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Pindah ke tab Anggaran
+    await tester.tap(find.descendant(
+      of: find.byType(ModernBottomNavBar),
+      matching: find.text('Anggaran'),
+    ));
+    await tester.pumpAndSettle();
+
+    // 1. Sebelum alokasi tabungan diisi:
+    //    - Total Dialokasikan murni dari alokasi niat (Needs + Wants + 0) = Rp 3.667.000
+    //    - Sisa Alokasi = Rp 1.904.670 (tidak otomatis dicampur realita setor!)
+    //    - Kartu Tabungan menampilkan realita Rp 1.900.000 dari Rp 0
+    expect(find.text('Rp 5.571.670'), findsOneWidget);
+    expect(find.text('Rp 3.667.000'), findsOneWidget);
+    expect(find.text('Rp 1.904.670'), findsOneWidget);
+    expect(find.byKey(const Key('budget_saving_info_card')), findsOneWidget);
+    expect(find.text('Rp 1.900.000'), findsOneWidget);
+    expect(find.text('dari Rp 0'), findsOneWidget);
+    expect(find.text('Belum dianggarkan • Realita Rp 1.900.000'), findsOneWidget);
+    expect(find.text('Dana Darurat • Rp 1.900.000'), findsOneWidget);
+
+    // 2. User mengatur alokasi niat Tabungan = Rp 1.900.000 (murni info/planner, 0 mutasi saldo!)
+    await tester.tap(find.byKey(const Key('budget_edit_saving_plan_btn')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('budget_saving_plan_input')),
+      '1900000',
+    );
+    await tester.tap(find.byKey(const Key('budget_saving_plan_save_btn')));
+    await tester.pumpAndSettle();
+
+    // Total Dialokasikan = 467k + 3.200k + 1.900k = Rp 5.567.000, Sisa Alokasi = Rp 4.670
+    expect(find.text('Rp 5.567.000'), findsOneWidget);
+    expect(find.text('Rp 4.670'), findsOneWidget);
+    expect(find.text('dari Rp 1.900.000'), findsOneWidget);
+    expect(find.text('Tercapai sesuai rencana (100%)'), findsOneWidget);
+    expect((await testDb.select(testDb.savingEntries).get()).length, 3);
+
+    // 3. Jika user ubah niat nabung jadi Rp 1.904.000 -> Kurang Rp 4.000 dari rencana
+    await tester.tap(find.byKey(const Key('budget_edit_saving_plan_btn')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('budget_saving_plan_input')),
+      '1904000',
+    );
+    await tester.tap(find.byKey(const Key('budget_saving_plan_save_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('dari Rp 1.904.000'), findsOneWidget);
+    expect(find.text('Kurang: Rp 4.000 dari rencana'), findsOneWidget);
+    expect(find.text('Rp 5.571.000'), findsOneWidget);
+    expect(find.text('Rp 670'), findsOneWidget);
+
+    // 4. Realita menabung tetap bebas dilakukan di Tabungan (contoh setor +Rp 104.000 -> total Rp 2.004.000):
+    //    - Total Dialokasikan & Sisa Alokasi TIDAK berubah (murni niat Rp 5.571.000 & Rp 670)
+    //    - Kartu Tabungan otomatis menampilkan realita Rp 2.004.000 -> "Lebih dari rencana: +Rp 100.000"
+    await repo.addSavingEntry(
+      date: now,
+      description: 'Nabung Bonus',
+      savingGoalId: goalId,
+      amount: 104000,
+      paymentMethodId: walletId,
+    );
+    container.read(dataRevisionProvider.notifier).state++;
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rp 2.004.000'), findsOneWidget);
+    expect(find.text('Lebih dari rencana: +Rp 100.000'), findsOneWidget);
+    expect(find.text('Rp 5.571.000'), findsOneWidget);
+    expect(find.text('Rp 670'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
   });

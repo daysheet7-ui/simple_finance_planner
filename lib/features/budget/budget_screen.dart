@@ -12,6 +12,7 @@ import '../../core/widgets/fimo_dropdown_field.dart';
 import '../../core/widgets/fimo_motion_widgets.dart';
 import '../../core/widgets/keyboard_inset_padding.dart';
 import '../../core/widgets/pro_upgrade_sheet.dart';
+import '../../core/widgets/rooster_bank_icon.dart';
 import '../../core/widgets/unsaved_changes_guard.dart';
 import '../../data/models/finance_models.dart';
 import '../../providers/app_providers.dart';
@@ -572,8 +573,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen>
                               if (summary.isTotalOverBudget)
                                 Text(
                                   s.tr(
-                                    'Melebihi Anggaran: ${Formatters.rupiah(summary.totalOverBudgetAmount)} (melebihi alokasi ${Formatters.rupiah(summary.totalAllocated)})',
-                                    'Total Over Budget: ${Formatters.rupiah(summary.totalOverBudgetAmount)} (exceeds ${Formatters.rupiah(summary.totalAllocated)})',
+                                    'Melebihi Anggaran: ${Formatters.rupiah(summary.totalOverBudgetAmount)} (melebihi alokasi pengeluaran ${Formatters.rupiah(summary.expenseAllocated)})',
+                                    'Total Over Budget: ${Formatters.rupiah(summary.totalOverBudgetAmount)} (exceeds expense budget ${Formatters.rupiah(summary.expenseAllocated)})',
                                   ),
                                   style: const TextStyle(
                                     color: AppColors.expense,
@@ -644,8 +645,77 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen>
       },
       (ctx) {
         final s = ref.watch(appStringsProvider);
+
+        final String subtitle;
+        if (summary.savingDepositCount > 0) {
+          subtitle = s.tr(
+            '${summary.savingDepositCount} setoran periode ini',
+            '${summary.savingDepositCount} deposits this period',
+          );
+        } else {
+          subtitle = s.tr(
+            'Rencana vs realisasi',
+            'Plan vs actual',
+          );
+        }
+
+        final String statusLine;
+        final Color statusColor;
+        if (summary.hasSavingPlan) {
+          if (summary.savingExceedsPlanAmount > 0) {
+            statusLine = s.tr(
+              'Lebih dari rencana: +${Formatters.rupiah(summary.savingExceedsPlanAmount)}',
+              'Above plan: +${Formatters.rupiah(summary.savingExceedsPlanAmount)}',
+            );
+            statusColor = AppColors.income;
+          } else if (summary.isSavingTargetMet) {
+            statusLine = s.tr(
+              'Tercapai sesuai rencana (100%)',
+              'On plan (100%)',
+            );
+            statusColor = AppColors.income;
+          } else {
+            statusLine = s.tr(
+              'Kurang: ${Formatters.rupiah(summary.savingRemainingToPlan)} dari rencana',
+              'Remaining: ${Formatters.rupiah(summary.savingRemainingToPlan)} to plan',
+            );
+            statusColor = AppColors.saving;
+          }
+        } else if (summary.savingDeposited > 0) {
+          statusLine = s.tr(
+            'Belum dianggarkan • Realita ${Formatters.rupiah(summary.savingDeposited)}',
+            'Not budgeted • Actual ${Formatters.rupiah(summary.savingDeposited)}',
+          );
+          statusColor = AppColors.saving;
+        } else {
+          statusLine = s.tr('Belum dianggarkan', 'Not budgeted yet');
+          statusColor = Theme.of(ctx).colorScheme.onSurfaceVariant;
+        }
+
         return Padding(
-          padding: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.only(top: 12),
+          child: _BudgetSavingInfoCard(
+            title: s.tr('Tabungan', 'Savings'),
+            subtitle: subtitle,
+            planLabel: s.tr('Atur', 'Edit'),
+            ofPlanLabel: s.tr(
+              'dari ${Formatters.rupiah(summary.savingPlannedAmount)}',
+              'of ${Formatters.rupiah(summary.savingPlannedAmount)}',
+            ),
+            statusText: statusLine,
+            statusColor: statusColor,
+            plannedAmount: summary.savingPlannedAmount,
+            depositedAmount: summary.savingDeposited,
+            isTargetMet: summary.isSavingTargetMet,
+            breakdowns: summary.savingGoalBreakdowns,
+            onEditPlan: () => _openSavingPlanEditor(ctx, ref, summary),
+          ),
+        );
+      },
+      (ctx) {
+        final s = ref.watch(appStringsProvider);
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
           child: Row(
             children: [
               Expanded(
@@ -1446,6 +1516,256 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen>
     );
   }
 
+  Future<void> _openSavingPlanEditor(
+    BuildContext context,
+    WidgetRef ref,
+    BudgetPeriodSummary summary,
+  ) async {
+    final s = ref.read(appStringsProvider);
+    final amountCtrl = TextEditingController(
+      text: summary.savingPlannedAmount > 0
+          ? Formatters.plainNumber(summary.savingPlannedAmount)
+          : '',
+    );
+    final initialAmount = summary.savingPlannedAmount;
+    final availableForSaving =
+        (summary.maxIncomeCeiling - summary.expenseAllocated)
+            .clamp(0, 1 << 60);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Future<void> savePlan() async {
+            final currentParsed = Formatters.parseRupiah(amountCtrl.text);
+            await ref.read(financeRepositoryProvider).saveBudgetPlannedSaving(
+                  periodType: summary.periodType,
+                  year: summary.year,
+                  month: summary.month,
+                  plannedSavingAmount: currentParsed,
+                );
+            notifyDataChanged(
+              ref,
+              message: currentParsed > 0
+                  ? s.tr(
+                      'Alokasi tabungan ${Formatters.rupiah(currentParsed)} disimpan',
+                      'Savings allocation ${Formatters.rupiah(currentParsed)} saved',
+                    )
+                  : s.tr(
+                      'Alokasi tabungan dikosongkan',
+                      'Savings allocation cleared',
+                    ),
+            );
+            if (ctx.mounted) Navigator.pop(ctx);
+          }
+
+          return UnsavedChangesScope(
+            hasUnsavedChanges: () =>
+                Formatters.parseRupiah(amountCtrl.text) != initialAmount,
+            strings: s,
+            isEdit: initialAmount > 0,
+            onSave: savePlan,
+            child: KeyboardInsetPadding(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: AppColors.saving.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Center(
+                            child: RoosterBankIcon(
+                              size: 18,
+                              color: AppColors.saving,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            s.tr(
+                              'Atur Rencana Tabungan',
+                              'Set Savings Plan',
+                            ),
+                            style: Theme.of(ctx)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => Navigator.maybePop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(11),
+                      decoration: BoxDecoration(
+                        color: AppColors.saving.withValues(alpha: 0.09),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.saving.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      child: Text(
+                        s.tr(
+                          'Alokasi tabungan ini hanya sebagai rencana/informasi (seperti Kebutuhan & Keinginan) dan tidak memotong saldo dompet. Realita menabung tetap bebas kamu lakukan di menu Tabungan atau Aktivitas.',
+                          'This savings allocation is a planner info only (just like Needs & Wants) and does not deduct any wallet balance. Actual saving deposits remain completely free in Savings or Activity.',
+                        ),
+                        style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                              fontSize: 12,
+                              height: 1.35,
+                            ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      key: const Key('budget_saving_plan_input'),
+                      controller: amountCtrl,
+                      autofocus: true,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [ThousandsSeparatorInputFormatter()],
+                      decoration: InputDecoration(
+                        labelText: s.tr(
+                          'Nominal Rencana Tabungan',
+                          'Planned Savings Amount',
+                        ),
+                        prefixText: 'Rp ',
+                        hintText: '0',
+                        helperText: summary.savingDeposited > 0
+                            ? s.tr(
+                                'Sudah disetor periode ini: ${Formatters.rupiah(summary.savingDeposited)}',
+                                'Already deposited this period: ${Formatters.rupiah(summary.savingDeposited)}',
+                              )
+                            : null,
+                      ),
+                      onChanged: (_) => setSheetState(() {}),
+                    ),
+                    if (availableForSaving > 0 || summary.savingDeposited > 0) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          if (availableForSaving > 0)
+                            ActionChip(
+                              label: Text(
+                                s.tr(
+                                  'Sisa Plafon (${Formatters.rupiah(availableForSaving)})',
+                                  'Remaining (${Formatters.rupiah(availableForSaving)})',
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              onPressed: () {
+                                setSheetState(() {
+                                  amountCtrl.text =
+                                      Formatters.plainNumber(availableForSaving);
+                                });
+                              },
+                            ),
+                          if (summary.savingDeposited > 0 &&
+                              summary.savingDeposited != availableForSaving)
+                            ActionChip(
+                              label: Text(
+                                s.tr(
+                                  'Sesuai Realisasi (${Formatters.rupiah(summary.savingDeposited)})',
+                                  'Match Deposited (${Formatters.rupiah(summary.savingDeposited)})',
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              onPressed: () {
+                                setSheetState(() {
+                                  amountCtrl.text = Formatters.plainNumber(
+                                    summary.savingDeposited,
+                                  );
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        if (initialAmount > 0) ...[
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.expense,
+                                side: BorderSide(
+                                  color:
+                                      AppColors.expense.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              onPressed: () async {
+                                amountCtrl.clear();
+                                await ref
+                                    .read(financeRepositoryProvider)
+                                    .saveBudgetPlannedSaving(
+                                      periodType: summary.periodType,
+                                      year: summary.year,
+                                      month: summary.month,
+                                      plannedSavingAmount: 0,
+                                    );
+                                notifyDataChanged(
+                                  ref,
+                                  message: s.tr(
+                                    'Rencana tabungan dikosongkan',
+                                    'Savings plan cleared',
+                                  ),
+                                );
+                                if (ctx.mounted) Navigator.pop(ctx);
+                              },
+                              child: Text(s.tr('Kosongkan', 'Clear')),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton.icon(
+                            key: const Key('budget_saving_plan_save_btn'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.saving,
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: savePlan,
+                            icon: const Icon(Icons.check_rounded, size: 18),
+                            label: Text(
+                              s.tr('Simpan Rencana', 'Save Plan'),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _openAllocationEditor(
     BuildContext context,
     WidgetRef ref,
@@ -1456,7 +1776,9 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen>
     final budgetedWants =
         summary.wantsProgresses.where((p) => p.allocatedAmount > 0).toList();
 
-    if (budgetedNeeds.isEmpty && budgetedWants.isEmpty) {
+    if (budgetedNeeds.isEmpty &&
+        budgetedWants.isEmpty &&
+        summary.savingPlannedAmount == 0) {
       await _openQuickAddCategoryBudget(
         context,
         ref,
@@ -1478,6 +1800,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen>
       for (final p in [...budgetedNeeds, ...budgetedWants])
         p.category.id: p.allocatedAmount,
     };
+    final savingPlanCtrl = TextEditingController(
+      text: summary.savingPlannedAmount > 0
+          ? Formatters.plainNumber(summary.savingPlannedAmount)
+          : '',
+    );
+    final initialSavingPlan = summary.savingPlannedAmount;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -1489,9 +1817,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen>
           for (final c in controllers.values) {
             liveTotal += Formatters.parseRupiah(c.text);
           }
-          final remaining = summary.maxIncomeCeiling - liveTotal;
+          final liveSavingPlan = Formatters.parseRupiah(savingPlanCtrl.text);
+          final remaining =
+              summary.maxIncomeCeiling - liveTotal - liveSavingPlan;
 
           bool hasAllocationChanges() {
+            if (liveSavingPlan != initialSavingPlan) return true;
             for (final kv in controllers.entries) {
               if (Formatters.parseRupiah(kv.value.text) !=
                   (initialAmounts[kv.key] ?? 0)) {
@@ -1511,6 +1842,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen>
                   year: summary.year,
                   month: summary.month,
                   categoryAllocations: map,
+                  plannedSavingAmount: liveSavingPlan,
                 );
             notifyDataChanged(
               ref,
@@ -1620,6 +1952,40 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen>
                     child: ListView(
                       controller: scrollCtrl,
                       children: [
+                        Text(
+                          ref.read(appStringsProvider).tr(
+                                'SAVINGS (Rencana Tabungan)',
+                                'SAVINGS (Planned)',
+                              ),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.saving,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: TextField(
+                            controller: savingPlanCtrl,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              ThousandsSeparatorInputFormatter(),
+                            ],
+                            decoration: InputDecoration(
+                              labelText: ref.read(appStringsProvider).tr(
+                                    'Rencana Alokasi Tabungan',
+                                    'Planned Savings Allocation',
+                                  ),
+                              prefixText: 'Rp ',
+                              hintText: '0',
+                              helperText: ref.read(appStringsProvider).tr(
+                                    'Realisasi setor periode ini: ${Formatters.rupiah(summary.savingDeposited)}',
+                                    'Deposited this period: ${Formatters.rupiah(summary.savingDeposited)}',
+                                  ),
+                            ),
+                            onChanged: (_) => setSheetState(() {}),
+                          ),
+                        ),
                         Text(
                           ref.read(appStringsProvider).tr(
                                 'NEEDS (Kebutuhan)',
@@ -1880,6 +2246,262 @@ class _SubSummaryCard extends ConsumerWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu Tabungan (Niat Alokasi vs Realita) pada halaman Anggaran:
+/// - Konsep 100% selaras dengan Kebutuhan & Keinginan: alokasi tabungan murni
+///   sebagai informasi/planner (niat nabung bulan ini), sedangkan realita setoran
+///   ditarik otomatis dari aktivitas Tabungan dan tetap bebas berapapun.
+class _BudgetSavingInfoCard extends StatelessWidget {
+  const _BudgetSavingInfoCard({
+    required this.title,
+    required this.subtitle,
+    required this.planLabel,
+    required this.ofPlanLabel,
+    required this.statusText,
+    required this.statusColor,
+    required this.plannedAmount,
+    required this.depositedAmount,
+    required this.isTargetMet,
+    required this.breakdowns,
+    required this.onEditPlan,
+  });
+
+  final String title;
+  final String subtitle;
+  final String planLabel;
+  final String ofPlanLabel;
+  final String statusText;
+  final Color statusColor;
+  final int plannedAmount;
+  final int depositedAmount;
+  final bool isTargetMet;
+  final List<BudgetSavingGoalBreakdown> breakdowns;
+  final VoidCallback onEditPlan;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final color = AppColors.saving;
+    final barColor = isTargetMet ? AppColors.income : color;
+    final double ratio;
+    if (plannedAmount > 0) {
+      ratio = (depositedAmount / plannedAmount).clamp(0.0, 1.0);
+    } else {
+      ratio = depositedAmount > 0 ? 1.0 : 0.0;
+    }
+
+    return Card(
+      key: const Key('budget_saving_info_card'),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(
+          color: barColor.withValues(alpha: isDark ? 0.34 : 0.24),
+          width: 1,
+        ),
+      ),
+      child: InkWell(
+        onTap: onEditPlan,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+              final stackActionBelow =
+                  constraints.maxWidth < 250 || textScale > 1.5;
+
+              final planButton = OutlinedButton.icon(
+                key: const Key('budget_edit_saving_plan_btn'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: color,
+                  side: BorderSide(
+                    color: color.withValues(alpha: isDark ? 0.45 : 0.35),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: Size.zero,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                onPressed: onEditPlan,
+                icon: const Icon(Icons.edit_outlined, size: 13.5),
+                label: Text(
+                  planLabel,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              );
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: isDark ? 0.22 : 0.13),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: color.withValues(alpha: 0.26),
+                            width: 0.9,
+                          ),
+                        ),
+                        child: Center(
+                          child: RoosterBankIcon(size: 18, color: color),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: color,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 11,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!stackActionBelow) ...[
+                        const SizedBox(width: 8),
+                        planButton,
+                      ],
+                    ],
+                  ),
+                  if (stackActionBelow) ...[
+                    const SizedBox(height: 8),
+                    planButton,
+                  ],
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: AnimatedCurrencyText(
+                            amount: depositedAmount,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          ofPlanLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: ratio,
+                      minHeight: 6,
+                      color: barColor,
+                      backgroundColor: barColor.withValues(alpha: 0.14),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    statusText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: statusColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (breakdowns.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: breakdowns.map((b) {
+                        final goalColor = Color(b.goal.colorHex);
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: goalColor.withValues(
+                              alpha: isDark ? 0.18 : 0.10,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: goalColor.withValues(alpha: 0.25),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Text(
+                            '${b.goal.name} • ${Formatters.rupiah(b.amount)}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: isDark
+                                  ? theme.colorScheme.onSurface
+                                  : goalColor,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
